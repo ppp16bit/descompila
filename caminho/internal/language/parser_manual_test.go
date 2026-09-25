@@ -224,12 +224,23 @@ func TestParserManual(t *testing.T) {
 			manualNode[*BreakStatement](t, program.Statements[0])
 		})
 
-		// A string mantém $nome e ${expressao} literalmente, sem nós de interpolação.
-		t.Run("textos/interpolacao_preservada", func(t *testing.T) {
-			program := manualValid(t, "exiba \"Olá, $nome; resultado: ${1 + 2}\"", "A AST tem apenas StringLiteral, cujo Value preserva os marcadores de interpolação.")
+		// A string preserva sua grafia completa e também estrutura os trechos interpolados.
+		t.Run("textos/interpolacao_estruturada", func(t *testing.T) {
+			program := manualValid(t, "exiba \"Olá, $nome; resultado: ${1 + 2}\"", "StringLiteral preserva Value e Raw e separa texto, referência curta e expressão interpolada.")
 			text := manualExpr[*StringLiteral](t, manualNode[*ShowStatement](t, program.Statements[0]).Expression)
 			if text.Value != "Olá, $nome; resultado: ${1 + 2}" || text.Raw != `"Olá, $nome; resultado: ${1 + 2}"` {
 				t.Fatalf("interpolação foi alterada: %#v", text)
+			}
+			if len(text.Parts) != 4 {
+				t.Fatalf("partes da interpolação = %d, esperado 4: %#v", len(text.Parts), text.Parts)
+			}
+			identifier, ok := text.Parts[1].(*StringIdentifierPart)
+			if !ok || identifier.Name != "nome" || identifier.CanonicalName != "nome" {
+				t.Fatalf("referência curta inesperada: %#v", text.Parts[1])
+			}
+			expression, ok := text.Parts[3].(*StringExpressionPart)
+			if !ok || expressionShape(expression.Expression) != "(+ 1 2)" {
+				t.Fatalf("expressão interpolada inesperada: %#v", text.Parts[3])
 			}
 		})
 
@@ -537,7 +548,20 @@ func manualAppendExpression(lines *[]string, expression Expression, prefix strin
 	case *NumberLiteral:
 		*lines = append(*lines, prefix+fmt.Sprintf("NumberLiteral(raw=%q)", node.Raw))
 	case *StringLiteral:
-		*lines = append(*lines, prefix+fmt.Sprintf("StringLiteral(value=%q raw=%q)", node.Value, node.Raw))
+		*lines = append(*lines, prefix+fmt.Sprintf("StringLiteral(value=%q raw=%q parts=%d)", node.Value, node.Raw, len(node.Parts)))
+		for _, part := range node.Parts {
+			switch part := part.(type) {
+			case *StringTextPart:
+				*lines = append(*lines, prefix+"  "+fmt.Sprintf("StringTextPart(value=%q)", part.Value))
+			case *StringIdentifierPart:
+				*lines = append(*lines, prefix+"  "+fmt.Sprintf("StringIdentifierPart(name=%q canonical=%q raw=%q)", part.Name, part.CanonicalName, part.Raw))
+			case *StringExpressionPart:
+				*lines = append(*lines, prefix+"  "+fmt.Sprintf("StringExpressionPart(raw=%q)", part.Raw))
+				manualAppendExpression(lines, part.Expression, prefix+"    expression: ")
+			default:
+				*lines = append(*lines, prefix+fmt.Sprintf("  <string part %T>", part))
+			}
+		}
 	case *BooleanLiteral:
 		*lines = append(*lines, prefix+fmt.Sprintf("BooleanLiteral(value=%t)", node.Value))
 	case *IdentifierExpression:

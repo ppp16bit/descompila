@@ -32,6 +32,10 @@ func NewParser(tokens []Token) *Parser {
 
 // Parse builds a Program from a token stream. When diagnostics are returned,
 // the program is explicitly marked invalid even if recovery retained nodes.
+// Callers that supply tokens directly must ensure their complete lexemes were
+// already validated lexically and must retain those lexical diagnostics. This
+// is especially important for STRING: interpolation parsing does not repeat an
+// invalid UTF-8 diagnostic already owned by the lexer of the outer token.
 func Parse(tokens []Token) (*Program, []Diagnostic) {
 	return NewParser(tokens).ParseProgram()
 }
@@ -519,11 +523,7 @@ func (p *Parser) parsePrimary() Expression {
 	}
 	if p.match(TokenString) {
 		token := p.previous()
-		value := token.Lexeme
-		if len(value) >= 2 {
-			value = value[1 : len(value)-1]
-		}
-		return &StringLiteral{Value: value, Raw: token.Lexeme, Position: positionOf(token)}
+		return p.parseStringLiteral(token)
 	}
 	if p.match(TokenVerdadeiro, TokenFalso) {
 		token := p.previous()

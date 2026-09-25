@@ -28,7 +28,9 @@ type Expression interface {
 // parser produced no syntax diagnostics. It does not account for lexical or
 // semantic errors; execution must consider diagnostics from every stage.
 // When Valid is false, Statements may contain a partial tree retained only for
-// recovery and editor feedback.
+// recovery and editor feedback, and Analyze refuses the program. Setting Valid
+// on a manually built Program asserts that its fields satisfy the same
+// structural invariants as an AST produced successfully by the parser.
 type Program struct {
 	Statements []Statement
 	Position   SourcePosition
@@ -104,8 +106,8 @@ func (*ReadStatement) statementNode() {}
 
 func (s *ReadStatement) NodePosition() SourcePosition { return s.Position }
 
-// ShowStatement represents the exiba command. String interpolation remains
-// part of a StringLiteral value at this stage.
+// ShowStatement represents the exiba command. String interpolation, when
+// present, is represented by the parts of its StringLiteral expression.
 type ShowStatement struct {
 	Expression Expression
 	Position   SourcePosition
@@ -198,16 +200,65 @@ func (*NumberLiteral) expressionNode() {}
 func (l *NumberLiteral) NodePosition() SourcePosition { return l.Position }
 
 // StringLiteral stores both the content and the original quoted spelling.
-// Interpolation markers remain untouched and are not parsed at this stage.
+// Parts separates literal text from interpolated identifiers and expressions,
+// while Value and Raw preserve the complete original content for diagnostics
+// and future source-oriented tools.
 type StringLiteral struct {
 	Value    string
 	Raw      string
+	Parts    []StringPart
 	Position SourcePosition
 }
 
 func (*StringLiteral) expressionNode() {}
 
 func (l *StringLiteral) NodePosition() SourcePosition { return l.Position }
+
+// StringPart is one structured component of a StringLiteral.
+type StringPart interface {
+	Node
+	stringPartNode()
+}
+
+// StringTextPart is text copied literally into the resulting string.
+type StringTextPart struct {
+	Value    string
+	Position SourcePosition
+}
+
+func (*StringTextPart) stringPartNode() {}
+
+func (p *StringTextPart) NodePosition() SourcePosition { return p.Position }
+
+// StringIdentifierPart represents the short interpolation form $nome. Raw
+// includes the dollar sign, Name preserves source spelling, and CanonicalName
+// is the NFC identity used by semantic name resolution.
+type StringIdentifierPart struct {
+	Raw           string
+	Name          string
+	CanonicalName string
+	Position      SourcePosition
+}
+
+func (*StringIdentifierPart) stringPartNode() {}
+
+func (p *StringIdentifierPart) NodePosition() SourcePosition { return p.Position }
+
+// StringExpressionPart represents ${expressao}. Raw preserves the complete
+// interpolation, including delimiters. Expression uses the regular expression
+// AST and may be nil after a syntax diagnostic or invalid UTF-8 reported by the
+// outer lexer. In the latter case, Program.Valid alone does not establish that
+// the tree is ready for semantic analysis: the integrated pipeline must also
+// check lexical diagnostics before calling Analyze.
+type StringExpressionPart struct {
+	Raw        string
+	Expression Expression
+	Position   SourcePosition
+}
+
+func (*StringExpressionPart) stringPartNode() {}
+
+func (p *StringExpressionPart) NodePosition() SourcePosition { return p.Position }
 
 // BooleanLiteral represents verdadeiro or falso.
 type BooleanLiteral struct {
