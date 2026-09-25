@@ -735,6 +735,224 @@ func TestSemanticHandlesForIteratorScopeAndType(t *testing.T) {
 	})
 }
 
+func TestSemanticAllowsForIteratorReferences(t *testing.T) {
+	assertNoSemanticDiagnostics(t, strings.Join([]string{
+		"var limite = 10",
+		"para i em 1..limite:",
+		"    exiba i",
+		"    var dobro = i * 2",
+		`    exiba "Contador: $i; dobro: $dobro; próximo: ${i + 1}"`,
+	}, "\n"))
+}
+
+func TestSemanticRejectsDirectWritesToForIterator(t *testing.T) {
+	t.Run("assignment", func(t *testing.T) {
+		diagnostics := analyzeSourceForTest(t, strings.Join([]string{
+			"para i em 1..10:",
+			"    i = 7",
+			"    exiba i + 1",
+		}, "\n"))
+		requireSingleSemanticDiagnosticContaining(t, diagnostics, `contador "i" é controlado pelo laço para e não pode receber uma atribuição`)
+		if diagnostics[0].Line != 2 || diagnostics[0].Column != 5 {
+			t.Fatalf("assignment target position = %d:%d, want 2:5", diagnostics[0].Line, diagnostics[0].Column)
+		}
+	})
+
+	t.Run("read", func(t *testing.T) {
+		diagnostics := analyzeSourceForTest(t, strings.Join([]string{
+			"para i em 1..10:",
+			"    leia   i",
+			"    exiba i",
+		}, "\n"))
+		requireSingleSemanticDiagnosticContaining(t, diagnostics, `contador "i" é controlado pelo laço para e não pode receber entrada com leia`)
+		if diagnostics[0].Line != 2 || diagnostics[0].Column != 12 {
+			t.Fatalf("read target position = %d:%d, want 2:12", diagnostics[0].Line, diagnostics[0].Column)
+		}
+	})
+}
+
+func TestSemanticRejectsForIteratorWritesInInnerBlocks(t *testing.T) {
+	diagnostics := analyzeSourceForTest(t, strings.Join([]string{
+		"para i em 1..10:",
+		"    se i > 5:",
+		"        i = 1",
+		"    senao:",
+		"        leia i",
+	}, "\n"))
+	requireSemanticDiagnosticsExactly(t, diagnostics,
+		"não pode receber uma atribuição",
+		"não pode receber entrada com leia",
+	)
+	if diagnostics[0].Line != 3 || diagnostics[0].Column != 9 ||
+		diagnostics[1].Line != 5 || diagnostics[1].Column != 14 {
+		t.Fatalf("unexpected protected target positions: %#v", diagnostics)
+	}
+}
+
+func TestSemanticProtectsResolvedIteratorsAcrossNestedLoops(t *testing.T) {
+	t.Run("distinct iterators remain readable", func(t *testing.T) {
+		assertNoSemanticDiagnostics(t, strings.Join([]string{
+			"para externo em 1..2:",
+			"    para interno em 1..2:",
+			"        exiba externo + interno",
+			`        exiba "$externo $interno"`,
+		}, "\n"))
+	})
+
+	t.Run("inner loop cannot write either iterator", func(t *testing.T) {
+		diagnostics := analyzeSourceForTest(t, strings.Join([]string{
+			"para externo em 1..2:",
+			"    para interno em 1..2:",
+			"        externo = 1",
+			"        leia interno",
+			"        exiba externo + interno",
+		}, "\n"))
+		requireSemanticDiagnosticsExactly(t, diagnostics,
+			`contador "externo" é controlado pelo laço para`,
+			`contador "interno" é controlado pelo laço para`,
+		)
+		if diagnostics[0].Line != 3 || diagnostics[0].Column != 9 ||
+			diagnostics[1].Line != 4 || diagnostics[1].Column != 14 {
+			t.Fatalf("unexpected nested iterator positions: %#v", diagnostics)
+		}
+	})
+}
+
+func TestSemanticKeepsCommonVariablesWritableAroundFor(t *testing.T) {
+	assertNoSemanticDiagnostics(t, strings.Join([]string{
+		"var limite = 3",
+		"var comum: numero",
+		"para i em 1..limite:",
+		"    comum = i",
+		"    limite = limite + 1",
+		"    exiba comum",
+		"exiba limite",
+	}, "\n"))
+}
+
+func TestSemanticProtectsForIteratorByCanonicalUnicodeIdentity(t *testing.T) {
+	composed := "índice"
+	decomposed := "i\u0301ndice"
+	diagnostics := analyzeSourceForTest(t, strings.Join([]string{
+		"para " + composed + " em 1..2:",
+		"    " + decomposed + " = 1",
+		"    leia " + decomposed,
+		"    exiba " + composed,
+	}, "\n"))
+	requireSemanticDiagnosticsExactly(t, diagnostics,
+		"não pode receber uma atribuição",
+		"não pode receber entrada com leia",
+	)
+	for _, diagnostic := range diagnostics {
+		if !strings.Contains(diagnostic.Message, decomposed) {
+			t.Fatalf("diagnostic did not preserve target spelling %q: %#v", decomposed, diagnostic)
+		}
+	}
+}
+
+func TestSemanticForbiddenForIteratorWritesPreserveStateAndType(t *testing.T) {
+	symbol := &Symbol{
+		Name:          "i",
+		CanonicalName: "i",
+		Type:          TypeNumber,
+		Initialized:   true,
+		ForIterator:   true,
+	}
+	analyzer := &semanticAnalyzer{symbols: newSymbolTable()}
+	if !analyzer.symbols.declare(symbol) {
+		t.Fatal("could not install iterator symbol for test")
+	}
+	state := newInitializationState().with(symbol, true)
+	state = analyzer.analyzeAssignment(&Assignment{
+		Name:          "i",
+		CanonicalName: "i",
+		Value:         &NumberLiteral{Raw: "7", Position: SourcePosition{Line: 2, Column: 9}},
+		Position:      SourcePosition{Line: 2, Column: 5},
+	}, state, true)
+	state = analyzer.analyzeRead(&ReadStatement{
+		Name:          "i",
+		CanonicalName: "i",
+		NamePosition:  SourcePosition{Line: 3, Column: 10},
+		Position:      SourcePosition{Line: 3, Column: 5},
+	}, state, true)
+
+	requireSemanticDiagnosticsExactly(t, analyzer.diagnostics,
+		"não pode receber uma atribuição",
+		"não pode receber entrada com leia",
+	)
+	if symbol.Type != TypeNumber || !symbol.Initialized || !symbol.ForIterator || symbol.Invalid {
+		t.Fatalf("protected iterator metadata changed: %#v", symbol)
+	}
+	if !state.isInitialized(symbol) {
+		t.Fatal("forbidden write changed the iterator initialization state")
+	}
+}
+
+func TestSemanticForbiddenForIteratorAssignmentKeepsIndependentChecks(t *testing.T) {
+	t.Run("undeclared right operand", func(t *testing.T) {
+		diagnostics := analyzeSourceForTest(t, strings.Join([]string{
+			"para i em 1..3:",
+			"    i = ausente",
+		}, "\n"))
+		requireSemanticDiagnosticsExactly(t, diagnostics,
+			"não pode receber uma atribuição",
+			`variável "ausente" não foi declarada`,
+		)
+		if diagnostics[0].Line != 2 || diagnostics[0].Column != 5 ||
+			diagnostics[1].Line != 2 || diagnostics[1].Column != 9 {
+			t.Fatalf("unexpected independent diagnostic positions: %#v", diagnostics)
+		}
+	})
+
+	t.Run("known incompatible type", func(t *testing.T) {
+		diagnostics := analyzeSourceForTest(t, strings.Join([]string{
+			"para i em 1..3:",
+			`    i = "texto"`,
+		}, "\n"))
+		requireSemanticDiagnosticsExactly(t, diagnostics,
+			"não pode receber uma atribuição",
+			"recebeu um valor do tipo texto",
+		)
+	})
+}
+
+func TestSemanticChecksForIteratorWritesInUnreachableCode(t *testing.T) {
+	diagnostics := analyzeSourceForTest(t, strings.Join([]string{
+		"para i em 1..3:",
+		"    pare",
+		"    i = 2",
+		"    leia i",
+	}, "\n"))
+	requireSemanticDiagnosticsExactly(t, diagnostics,
+		"não pode receber uma atribuição",
+		"não pode receber entrada com leia",
+	)
+	if diagnostics[0].Line != 3 || diagnostics[1].Line != 4 {
+		t.Fatalf("unreachable writes were not diagnosed at their commands: %#v", diagnostics)
+	}
+}
+
+func TestSemanticForIteratorCollisionRecoveryPreservesExternalSymbol(t *testing.T) {
+	diagnostics := analyzeSourceForTest(t, strings.Join([]string{
+		"var i: numero",
+		"para i em 1..2:",
+		"    i = 7",
+		"    leia i",
+		"exiba i",
+	}, "\n"))
+	requireSemanticDiagnosticsExactly(t, diagnostics,
+		"já foi declarada em um escopo visível",
+		"não pode receber uma atribuição",
+		"não pode receber entrada com leia",
+		`variável "i" ainda não foi inicializada`,
+	)
+	for index, line := range []int{2, 3, 4, 5} {
+		if diagnostics[index].Line != line {
+			t.Fatalf("diagnostic %d line = %d, want %d: %#v", index, diagnostics[index].Line, line, diagnostics)
+		}
+	}
+}
+
 func TestSemanticDoesNotLeakInitializationFromDecision(t *testing.T) {
 	source := strings.Join([]string{
 		"var valor: numero",

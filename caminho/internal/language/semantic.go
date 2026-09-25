@@ -287,6 +287,13 @@ func (a *semanticAnalyzer) analyzeAssignment(
 			assignment.Position,
 		)
 	}
+	protectedIterator := declared && symbol.ForIterator
+	if protectedIterator {
+		a.addDiagnostic(
+			fmt.Sprintf("O contador %q é controlado pelo laço para e não pode receber uma atribuição.", assignment.Name),
+			assignment.Position,
+		)
+	}
 
 	valueType, valid := a.analyzeExpression(assignment.Value, state, reachable)
 	if !declared {
@@ -300,9 +307,10 @@ func (a *semanticAnalyzer) analyzeAssignment(
 		a.addTypeMismatch(assignment.Name, symbol.Type, valueType, position)
 		return state
 	}
-	if !valid || symbol.Type == unknownType || symbol.Invalid || !reachable {
+	if protectedIterator || !valid || symbol.Type == unknownType || symbol.Invalid || !reachable {
 		// A later assignment cannot repair a declaration compromised by its own
-		// initializer, even when the declared type is known and compatible.
+		// initializer, even when the declared type is known and compatible. The
+		// counter controlled by para also keeps its loop-provided state.
 		return state
 	}
 	return state.with(symbol, true)
@@ -320,14 +328,21 @@ func (a *semanticAnalyzer) analyzeRead(
 	if !declared {
 		a.addDiagnostic(
 			fmt.Sprintf("A variável %q não foi declarada.", statement.Name),
-			statement.Position,
+			readTargetPosition(statement),
+		)
+		return state
+	}
+	if symbol.ForIterator {
+		a.addDiagnostic(
+			fmt.Sprintf("O contador %q é controlado pelo laço para e não pode receber entrada com leia.", statement.Name),
+			readTargetPosition(statement),
 		)
 		return state
 	}
 	if symbol.Type == unknownType {
 		a.addDiagnostic(
 			fmt.Sprintf("A variável %q não possui um tipo definido para o comando 'leia'.", statement.Name),
-			statement.Position,
+			readTargetPosition(statement),
 		)
 		return state
 	}
@@ -406,6 +421,7 @@ func (a *semanticAnalyzer) analyzeFor(
 			CanonicalName: statement.IteratorCanonical,
 			Type:          TypeNumber,
 			Initialized:   true,
+			ForIterator:   true,
 		}
 		if !a.symbols.declare(iterator) {
 			a.addRedeclarationDiagnostic(statement.Iterator, statement.Position)
@@ -807,6 +823,13 @@ func (a *semanticAnalyzer) addRedeclarationDiagnostic(name string, position Sour
 		fmt.Sprintf("A variável %q já foi declarada em um escopo visível.", name),
 		position,
 	)
+}
+
+func readTargetPosition(statement *ReadStatement) SourcePosition {
+	if statement.NamePosition.Line > 0 && statement.NamePosition.Column > 0 {
+		return statement.NamePosition
+	}
+	return statement.Position
 }
 
 func (a *semanticAnalyzer) addDiagnostic(message string, position SourcePosition) {

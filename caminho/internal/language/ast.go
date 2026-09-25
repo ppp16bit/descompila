@@ -99,6 +99,7 @@ func (a *Assignment) NodePosition() SourcePosition { return a.Position }
 type ReadStatement struct {
 	Name          string
 	CanonicalName string
+	NamePosition  SourcePosition
 	Position      SourcePosition
 }
 

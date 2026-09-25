@@ -9,6 +9,9 @@ type Symbol struct {
 	CanonicalName string
 	Type          TypeName
 	Initialized   bool
+	// ForIterator marks a local counter whose value is controlled by para.
+	// Student code may read it, but assignment and leia cannot write to it.
+	ForIterator bool
 	// Invalid keeps a declaration compromised by a missing or invalid initializer
 	// distinct from a valid but not-yet-initialized symbol. Type may still be
 	// known from an annotation or from the initializer's fixed result type. Later

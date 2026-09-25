@@ -244,6 +244,7 @@ func (p *Parser) parseRead() Statement {
 	}
 	statement.Name = name.Lexeme
 	statement.CanonicalName = name.Canonical
+	statement.NamePosition = positionOf(name)
 	return statement
 }
 
