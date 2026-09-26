@@ -91,9 +91,10 @@ operandos de uma expressão binária e todas as partes de uma interpolação
 continuam sendo analisados, mesmo quando um deles já propagou um estado
 inválido, para que erros independentes não sejam ocultados.
 
-Na execução futura, `numero` usará `float64`. Esta decisão não muda o lexer nem
-a AST: os literais numéricos continuam preservando o lexema original, e a
-conversão com tratamento de erros ficará no interpretador.
+Na execução, `numero` usa `float64`. Esta decisão não muda o lexer nem a AST: os
+literais numéricos continuam preservando o lexema original, e o interpretador
+faz a conversão com tratamento de erros. Conversão e validade do valor em
+runtime permanecem fora da responsabilidade da análise semântica.
 
 ## Interpolação de textos
 
@@ -126,8 +127,9 @@ Durante a análise semântica, cada referência curta é tratada como uma refer�
 de identificador e cada expressão interpolada passa pelas mesmas verificações
 de nomes, escopos, inicialização e operadores das demais expressões. `numero`,
 `texto` e `logico` podem ser interpolados. Independentemente do tipo das partes,
-a expressão de string produz `texto`; converter valores para texto continua
-sendo responsabilidade do futuro executor.
+a expressão de string produz `texto`. O executor já converte esses valores com
+a mesma formatação usada por `exiba`; essa conversão permanece fora da
+responsabilidade semântica.
 
 As regras atualmente suportadas são:
 
@@ -191,9 +193,12 @@ externo.
   saídas por `pare`. Por isso, uma inicialização exclusiva do corpo não é
   garantida depois do laço.
 - `para` analisa os limites antes de criar seu iterador local, numérico e
-  inicializado. Conservadoramente, também inclui uma saída com zero iterações.
-  Não há avaliação dos limites para provar que o intervalo executa ao menos uma
-  vez.
+  inicializado. Esse símbolo é marcado como contador controlado pelo laço:
+  referências são permitidas, mas atribuições e `leia` dirigidos a ele são
+  rejeitados, inclusive em blocos internos e em código inalcançável. O avanço
+  automático do executor não corresponde a uma atribuição escrita pelo aluno.
+  Conservadoramente, o fluxo também inclui uma saída com zero iterações. Não há
+  avaliação dos limites para provar que o intervalo executa ao menos uma vez.
 - `repita` não possui saída com zero execuções. Sua saída combina o estado do
   término normal da primeira passagem com todos os estados capturados por
   `pare`. Quando há caminhos que terminam o corpo normalmente, a condição final
@@ -201,6 +206,10 @@ externo.
   por `pare` não são usados como entrada da condição. Quando todos os caminhos
   terminam em `pare`, a condição fica inalcançável, mas ainda é verificada
   quanto a nomes, tipos e operadores, sem cobrar inicialização.
+
+O escopo aberto para o corpo de `repita` permanece ativo durante sua condição
+final. Assim, uma declaração local do corpo pode ser resolvida nessa condição,
+mas deixa de existir quando a iteração termina ou o laço é encerrado.
 
 O analisador não avalia o valor das condições. Assim, um término normal de
 `repita` é considerado capaz de sair pela condição em alguma verificação
@@ -237,5 +246,5 @@ verificada normalmente.
   para forçar `$nome` a permanecer inteiramente literal;
 - interpolações aninhadas permanecem inválidas enquanto sua sintaxe e seu
   significado não forem definidos;
-- não há execução, conversão de entrada nem armazenamento de valores em
-  runtime nesta etapa.
+- esta etapa não executa programas, não converte entrada nem armazena valores
+  de runtime; essas responsabilidades pertencem ao executor.
