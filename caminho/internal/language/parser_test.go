@@ -2,6 +2,7 @@ package language
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -201,6 +202,25 @@ func TestParserParsesNestedDecisionsAndAssociatesElseWithNearestIf(t *testing.T)
 	if len(outer.ElseIfs) != 2 || outer.Else == nil {
 		t.Fatalf("outer alternatives = %d and else=%v, want two senao se and senao",
 			len(outer.ElseIfs), outer.Else != nil)
+	}
+	wantPositions := []SourcePosition{
+		{Line: 1, Column: 1},
+		{Line: 2, Column: 5},
+		{Line: 4, Column: 5},
+		{Line: 6, Column: 1},
+		{Line: 8, Column: 1},
+		{Line: 10, Column: 1},
+	}
+	gotPositions := []SourcePosition{
+		outer.Position,
+		inner.Position,
+		inner.ElsePosition,
+		outer.ElseIfs[0].Position,
+		outer.ElseIfs[1].Position,
+		outer.ElsePosition,
+	}
+	if !reflect.DeepEqual(gotPositions, wantPositions) {
+		t.Fatalf("decision keyword positions = %#v, want %#v", gotPositions, wantPositions)
 	}
 }
 

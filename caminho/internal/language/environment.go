@@ -10,6 +10,9 @@ type RuntimeVariable struct {
 	Type          TypeName
 	Initialized   bool
 	Value         Value
+	// ForIterator protects counters controlled by para from writes in student
+	// code. Only the loop executor advances such a variable internally.
+	ForIterator bool
 }
 
 // Environment stores variables for one scope and can resolve names through an

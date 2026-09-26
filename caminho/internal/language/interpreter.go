@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
 
-// InputRequest reserves the host contract for the future leia implementation.
+// InputRequest describes one complete value requested by leia. Read returns
+// the input without a transport line terminator; terminal adapters remove it.
 type InputRequest struct {
 	Name          string
 	CanonicalName string
@@ -17,7 +19,6 @@ type InputRequest struct {
 }
 
 // Host isolates the interpreter from terminals, networks, and user interfaces.
-// Read is intentionally unused in this first execution stage.
 type Host struct {
 	Read  func(context.Context, InputRequest) (string, error)
 	Write func(context.Context, string) error
@@ -48,7 +49,12 @@ func (r ExecutionResult) Succeeded() bool {
 		len(r.RuntimeDiagnostics) == 0
 }
 
-var ErrWriteCallbackMissing = errors.New("o host não forneceu a função Write necessária para produzir saída")
+var (
+	ErrReadCallbackMissing  = errors.New("o host não forneceu a função Read necessária para obter entrada")
+	ErrWriteCallbackMissing = errors.New("o host não forneceu a função Write necessária para produzir saída")
+)
+
+const readOperation = "obter entrada com Read"
 
 // HostError preserves the external cause and identifies which integration
 // operation failed. It does not invent a source diagnostic for a host failure.
@@ -135,8 +141,15 @@ func Execute(ctx context.Context, program *Program, host Host) ExecutionResult {
 	}
 	result.Started = true
 
-	if err := runner.executeStatements(program.Statements); err != nil {
-		return runner.finishFailure(result, err)
+	outcome := runner.executeStatements(program.Statements)
+	if outcome.err != nil {
+		return runner.finishFailure(result, outcome.err)
+	}
+	if outcome.flow == statementFlowBreak {
+		return runner.finishFailure(result, runtimeError(
+			outcome.position,
+			"O comando 'pare' não encontrou um laço em execução para interromper.",
+		))
 	}
 	if err := runner.emit(Event{
 		Category: EventExecutionFinished,
@@ -154,6 +167,32 @@ type interpreter struct {
 	ctx         context.Context
 	host        Host
 	environment *Environment
+	loops       []*loopFrame
+}
+
+type statementFlow uint8
+
+const (
+	statementFlowNext statementFlow = iota
+	statementFlowBreak
+)
+
+// statementOutcome keeps language control flow separate from execution
+// failures. The zero value represents normal continuation.
+type statementOutcome struct {
+	flow     statementFlow
+	position SourcePosition
+	err      error
+}
+
+type loopFrame struct {
+	kind      LoopKind
+	position  SourcePosition
+	iteration int
+}
+
+func outcomeFromError(err error) statementOutcome {
+	return statementOutcome{err: err}
 }
 
 type runtimeFailure struct {
@@ -171,45 +210,547 @@ type cancellationFailure struct {
 func (e *cancellationFailure) Error() string { return e.cause.Error() }
 func (e *cancellationFailure) Unwrap() error { return e.cause }
 
-func (i *interpreter) executeStatements(statements []Statement) error {
+func (i *interpreter) executeStatements(statements []Statement) statementOutcome {
 	for _, statement := range statements {
-		if err := i.executeStatement(statement); err != nil {
-			return err
+		outcome := i.executeStatement(statement)
+		if outcome.err != nil || outcome.flow != statementFlowNext {
+			return outcome
 		}
 	}
-	return nil
+	return statementOutcome{}
 }
 
-func (i *interpreter) executeStatement(statement Statement) error {
+func (i *interpreter) executeStatement(statement Statement) statementOutcome {
 	if statement == nil {
-		return runtimeError(SourcePosition{Line: 1, Column: 1}, "A AST contém um comando ausente e não pode ser executada.")
+		return outcomeFromError(runtimeError(SourcePosition{Line: 1, Column: 1}, "A AST contém um comando ausente e não pode ser executada."))
 	}
 	if err := i.checkContext(statement.NodePosition()); err != nil {
-		return err
+		return outcomeFromError(err)
 	}
 
 	switch node := statement.(type) {
 	case *VariableDeclaration:
-		return i.executeDeclaration(node)
+		return outcomeFromError(i.executeDeclaration(node))
 	case *Assignment:
-		return i.executeAssignment(node)
+		return outcomeFromError(i.executeAssignment(node))
 	case *ShowStatement:
-		return i.executeShow(node)
+		return outcomeFromError(i.executeShow(node))
 	case *ReadStatement:
-		return unsupportedStatement("leia", node.Position)
+		return outcomeFromError(i.executeRead(node))
 	case *IfStatement:
-		return unsupportedStatement("se", node.Position)
+		return i.executeIf(node)
 	case *ForStatement:
-		return unsupportedStatement("para", node.Position)
+		return i.executeFor(node)
 	case *WhileStatement:
-		return unsupportedStatement("enquanto", node.Position)
+		return i.executeWhile(node)
 	case *RepeatStatement:
-		return unsupportedStatement("repita", node.Position)
+		return i.executeRepeat(node)
 	case *BreakStatement:
-		return unsupportedStatement("pare", node.Position)
+		return i.executeBreak(node)
 	default:
-		return runtimeError(statement.NodePosition(), "Este comando ainda não pode ser executado pelo interpretador.")
+		return outcomeFromError(runtimeError(statement.NodePosition(), "Este comando ainda não pode ser executado pelo interpretador."))
 	}
+}
+
+func (i *interpreter) executeIf(statement *IfStatement) statementOutcome {
+	selected, err := i.evaluateDecisionCondition(
+		statement.Condition,
+		statement.Position,
+		DecisionBranchIf,
+		0,
+	)
+	if err != nil {
+		return outcomeFromError(err)
+	}
+	if selected {
+		if err := i.emitDecisionBranch(statement.Position, statement.Position, DecisionBranchIf, 0); err != nil {
+			return outcomeFromError(err)
+		}
+		return i.executeBlock(statement.Then)
+	}
+
+	for index, clause := range statement.ElseIfs {
+		if clause == nil {
+			return outcomeFromError(runtimeError(statement.Position, "A AST contém um ramo 'senao se' ausente e não pode ser executada."))
+		}
+		elseIfIndex := index + 1
+		selected, err = i.evaluateDecisionCondition(
+			clause.Condition,
+			statement.Position,
+			DecisionBranchElseIf,
+			elseIfIndex,
+		)
+		if err != nil {
+			return outcomeFromError(err)
+		}
+		if selected {
+			if err := i.emitDecisionBranch(clause.Position, statement.Position, DecisionBranchElseIf, elseIfIndex); err != nil {
+				return outcomeFromError(err)
+			}
+			return i.executeBlock(clause.Body)
+		}
+	}
+
+	if statement.Else != nil {
+		if err := i.emitDecisionBranch(statement.ElsePosition, statement.Position, DecisionBranchElse, 0); err != nil {
+			return outcomeFromError(err)
+		}
+		return i.executeBlock(statement.Else)
+	}
+
+	return outcomeFromError(i.emitDecisionBranch(statement.Position, statement.Position, DecisionBranchNone, 0))
+}
+
+func (i *interpreter) evaluateDecisionCondition(
+	condition Expression,
+	decisionPosition SourcePosition,
+	branch DecisionBranch,
+	elseIfIndex int,
+) (bool, error) {
+	value, err := i.evaluate(condition)
+	if err != nil {
+		return false, err
+	}
+	if value.Type != TypeLogical {
+		return false, runtimeError(
+			condition.NodePosition(),
+			fmt.Sprintf("A condição de %q precisa produzir um valor do tipo logico durante a execução, mas produziu %s.", branch, value.Type),
+		)
+	}
+	if err := i.emit(Event{
+		Category: EventDecisionCondition,
+		Position: condition.NodePosition(),
+		Condition: &DecisionConditionEventData{
+			DecisionPosition: decisionPosition,
+			Branch:           branch,
+			ElseIfIndex:      elseIfIndex,
+			Result:           value.Logical,
+		},
+	}); err != nil {
+		return false, err
+	}
+	return value.Logical, nil
+}
+
+func (i *interpreter) emitDecisionBranch(
+	position SourcePosition,
+	decisionPosition SourcePosition,
+	branch DecisionBranch,
+	elseIfIndex int,
+) error {
+	return i.emit(Event{
+		Category: EventDecisionBranch,
+		Position: position,
+		Decision: &DecisionBranchEventData{
+			DecisionPosition: decisionPosition,
+			Branch:           branch,
+			ElseIfIndex:      elseIfIndex,
+		},
+	})
+}
+
+func (i *interpreter) executeBlock(block *Block) statementOutcome {
+	if block == nil {
+		return outcomeFromError(runtimeError(SourcePosition{Line: 1, Column: 1}, "A AST contém um bloco ausente e não pode ser executada."))
+	}
+	outer := i.environment
+	i.environment = NewEnvironment(outer)
+	defer func() {
+		i.environment = outer
+	}()
+	return i.executeStatements(block.Statements)
+}
+
+func (i *interpreter) executeFor(statement *ForStatement) statementOutcome {
+	startValue, err := i.evaluate(statement.Start)
+	if err != nil {
+		return outcomeFromError(err)
+	}
+	start, err := validateForLimit(startValue, statement.Start.NodePosition(), "início")
+	if err != nil {
+		return outcomeFromError(err)
+	}
+
+	endValue, err := i.evaluate(statement.End)
+	if err != nil {
+		return outcomeFromError(err)
+	}
+	end, err := validateForLimit(endValue, statement.End.NodePosition(), "fim")
+	if err != nil {
+		return outcomeFromError(err)
+	}
+
+	step := 1.0
+	direction := ForDirectionIncreasing
+	if start > end {
+		step = -1
+		direction = ForDirectionDecreasing
+	}
+	if err := i.emit(Event{
+		Category: EventForRange,
+		Position: statement.Position,
+		ForRange: &ForRangeEventData{
+			Loop:              LoopKindFor,
+			LoopPosition:      statement.Position,
+			IteratorName:      statement.Iterator,
+			IteratorCanonical: statement.IteratorCanonical,
+			StartPosition:     statement.Start.NodePosition(),
+			EndPosition:       statement.End.NodePosition(),
+			Start:             numberValue(start),
+			End:               numberValue(end),
+			Step:              numberValue(step),
+			Direction:         direction,
+		},
+	}); err != nil {
+		return outcomeFromError(err)
+	}
+
+	outer := i.environment
+	i.environment = NewEnvironment(outer)
+	defer func() {
+		i.environment = outer
+	}()
+
+	initial := numberValue(start)
+	iterator, err := i.environment.define(
+		statement.Iterator,
+		statement.IteratorCanonical,
+		TypeNumber,
+		&initial,
+	)
+	if err != nil {
+		return outcomeFromError(runtimeError(statement.Position, err.Error()))
+	}
+	iterator.ForIterator = true
+
+	frame := &loopFrame{
+		kind:     LoopKindFor,
+		position: statement.Position,
+	}
+	i.loops = append(i.loops, frame)
+	defer func() {
+		i.loops = i.loops[:len(i.loops)-1]
+	}()
+
+	current := start
+	iterations := 0
+	for {
+		if err := i.checkContext(statement.Position); err != nil {
+			return outcomeFromError(err)
+		}
+
+		iterations++
+		frame.iteration = iterations
+		iterator.Value = numberValue(current)
+		if err := i.emit(Event{
+			Category: EventLoopIteration,
+			Position: statement.Position,
+			LoopIteration: &LoopIterationEventData{
+				Loop:         frame.kind,
+				LoopPosition: frame.position,
+				Iteration:    iterations,
+				Iterator: &ForIteratorEventData{
+					Name:          iterator.Name,
+					CanonicalName: iterator.CanonicalName,
+					Value:         iterator.Value,
+				},
+			},
+		}); err != nil {
+			return outcomeFromError(err)
+		}
+		if err := i.checkContext(statement.Position); err != nil {
+			return outcomeFromError(err)
+		}
+
+		outcome := i.executeBlock(statement.Body)
+		if outcome.err != nil {
+			return outcome
+		}
+		if outcome.flow == statementFlowBreak {
+			if err := i.emitLoopExit(frame, LoopExitBreak, iterations, 0); err != nil {
+				return outcomeFromError(err)
+			}
+			return statementOutcome{}
+		}
+		if current == end {
+			return outcomeFromError(i.emitLoopExit(
+				frame,
+				LoopExitRangeComplete,
+				iterations,
+				0,
+			))
+		}
+
+		next, err := advanceForIterator(current, step, statement.Position)
+		if err != nil {
+			return outcomeFromError(err)
+		}
+		current = next
+	}
+}
+
+func validateForLimit(value Value, position SourcePosition, label string) (float64, error) {
+	if value.Type != TypeNumber {
+		return 0, runtimeError(
+			position,
+			fmt.Sprintf("O %s do intervalo de 'para' precisa produzir um valor do tipo numero durante a execução, mas produziu %s.", label, value.Type),
+		)
+	}
+	if !isFiniteNumber(value.Number) {
+		return 0, runtimeError(position, fmt.Sprintf("O %s do intervalo de 'para' precisa ser um número finito.", label))
+	}
+	if math.Trunc(value.Number) != value.Number {
+		return 0, runtimeError(
+			position,
+			fmt.Sprintf("O %s do intervalo de 'para' precisa ser um número inteiro, mas recebeu %s.", label, strconv.FormatFloat(value.Number, 'f', -1, 64)),
+		)
+	}
+	return value.Number, nil
+}
+
+func advanceForIterator(current, step float64, position SourcePosition) (float64, error) {
+	next := current + step
+	if !isFiniteNumber(next) {
+		return 0, runtimeError(position, "O contador de 'para' não pode avançar porque o próximo valor numérico não é finito.")
+	}
+	if next == current {
+		return 0, runtimeError(
+			position,
+			"O contador de 'para' não pode avançar uma unidade devido ao limite de precisão do tipo numero.",
+		)
+	}
+	if next-current != step {
+		return 0, runtimeError(
+			position,
+			"O contador de 'para' não pode representar exatamente o avanço de uma unidade devido ao limite de precisão do tipo numero.",
+		)
+	}
+	return next, nil
+}
+
+func (i *interpreter) executeWhile(statement *WhileStatement) statementOutcome {
+	frame := &loopFrame{
+		kind:     LoopKindWhile,
+		position: statement.Position,
+	}
+	i.loops = append(i.loops, frame)
+	defer func() {
+		i.loops = i.loops[:len(i.loops)-1]
+	}()
+
+	conditionEvaluations := 0
+	iterations := 0
+	for {
+		if err := i.checkContext(statement.Position); err != nil {
+			return outcomeFromError(err)
+		}
+
+		conditionEvaluations++
+		condition, err := i.evaluateLoopCondition(statement.Condition, frame, conditionEvaluations)
+		if err != nil {
+			return outcomeFromError(err)
+		}
+
+		if !condition {
+			return outcomeFromError(i.emitLoopExit(
+				frame,
+				LoopExitConditionFalse,
+				iterations,
+				conditionEvaluations,
+			))
+		}
+
+		iterations++
+		frame.iteration = iterations
+		if err := i.checkContext(statement.Position); err != nil {
+			return outcomeFromError(err)
+		}
+		if err := i.emit(Event{
+			Category: EventLoopIteration,
+			Position: statement.Position,
+			LoopIteration: &LoopIterationEventData{
+				Loop:         frame.kind,
+				LoopPosition: frame.position,
+				Iteration:    iterations,
+			},
+		}); err != nil {
+			return outcomeFromError(err)
+		}
+
+		outcome := i.executeBlock(statement.Body)
+		if outcome.err != nil {
+			return outcome
+		}
+		if outcome.flow == statementFlowBreak {
+			if err := i.emitLoopExit(frame, LoopExitBreak, iterations, conditionEvaluations); err != nil {
+				return outcomeFromError(err)
+			}
+			return statementOutcome{}
+		}
+	}
+}
+
+func (i *interpreter) executeRepeat(statement *RepeatStatement) statementOutcome {
+	frame := &loopFrame{
+		kind:     LoopKindRepeat,
+		position: statement.Position,
+	}
+	i.loops = append(i.loops, frame)
+	defer func() {
+		i.loops = i.loops[:len(i.loops)-1]
+	}()
+
+	conditionEvaluations := 0
+	iterations := 0
+	for {
+		if err := i.checkContext(statement.Position); err != nil {
+			return outcomeFromError(err)
+		}
+
+		iterations++
+		frame.iteration = iterations
+		if err := i.emit(Event{
+			Category: EventLoopIteration,
+			Position: statement.Position,
+			LoopIteration: &LoopIterationEventData{
+				Loop:         frame.kind,
+				LoopPosition: frame.position,
+				Iteration:    iterations,
+			},
+		}); err != nil {
+			return outcomeFromError(err)
+		}
+
+		condition, outcome := i.executeRepeatIteration(statement, frame, &conditionEvaluations)
+		if outcome.err != nil {
+			return outcome
+		}
+		if outcome.flow == statementFlowBreak {
+			if err := i.emitLoopExit(frame, LoopExitBreak, iterations, conditionEvaluations); err != nil {
+				return outcomeFromError(err)
+			}
+			return statementOutcome{}
+		}
+		if !condition {
+			return outcomeFromError(i.emitLoopExit(
+				frame,
+				LoopExitConditionFalse,
+				iterations,
+				conditionEvaluations,
+			))
+		}
+	}
+}
+
+// executeRepeatIteration keeps the iteration environment alive while the
+// final condition is evaluated. This mirrors the semantic scope: declarations
+// from the body are visible to that condition, but not after the iteration.
+func (i *interpreter) executeRepeatIteration(
+	statement *RepeatStatement,
+	frame *loopFrame,
+	conditionEvaluations *int,
+) (bool, statementOutcome) {
+	if statement.Body == nil {
+		return false, outcomeFromError(runtimeError(
+			statement.Position,
+			"A AST contém um bloco de 'repita' ausente e não pode ser executada.",
+		))
+	}
+
+	outer := i.environment
+	i.environment = NewEnvironment(outer)
+	defer func() {
+		i.environment = outer
+	}()
+
+	outcome := i.executeStatements(statement.Body.Statements)
+	if outcome.err != nil || outcome.flow != statementFlowNext {
+		return false, outcome
+	}
+	if err := i.checkContext(statement.Condition.NodePosition()); err != nil {
+		return false, outcomeFromError(err)
+	}
+
+	*conditionEvaluations = *conditionEvaluations + 1
+	condition, err := i.evaluateLoopCondition(statement.Condition, frame, *conditionEvaluations)
+	if err != nil {
+		return false, outcomeFromError(err)
+	}
+	return condition, statementOutcome{}
+}
+
+func (i *interpreter) evaluateLoopCondition(
+	condition Expression,
+	frame *loopFrame,
+	conditionEvaluation int,
+) (bool, error) {
+	value, err := i.evaluate(condition)
+	if err != nil {
+		return false, err
+	}
+	if value.Type != TypeLogical {
+		return false, runtimeError(
+			condition.NodePosition(),
+			fmt.Sprintf("A condição de %q precisa produzir um valor do tipo logico durante a execução, mas produziu %s.", frame.kind, value.Type),
+		)
+	}
+	if err := i.emit(Event{
+		Category: EventLoopCondition,
+		Position: condition.NodePosition(),
+		LoopCondition: &LoopConditionEventData{
+			Loop:                frame.kind,
+			LoopPosition:        frame.position,
+			ConditionEvaluation: conditionEvaluation,
+			Result:              value.Logical,
+		},
+	}); err != nil {
+		return false, err
+	}
+	return value.Logical, nil
+}
+
+func (i *interpreter) executeBreak(statement *BreakStatement) statementOutcome {
+	if len(i.loops) == 0 {
+		return outcomeFromError(runtimeError(
+			statement.Position,
+			"O comando 'pare' não encontrou um laço em execução para interromper.",
+		))
+	}
+	frame := i.loops[len(i.loops)-1]
+	if err := i.emit(Event{
+		Category: EventLoopBreak,
+		Position: statement.Position,
+		LoopBreak: &LoopBreakEventData{
+			Loop:         frame.kind,
+			LoopPosition: frame.position,
+			Iteration:    frame.iteration,
+		},
+	}); err != nil {
+		return outcomeFromError(err)
+	}
+	return statementOutcome{
+		flow:     statementFlowBreak,
+		position: statement.Position,
+	}
+}
+
+func (i *interpreter) emitLoopExit(
+	frame *loopFrame,
+	reason LoopExitReason,
+	iterations int,
+	conditionEvaluations int,
+) error {
+	return i.emit(Event{
+		Category: EventLoopExit,
+		Position: frame.position,
+		LoopExit: &LoopExitEventData{
+			Loop:                 frame.kind,
+			LoopPosition:         frame.position,
+			Reason:               reason,
+			Iterations:           iterations,
+			ConditionEvaluations: conditionEvaluations,
+		},
+	})
 }
 
 func (i *interpreter) executeDeclaration(declaration *VariableDeclaration) error {
@@ -268,6 +809,12 @@ func (i *interpreter) executeAssignment(assignment *Assignment) error {
 	if !exists {
 		return runtimeError(assignment.Position, fmt.Sprintf("A variável %q não existe no ambiente de execução.", assignment.Name))
 	}
+	if variable.ForIterator {
+		return runtimeError(
+			assignment.Position,
+			fmt.Sprintf("O contador %q é controlado pelo laço para e não pode receber uma atribuição.", assignment.Name),
+		)
+	}
 	value, err := i.evaluate(assignment.Value)
 	if err != nil {
 		return err
@@ -291,6 +838,74 @@ func (i *interpreter) executeAssignment(assignment *Assignment) error {
 			CanonicalName: variable.CanonicalName,
 			PreviousValue: previous,
 			NewValue:      value,
+		},
+	})
+}
+
+func (i *interpreter) executeRead(statement *ReadStatement) error {
+	position := readTargetPosition(statement)
+	variable, exists := i.environment.resolve(statement.Name, statement.CanonicalName)
+	if !exists {
+		return runtimeError(position, fmt.Sprintf("A variável %q não existe no ambiente de execução.", statement.Name))
+	}
+	if variable.ForIterator {
+		return runtimeError(
+			position,
+			fmt.Sprintf("O contador %q é controlado pelo laço para e não pode receber entrada com leia.", statement.Name),
+		)
+	}
+	if variable.Type == unknownType {
+		return runtimeError(position, fmt.Sprintf("A variável %q não possui um tipo de execução definido para 'leia'.", statement.Name))
+	}
+
+	request := InputRequest{
+		Name:          variable.Name,
+		CanonicalName: variable.CanonicalName,
+		Type:          variable.Type,
+		Position:      position,
+	}
+	if err := i.emit(Event{
+		Category: EventReadRequested,
+		Position: position,
+		ReadRequest: &ReadRequestEventData{
+			Name:          request.Name,
+			CanonicalName: request.CanonicalName,
+			Type:          request.Type,
+		},
+	}); err != nil {
+		return err
+	}
+
+	input, err := i.read(request)
+	if err != nil {
+		return err
+	}
+	value, err := convertInputValue(input, variable.Type)
+	if err != nil {
+		return runtimeError(
+			position,
+			fmt.Sprintf("A entrada recebida para a variável %q não é válida para o tipo %s: %v.", variable.Name, variable.Type, err),
+		)
+	}
+	if err := i.checkContext(position); err != nil {
+		return err
+	}
+
+	variable, previous, err := i.environment.assign(statement.Name, statement.CanonicalName, value)
+	if err != nil {
+		return runtimeError(position, err.Error())
+	}
+	return i.emit(Event{
+		Category: EventReadCompleted,
+		Position: position,
+		Read: &ReadEventData{
+			Name:                  variable.Name,
+			CanonicalName:         variable.CanonicalName,
+			Type:                  variable.Type,
+			Input:                 input,
+			Value:                 value,
+			PreviouslyInitialized: previous != nil,
+			PreviousValue:         previous,
 		},
 	})
 }
@@ -583,6 +1198,20 @@ func (i *interpreter) write(text string, position SourcePosition) error {
 	}
 	callbackError := i.host.Write(i.ctx, text)
 	return callbackResult(i.ctx, callbackError, "produzir saída", position, true)
+}
+
+func (i *interpreter) read(request InputRequest) (string, error) {
+	if err := i.checkContext(request.Position); err != nil {
+		return "", err
+	}
+	if i.host.Read == nil {
+		return "", &HostError{Operation: readOperation, Position: request.Position, Err: ErrReadCallbackMissing}
+	}
+	input, callbackError := i.host.Read(i.ctx, request)
+	if err := callbackResult(i.ctx, callbackError, readOperation, request.Position, true); err != nil {
+		return "", err
+	}
+	return input, nil
 }
 
 func (i *interpreter) emit(event Event) error {

@@ -278,6 +278,7 @@ func (p *Parser) parseDecision() Statement {
 			continue
 		}
 
+		statement.ElsePosition = positionOf(senao)
 		statement.Else = p.parseBlock()
 		break
 	}

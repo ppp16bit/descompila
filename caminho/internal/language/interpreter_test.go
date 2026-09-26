@@ -711,8 +711,9 @@ func TestInterpreterPreservesOutputBeforeRuntimeError(t *testing.T) {
 }
 
 func TestInterpreterExecutionsOfSameASTAreIndependent(t *testing.T) {
-	program := parseAndAnalyzeForExecution(t, "var valor = 1\nvalor = valor + 1\nexiba valor")
-	wantAST := parseAndAnalyzeForExecution(t, "var valor = 1\nvalor = valor + 1\nexiba valor")
+	source := "var valor = 0\npara i em 1..3:\n    valor = valor + i\nexiba valor"
+	program := parseAndAnalyzeForExecution(t, source)
+	wantAST := parseAndAnalyzeForExecution(t, source)
 
 	firstHost := newMemoryExecutionHost()
 	secondHost := newMemoryExecutionHost()
@@ -720,7 +721,7 @@ func TestInterpreterExecutionsOfSameASTAreIndependent(t *testing.T) {
 	second := Execute(context.Background(), program, secondHost.callbacks())
 	requireSuccessfulExecution(t, first)
 	requireSuccessfulExecution(t, second)
-	if firstHost.output() != "2\n" || secondHost.output() != "2\n" {
+	if firstHost.output() != "6\n" || secondHost.output() != "6\n" {
 		t.Fatalf("independent outputs = %q and %q", firstHost.output(), secondHost.output())
 	}
 	if !reflect.DeepEqual(program, wantAST) {
@@ -763,33 +764,23 @@ func TestInterpreterPipelineHasNoEffectsForRejectedPrograms(t *testing.T) {
 	}
 }
 
-func TestInterpreterReportsUnsupportedStatementsExplicitly(t *testing.T) {
-	tests := []struct {
-		name, source, command string
-	}{
-		{"read", "var idade: numero\nleia idade", "leia"},
-		{"decision", "se verdadeiro:\n    exiba 1", "se"},
-		{"for", "para i em 1..2:\n    exiba i", "para"},
-		{"while", "enquanto falso:\n    exiba 1", "enquanto"},
-		{"repeat", "repita:\n    exiba 1\nenquanto falso", "repita"},
+func TestInterpreterReportsUnknownStatementsExplicitly(t *testing.T) {
+	program := &Program{
+		Statements: []Statement{unknownStatement{position: SourcePosition{Line: 1, Column: 1}}},
+		Position:   SourcePosition{Line: 1, Column: 1},
+		Valid:      true,
 	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			host := newMemoryExecutionHost()
-			readCalls := 0
-			callbacks := host.callbacks()
-			callbacks.Read = func(context.Context, InputRequest) (string, error) {
-				readCalls++
-				return "", nil
-			}
-			result := Run(context.Background(), test.source, callbacks)
-			requireRuntimeDiagnosticContaining(t, result, "comando \""+test.command+"\" ainda não foi implementado")
-			if host.output() != "" || readCalls != 0 {
-				t.Fatalf("unsupported %s had effects: output=%q readCalls=%d", test.command, host.output(), readCalls)
-			}
-		})
-	}
+	result := Execute(context.Background(), program, Host{})
+	requireRuntimeDiagnosticContaining(t, result, "ainda não pode ser executado")
 }
+
+type unknownStatement struct {
+	position SourcePosition
+}
+
+func (unknownStatement) statementNode() {}
+
+func (s unknownStatement) NodePosition() SourcePosition { return s.position }
 
 func TestExecuteRejectsMissingOrSyntacticallyInvalidASTWithoutEvents(t *testing.T) {
 	for _, program := range []*Program{nil, {Valid: false}} {

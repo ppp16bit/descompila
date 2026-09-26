@@ -8,6 +8,15 @@ const (
 	EventExecutionFinished EventCategory = "execution_finished"
 	EventDeclaration       EventCategory = "declaration"
 	EventAssignment        EventCategory = "assignment"
+	EventReadRequested     EventCategory = "read_requested"
+	EventReadCompleted     EventCategory = "read_completed"
+	EventDecisionCondition EventCategory = "decision_condition"
+	EventDecisionBranch    EventCategory = "decision_branch"
+	EventForRange          EventCategory = "for_range"
+	EventLoopCondition     EventCategory = "loop_condition"
+	EventLoopIteration     EventCategory = "loop_iteration"
+	EventLoopBreak         EventCategory = "loop_break"
+	EventLoopExit          EventCategory = "loop_exit"
 	EventUnaryOperation    EventCategory = "unary_operation"
 	EventBinaryOperation   EventCategory = "binary_operation"
 	EventShortCircuit      EventCategory = "short_circuit"
@@ -19,14 +28,23 @@ const (
 // Event carries exactly one category-specific payload. Values are copied into
 // events so later assignments cannot change an already delivered explanation.
 type Event struct {
-	Category     EventCategory
-	Position     SourcePosition
-	Declaration  *DeclarationEventData
-	Assignment   *AssignmentEventData
-	Operation    *OperationEventData
-	ShortCircuit *ShortCircuitEventData
-	Output       *OutputEventData
-	Failure      *FailureEventData
+	Category      EventCategory
+	Position      SourcePosition
+	Declaration   *DeclarationEventData
+	Assignment    *AssignmentEventData
+	ReadRequest   *ReadRequestEventData
+	Read          *ReadEventData
+	Condition     *DecisionConditionEventData
+	Decision      *DecisionBranchEventData
+	ForRange      *ForRangeEventData
+	LoopCondition *LoopConditionEventData
+	LoopIteration *LoopIterationEventData
+	LoopBreak     *LoopBreakEventData
+	LoopExit      *LoopExitEventData
+	Operation     *OperationEventData
+	ShortCircuit  *ShortCircuitEventData
+	Output        *OutputEventData
+	Failure       *FailureEventData
 }
 
 type DeclarationEventData struct {
@@ -42,6 +60,121 @@ type AssignmentEventData struct {
 	CanonicalName string
 	PreviousValue *Value
 	NewValue      Value
+}
+
+type ReadRequestEventData struct {
+	Name          string
+	CanonicalName string
+	Type          TypeName
+}
+
+type ReadEventData struct {
+	Name                  string
+	CanonicalName         string
+	Type                  TypeName
+	Input                 string
+	Value                 Value
+	PreviouslyInitialized bool
+	PreviousValue         *Value
+}
+
+// DecisionBranch identifies a source-language branch. ElseIfIndex is
+// one-based for DecisionBranchElseIf and zero for the other values.
+type DecisionBranch string
+
+const (
+	DecisionBranchIf     DecisionBranch = "se"
+	DecisionBranchElseIf DecisionBranch = "senao se"
+	DecisionBranchElse   DecisionBranch = "senao"
+	DecisionBranchNone   DecisionBranch = "nenhum"
+)
+
+type DecisionConditionEventData struct {
+	DecisionPosition SourcePosition
+	Branch           DecisionBranch
+	ElseIfIndex      int
+	Result           bool
+}
+
+type DecisionBranchEventData struct {
+	DecisionPosition SourcePosition
+	Branch           DecisionBranch
+	ElseIfIndex      int
+}
+
+// LoopKind identifies the source-language repetition command.
+type LoopKind string
+
+const (
+	LoopKindWhile  LoopKind = "enquanto"
+	LoopKindRepeat LoopKind = "repita"
+	LoopKindFor    LoopKind = "para"
+)
+
+// ForDirection describes the automatic direction selected from the evaluated
+// inclusive bounds.
+type ForDirection string
+
+const (
+	ForDirectionIncreasing ForDirection = "crescente"
+	ForDirectionDecreasing ForDirection = "decrescente"
+)
+
+type ForRangeEventData struct {
+	Loop              LoopKind
+	LoopPosition      SourcePosition
+	IteratorName      string
+	IteratorCanonical string
+	StartPosition     SourcePosition
+	EndPosition       SourcePosition
+	Start             Value
+	End               Value
+	Step              Value
+	Direction         ForDirection
+}
+
+// LoopExitReason distinguishes successful loop exits. Errors and cancellation
+// do not emit LoopExit.
+type LoopExitReason string
+
+const (
+	LoopExitConditionFalse LoopExitReason = "condicao_falsa"
+	LoopExitBreak          LoopExitReason = "pare"
+	LoopExitRangeComplete  LoopExitReason = "intervalo_concluido"
+)
+
+type LoopConditionEventData struct {
+	Loop                LoopKind
+	LoopPosition        SourcePosition
+	ConditionEvaluation int
+	Result              bool
+}
+
+type LoopIterationEventData struct {
+	Loop         LoopKind
+	LoopPosition SourcePosition
+	Iteration    int
+	Iterator     *ForIteratorEventData
+}
+
+type ForIteratorEventData struct {
+	Name          string
+	CanonicalName string
+	Value         Value
+}
+
+type LoopBreakEventData struct {
+	Loop         LoopKind
+	LoopPosition SourcePosition
+	Iteration    int
+}
+
+type LoopExitEventData struct {
+	Loop                 LoopKind
+	LoopPosition         SourcePosition
+	Reason               LoopExitReason
+	Iterations           int
+	ConditionEvaluations int
 }
 
 type OperationEventData struct {

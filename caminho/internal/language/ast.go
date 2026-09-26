@@ -95,7 +95,7 @@ func (*Assignment) statementNode() {}
 func (a *Assignment) NodePosition() SourcePosition { return a.Position }
 
 // ReadStatement represents leia followed by one identifier. Conversion and
-// actual input belong to later stages.
+// actual input belong to the interpreter.
 type ReadStatement struct {
 	Name          string
 	CanonicalName string
@@ -119,13 +119,15 @@ func (*ShowStatement) statementNode() {}
 func (s *ShowStatement) NodePosition() SourcePosition { return s.Position }
 
 // IfStatement represents se, zero or more senao se clauses, and an optional
-// final senao block.
+// final senao block. ElsePosition is the position of the final senao keyword;
+// it remains zero when Else is absent.
 type IfStatement struct {
-	Condition Expression
-	Then      *Block
-	ElseIfs   []*ElseIfClause
-	Else      *Block
-	Position  SourcePosition
+	Condition    Expression
+	Then         *Block
+	ElseIfs      []*ElseIfClause
+	Else         *Block
+	ElsePosition SourcePosition
+	Position     SourcePosition
 }
 
 func (*IfStatement) statementNode() {}
