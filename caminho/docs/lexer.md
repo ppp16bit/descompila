@@ -123,10 +123,11 @@ O `Lexeme` inclui as aspas e preserva o conteúdo original:
 "Resultado: ${numero1 + numero2}"
 ```
 
-Nesta etapa, `$nome` e `${numero1 + numero2}` permanecem texto. O lexer não
-executa interpolação, não interpreta escapes e não cria tokens para o conteúdo
-interno do texto. A análise própria de interpolação ficará para uma etapa
-posterior.
+Para o lexer, `$nome` e `${numero1 + numero2}` permanecem texto: ele não executa
+interpolação, não interpreta escapes e não cria tokens para o conteúdo interno
+da string. O parser estrutura essas formas posteriormente. Por isso, o lexer
+também preserva `#` dentro de `STRING`; o parser permite esse caractere nas
+partes literais, mas o rejeita dentro de `${expressao}`.
 
 Se as aspas de fechamento estiverem ausentes, o lexer registra um diagnóstico
 na posição da abertura. Textos inválidos não geram um token `STRING` parcial.
@@ -158,7 +159,9 @@ Os operadores de dois caracteres são emitidos como um único token. `!` sozinho
 
 Espaços e tabulações depois do início lógico da linha apenas separam tokens.
 Comentários começam em `#` e vão até o fim da linha; seu conteúdo não produz
-tokens.
+tokens. Essa regra vale fora de tokens `STRING`; dentro de uma string, `#` faz
+parte do texto e sua validade em uma expressão interpolada é verificada pelo
+parser.
 
 Linhas vazias e linhas que contêm somente espaços, tabulações ou comentários
 não produzem `NEWLINE` e não alteram a indentação aberta.
