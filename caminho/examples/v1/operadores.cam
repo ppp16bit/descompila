@@ -1,0 +1,8 @@
+# Precedência, agrupamento e associatividade à esquerda.
+var precedencia = 2 + 3 * 4
+var agrupamento = (2 + 3) * 4
+var associatividade = 10 - 3 - 2
+
+exiba "2 + 3 * 4 = $precedencia"
+exiba "(2 + 3) * 4 = $agrupamento"
+exiba "10 - 3 - 2 = $associatividade"

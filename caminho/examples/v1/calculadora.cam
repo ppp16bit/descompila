@@ -1,0 +1,29 @@
+var numero1: numero
+var numero2: numero
+var operacao: texto
+var resultado: numero
+
+exiba "digite o primeiro numero"
+leia numero1
+
+exiba "digite o segundo numero"
+leia numero2
+
+exiba "digite a operacao (+, -, *, /):"
+leia operacao
+
+# switch case sera implementado na v2
+se operacao == "+":
+    resultado = numero1 + numero2
+    exiba "$numero1 + $numero2 = $resultado"
+senao se operacao == "-":
+    resultado = numero1 - numero2
+    exiba "$numero1 - $numero2 = $resultado"
+senao se operacao == "*":
+    resultado = numero1 * numero2
+    exiba "$numero1 x $numero2 = $resultado"
+senao se operacao == "/":
+    resultado = numero1 / numero2
+    exiba "$numero1 / $numero2 = $resultado"
+senao:
+    exiba "operacao invalida"

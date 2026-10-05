@@ -1,0 +1,6 @@
+# Informe um número inteiro pequeno, por exemplo 7.
+var fator: numero
+leia fator
+
+para i em 1..10:
+    exiba "${fator} x ${i} = ${fator * i}"

@@ -1,0 +1,9 @@
+var contador = 0
+
+repita:
+    contador = contador + 1
+    exiba contador
+
+    se contador == 3:
+        pare
+enquanto verdadeiro

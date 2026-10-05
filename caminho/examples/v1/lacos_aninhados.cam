@@ -1,0 +1,9 @@
+# O pare encerra somente o para interno.
+var volta = 0
+
+enquanto volta < 2:
+    volta = volta + 1
+    para passo em 1..3:
+        exiba "volta $volta, passo $passo"
+        se passo == 2:
+            pare
