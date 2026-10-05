@@ -10,7 +10,7 @@ a tabela M. O teste falha se duas produções tentarem ocupar a mesma célula.
 Já faziam parte da especificação da linguagem:
 
 - blocos são definidos por indentação e cabeçalhos de bloco terminam com `:`;
-- linhas vazias e comentários são tratados pelo lexer;
+- linhas vazias e comentários fora de tokens `STRING` são tratados pelo lexer;
 - `senao se` é escrito com as duas palavras reservadas existentes;
 - `repita` termina em `enquanto condição`, sem `:` nessa condição;
 - `nao` tem precedência maior que multiplicação e divisão;
@@ -35,9 +35,11 @@ Esta refatoração formaliza, sem acrescentar palavras reservadas ou tokens:
   será determinada apenas na execução;
 - `pare` é sempre reconhecido sintaticamente; verificar se está em um laço é
   responsabilidade da análise semântica;
-- strings preservam conteúdo e grafia. O parser ainda não interpreta `$nome`
-  nem `${expressao}`; a interpolação precisará de análise própria em etapa
-  posterior.
+- strings preservam conteúdo e grafia, enquanto o parser estrutura `$nome` e
+  `${expressao}` sem alterar a alternativa `STRING` da gramática externa;
+- `#` permanece literal fora de `${...}`, mas é rejeitado dentro de uma
+  expressão interpolada antes que a tokenização interna possa tratá-lo como
+  comentário.
 
 ## Gramática
 
@@ -241,10 +243,24 @@ incompatibilidade entre os tipos será verificada na análise semântica.
 
 ## Contrato e limites da etapa
 
-O parser recebe `[]Token`, decide por `Token.Type`, usa `Token.Canonical` como
-identidade e preserva `Token.Lexeme` para apresentação. Ele não normaliza nomes,
-não recalcula indentação e descreve tokens estruturais pelo tipo, pois
+O parser recebe `[]Token` e decide por `Token.Type`. Identificadores já
+tokenizados usam `Token.Canonical` como identidade, sem nova normalização, e
+preservam `Token.Lexeme` para apresentação. As referências curtas `$nome` ainda
+são texto dentro do token `STRING`: o reconhecimento interno da string extrai
+seus nomes e os normaliza em NFC, reutilizando as regras e a função de
+normalização do lexer. Em `${expressao}`, os identificadores vêm da tokenização
+interna e também usam `Token.Canonical`.
+
+O parser não recalcula indentação e descreve tokens estruturais pelo tipo, pois
 `NEWLINE`, `INDENT`, `DEDENT` e `EOF` têm lexema vazio.
+
+Quem fornece tokens diretamente a `Parse`, sem usar o fluxo normal `Lex` seguido
+de `Parse`, deve garantir que os lexemas completos já foram validados pelo lexer
+e preservar seus diagnósticos. Em particular, o lexer principal é o responsável
+por bytes UTF-8 inválidos dentro de um token `STRING`. A tokenização interna de
+`${expressao}` não repete esse diagnóstico, mas continua informando erros
+léxicos exclusivos da expressão. O fluxo integrado deve reunir os diagnósticos
+das duas etapas.
 
 A AST representa sintaxe, não significado. Resolução de nomes, tipos,
 inicialização, validade de `pare`, avaliação de condições, direção do intervalo,
@@ -254,11 +270,17 @@ entrada, saída e execução continuam fora do parser.
 Um valor `true` não garante ausência de erros léxicos ou semânticos: o parser
 recebe tokens, não os diagnósticos do lexer, e ainda não faz análise semântica.
 Por exemplo, o lexer pode informar um símbolo inválido e emitir tokens que o
-parser reconhece normalmente. O futuro fluxo de execução deverá considerar
-os diagnósticos de todas as etapas antes de executar a árvore.
+parser reconhece normalmente. O coordenador das etapas deve preservar os
+diagnósticos de `Lex` e `Parse` e somente chamar `Analyze` quando ambos estiverem
+vazios, a AST existir e `Program.Valid` for verdadeiro. Ele não deve chamar a
+análise semântica após uma falha anterior apenas para produzir um diagnóstico
+adicional de recusa.
 
 Quando há diagnósticos sintáticos, o parser marca `Program.Valid` como falso e
 pode reter uma AST parcial para recuperação. `Block` é não vazio em programas
 sintaticamente válidos, mas pode estar vazio nessa árvore parcial. Campos de
 expressão também podem ser `nil` após uma falha; operações binárias construídas
-pelo parser sempre possuem ambos os operandos.
+pelo parser sempre possuem ambos os operandos. A árvore parcial não é uma
+entrada válida para a análise semântica normal; `Analyze` a recusa sem
+percorrê-la. Uma ferramenta que deseje analisar árvores parciais precisará de
+um contrato próprio, ainda não implementado.
