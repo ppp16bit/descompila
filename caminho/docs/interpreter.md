@@ -365,5 +365,5 @@ Implementado:
 
 Ainda pendente:
 
-- revisão integrada da execução de todos os comandos;
-- integração com qualquer interface concreta.
+- REPL, API e interfaces web. A integração mínima de terminal está documentada
+  em `docs/cli.md`.
