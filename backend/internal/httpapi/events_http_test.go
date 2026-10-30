@@ -1,0 +1,117 @@
+package httpapi_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func eventData(t *testing.T, raw json.RawMessage) map[string]any {
+	t.Helper()
+	var data map[string]any
+	if err := json.Unmarshal(raw, &data); err != nil {
+		t.Fatal(err)
+	}
+	if data == nil {
+		t.Fatal("event payload is missing")
+	}
+	for key := range data {
+		if key != strings.ToLower(key[:1])+key[1:] {
+			t.Fatalf("internal Go field leaked: %s", key)
+		}
+	}
+	return data
+}
+
+func TestDescendingForEventContract(t *testing.T) {
+	status, result := source(t, "para i em 5..1:\n    exiba i\n", nil)
+	if status != 200 || !result.Succeeded || result.Output != "5\n4\n3\n2\n1\n" {
+		t.Fatalf("status=%d result=%+v", status, result)
+	}
+	var values []float64
+	var outputs []float64
+	var rangeSeen, exitSeen bool
+	for _, event := range result.Events {
+		switch event.Category {
+		case "for_range":
+			data := eventData(t, event.Data)
+			start := data["start"].(map[string]any)
+			end := data["end"].(map[string]any)
+			step := data["step"].(map[string]any)
+			if data["iterator"] != "i" || data["direction"] != "decrescente" || start["value"] != float64(5) || end["value"] != float64(1) || step["value"] != float64(-1) {
+				t.Fatalf("range=%v", data)
+			}
+			rangeSeen = true
+		case "loop_iteration":
+			data := eventData(t, event.Data)
+			iterator := data["iterator"].(map[string]any)
+			if data["loop"] != "para" || iterator["name"] != "i" || data["iteration"] != float64(len(values)+1) {
+				t.Fatalf("iteration=%v", data)
+			}
+			values = append(values, iterator["value"].(map[string]any)["value"].(float64))
+		case "output":
+			data := eventData(t, event.Data)
+			outputs = append(outputs, data["value"].(map[string]any)["value"].(float64))
+		case "loop_exit":
+			data := eventData(t, event.Data)
+			if data["loop"] != "para" || data["reason"] != "intervalo_concluido" || data["iterations"] != float64(5) {
+				t.Fatalf("exit=%v", data)
+			}
+			exitSeen = true
+		}
+	}
+	if !rangeSeen || !exitSeen || len(values) != 5 || len(outputs) != 5 {
+		t.Fatalf("events missing: values=%v outputs=%v", values, outputs)
+	}
+	for i, want := range []float64{5, 4, 3, 2, 1} {
+		if values[i] != want || outputs[i] != want {
+			t.Fatalf("index %d: iterator=%v output=%v", i, values[i], outputs[i])
+		}
+	}
+}
+
+func TestDecisionAssignmentOperationAndFailureEvents(t *testing.T) {
+	status, result := source(t, "var x = 2\nx = 3\nse x > 2:\n    exiba x\n", nil)
+	if status != 200 || !result.Succeeded || result.Output != "3\n" {
+		t.Fatalf("status=%d result=%+v", status, result)
+	}
+	found := map[string]bool{}
+	for _, event := range result.Events {
+		if event.Category != "declaration" && event.Category != "assignment" && event.Category != "binary_operation" && event.Category != "decision_condition" && event.Category != "decision_branch" {
+			continue
+		}
+		data := eventData(t, event.Data)
+		switch event.Category {
+		case "declaration":
+			found["declaration"] = data["name"] == "x" && data["initialized"] == true && data["value"].(map[string]any)["value"] == float64(2)
+		case "assignment":
+			found["assignment"] = data["name"] == "x" && data["previousValue"].(map[string]any)["value"] == float64(2) && data["value"].(map[string]any)["value"] == float64(3)
+		case "binary_operation":
+			found["binary_operation"] = data["operator"] == ">" && data["result"].(map[string]any)["value"] == true
+		case "decision_condition":
+			found["decision_condition"] = data["branch"] == "se" && data["result"] == true
+		case "decision_branch":
+			found["decision_branch"] = data["branch"] == "se"
+		}
+	}
+	for _, category := range []string{"declaration", "assignment", "binary_operation", "decision_condition", "decision_branch"} {
+		if !found[category] {
+			t.Fatalf("missing or incorrect %s: %v", category, found)
+		}
+	}
+
+	status, failure := source(t, "exiba 1 / 0\n", nil)
+	if status != 200 || len(failure.RuntimeDiagnostics) != 1 {
+		t.Fatalf("status=%d failure=%+v", status, failure)
+	}
+	for _, event := range failure.Events {
+		if event.Category == "runtime_error" {
+			data := eventData(t, event.Data)
+			if data["message"] != failure.RuntimeDiagnostics[0].Message || len(data) != 1 {
+				t.Fatalf("failure=%v", data)
+			}
+			return
+		}
+	}
+	t.Fatal("missing runtime_error event")
+}

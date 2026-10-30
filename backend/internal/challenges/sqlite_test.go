@@ -1,0 +1,285 @@
+package challenges
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/ppp16bit/tcc-project/backend/internal/database"
+)
+
+func openTestStore(t *testing.T) (*database.SQLite, *SQLiteStore, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "caminho.db")
+	db, err := database.OpenSQLite(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db, NewSQLite(db), path
+}
+
+func sampleValues() Values {
+	return Values{Title: "Soma", Description: "  Some os números.\n世界  ", InitialSource: "var total = ", TestCases: []TestCase{
+		{Inputs: []string{"", "  2  ", "á\nβ"}, ExpectedOutput: "2\n"},
+		{Inputs: []string{}, ExpectedOutput: ""},
+	}}
+}
+
+func TestSQLiteCreateGetAndPersistence(t *testing.T) {
+	db, store, path := openTestStore(t)
+	values := sampleValues()
+	created, err := store.Create(t.Context(), values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.ID == "" || created.Status != StatusActive || created.CreatedAt.IsZero() || !created.CreatedAt.Equal(created.UpdatedAt) || !reflect.DeepEqual(created.TestCases, values.TestCases) {
+		t.Fatalf("created=%+v", created)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopenedDB, err := database.OpenSQLite(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopenedDB.Close()
+	got, err := NewSQLite(reopenedDB).Get(t.Context(), created.ID)
+	if err != nil || !reflect.DeepEqual(got, created) {
+		t.Fatalf("got=%+v err=%v", got, err)
+	}
+}
+
+func TestSQLiteListUpdateAndStatus(t *testing.T) {
+	_, store, _ := openTestStore(t)
+	base := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
+	store.now = func() time.Time { return base }
+	first, err := store.Create(t.Context(), sampleValues())
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondValues := sampleValues()
+	secondValues.Title = "Outro"
+	second, err := store.Create(t.Context(), secondValues)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := store.List(t.Context(), StatusActive, 1, 1)
+	if err != nil || len(items) != 1 || items[0].TestCaseCount != 2 {
+		t.Fatalf("items=%+v err=%v", items, err)
+	}
+	updatedAt := base.Add(time.Minute)
+	store.now = func() time.Time { return updatedAt }
+	newValues := Values{Title: "Editado", Description: "Novo", InitialSource: "exiba 2", TestCases: []TestCase{{Inputs: []string{"x"}, ExpectedOutput: "novo\n"}}}
+	updated, err := store.Update(t.Context(), first.ID, newValues)
+	if err != nil || updated.ID != first.ID || updated.Status != StatusActive || !updated.CreatedAt.Equal(first.CreatedAt) || !updated.UpdatedAt.Equal(updatedAt) || !reflect.DeepEqual(updated.TestCases, newValues.TestCases) {
+		t.Fatalf("updated=%+v err=%v", updated, err)
+	}
+	archivedAt := updatedAt.Add(time.Minute)
+	store.now = func() time.Time { return archivedAt }
+	archived, err := store.SetStatus(t.Context(), first.ID, StatusArchived)
+	if err != nil || archived.Status != StatusArchived || !archived.UpdatedAt.Equal(archivedAt) {
+		t.Fatalf("archived=%+v err=%v", archived, err)
+	}
+	store.now = func() time.Time { panic("same status must not request a timestamp") }
+	repeated, err := store.SetStatus(t.Context(), first.ID, StatusArchived)
+	if err != nil || !repeated.UpdatedAt.Equal(archivedAt) {
+		t.Fatalf("repeated=%+v err=%v", repeated, err)
+	}
+	archivedItems, _ := store.List(t.Context(), StatusArchived, 20, 0)
+	allItems, _ := store.List(t.Context(), "", 20, 0)
+	if len(archivedItems) != 1 || archivedItems[0].ID != first.ID || len(allItems) != 2 {
+		t.Fatalf("archived=%+v all=%+v second=%s", archivedItems, allItems, second.ID)
+	}
+	store.now = func() time.Time { return archivedAt.Add(time.Minute) }
+	reactivated, err := store.SetStatus(t.Context(), first.ID, StatusActive)
+	if err != nil || reactivated.Status != StatusActive {
+		t.Fatalf("reactivated=%+v err=%v", reactivated, err)
+	}
+}
+
+func TestSQLiteUpdateRollsBackChallengeAndCases(t *testing.T) {
+	_, store, _ := openTestStore(t)
+	created, err := store.Create(t.Context(), sampleValues())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec(`CREATE TRIGGER reject_test_case BEFORE INSERT ON challenge_test_cases
+        WHEN NEW.expected_output = 'FAIL' BEGIN SELECT RAISE(ABORT, 'forced failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	values := Values{Title: "Should rollback", Description: "Changed", InitialSource: "changed", TestCases: []TestCase{
+		{Inputs: []string{"accepted first"}, ExpectedOutput: "ok"},
+		{Inputs: []string{"rejected second"}, ExpectedOutput: "FAIL"},
+	}}
+	if _, err := store.Update(t.Context(), created.ID, values); err == nil {
+		t.Fatal("expected forced insertion failure")
+	}
+	got, err := store.Get(t.Context(), created.ID)
+	if err != nil || !reflect.DeepEqual(got, created) {
+		t.Fatalf("partial update persisted: got=%+v err=%v", got, err)
+	}
+}
+
+func TestSQLiteMissingChallenge(t *testing.T) {
+	_, store, _ := openTestStore(t)
+	for name, operation := range map[string]func() error{
+		"get":    func() error { _, err := store.Get(t.Context(), "missing"); return err },
+		"update": func() error { _, err := store.Update(t.Context(), "missing", sampleValues()); return err },
+		"status": func() error { _, err := store.SetStatus(t.Context(), "missing", StatusArchived); return err },
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := operation(); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("err=%v", err)
+			}
+		})
+	}
+}
+
+func TestSQLiteGetUsesConsistentSnapshotDuringUpdate(t *testing.T) {
+	_, store, _ := openTestStore(t)
+	created, err := store.Create(t.Context(), versionedValues("initial"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	for round := 0; round < 32; round++ {
+		oldMarker := "old-" + strconv.Itoa(round)
+		newMarker := "new-" + strconv.Itoa(round)
+		if _, err := store.Update(ctx, created.ID, versionedValues(oldMarker)); err != nil {
+			t.Fatal(err)
+		}
+		held, err := store.db.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		baseWaits := store.db.Stats().WaitCount
+		reads := make(chan challengeResult, 1)
+		go func() {
+			challenge, err := store.Get(ctx, created.ID)
+			reads <- challengeResult{challenge: challenge, err: err}
+		}()
+		waitForWaitCount(t, store.db, baseWaits+1)
+		updates := make(chan error, 1)
+		go func() {
+			_, err := store.Update(ctx, created.ID, versionedValues(newMarker))
+			updates <- err
+		}()
+		waitForWaitCount(t, store.db, baseWaits+2)
+		if err := held.Close(); err != nil {
+			t.Fatal(err)
+		}
+		read := awaitChallengeResult(t, reads)
+		if read.err != nil {
+			t.Fatal(read.err)
+		}
+		if err := awaitError(t, updates); err != nil {
+			t.Fatal(err)
+		}
+		assertVersionedChallenge(t, read.challenge)
+	}
+}
+
+func TestSQLiteGetReleasesConnectionAfterMissingAndCancellation(t *testing.T) {
+	_, store, _ := openTestStore(t)
+	if _, err := store.Get(t.Context(), "missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing err=%v", err)
+	}
+	assertDatabaseAvailable(t, store.db)
+
+	held, err := store.db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	baseWaits := store.db.Stats().WaitCount
+	result := make(chan error, 1)
+	go func() {
+		_, err := store.Get(ctx, "missing")
+		result <- err
+	}()
+	waitForWaitCount(t, store.db, baseWaits+1)
+	cancel()
+	if err := awaitError(t, result); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled err=%v", err)
+	}
+	if err := held.Close(); err != nil {
+		t.Fatal(err)
+	}
+	assertDatabaseAvailable(t, store.db)
+}
+
+type challengeResult struct {
+	challenge Challenge
+	err       error
+}
+
+func versionedValues(marker string) Values {
+	return Values{Title: marker, Description: marker, InitialSource: marker, TestCases: []TestCase{
+		{Inputs: []string{marker + "-input-1"}, ExpectedOutput: marker + "-output-1"},
+		{Inputs: []string{marker + "-input-2"}, ExpectedOutput: marker + "-output-2"},
+	}}
+}
+
+func assertVersionedChallenge(t *testing.T, challenge Challenge) {
+	t.Helper()
+	marker := challenge.Title
+	if challenge.Description != marker || challenge.InitialSource != marker || len(challenge.TestCases) != 2 {
+		t.Fatalf("mixed challenge: %+v", challenge)
+	}
+	for index, testCase := range challenge.TestCases {
+		position := strconv.Itoa(index + 1)
+		if !reflect.DeepEqual(testCase.Inputs, []string{marker + "-input-" + position}) || testCase.ExpectedOutput != marker+"-output-"+position {
+			t.Fatalf("mixed or reordered challenge: %+v", challenge)
+		}
+	}
+}
+
+func waitForWaitCount(t *testing.T, db *sql.DB, want int64) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for db.Stats().WaitCount < want {
+		if time.Now().After(deadline) {
+			t.Fatalf("connection wait count did not reach %d: %+v", want, db.Stats())
+		}
+		runtime.Gosched()
+	}
+}
+
+func awaitChallengeResult(t *testing.T, results <-chan challengeResult) challengeResult {
+	t.Helper()
+	select {
+	case result := <-results:
+		return result
+	case <-time.After(10 * time.Second):
+		t.Fatal("challenge operation did not finish")
+		return challengeResult{}
+	}
+}
+
+func awaitError(t *testing.T, results <-chan error) error {
+	t.Helper()
+	select {
+	case err := <-results:
+		return err
+	case <-time.After(10 * time.Second):
+		t.Fatal("database operation did not finish")
+		return nil
+	}
+}
+
+func assertDatabaseAvailable(t *testing.T, db *sql.DB) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if err := db.PingContext(ctx); err != nil {
+		t.Fatalf("database connection was not released: %v", err)
+	}
+}

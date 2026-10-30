@@ -1,0 +1,202 @@
+package httpapi
+
+import caminho "github.com/ppp16bit/tcc-project"
+
+// eventDTO is the stable HTTP envelope. Data contains only the fields selected
+// below; interpreter event structs are never serialized directly.
+type eventDTO struct {
+	Category caminho.EventCategory `json:"category"`
+	Position positionDTO           `json:"position"`
+	Data     any                   `json:"data,omitempty"`
+}
+
+type valueDTO struct {
+	Type  caminho.TypeName `json:"type"`
+	Value any              `json:"value"`
+}
+
+type declarationData struct {
+	Name        string    `json:"name"`
+	Type        string    `json:"type"`
+	Initialized bool      `json:"initialized"`
+	Value       *valueDTO `json:"value,omitempty"`
+}
+
+type assignmentData struct {
+	Name          string    `json:"name"`
+	PreviousValue *valueDTO `json:"previousValue,omitempty"`
+	Value         valueDTO  `json:"value"`
+}
+
+type readRequestData struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+type readData struct {
+	Name  string   `json:"name"`
+	Value valueDTO `json:"value"`
+}
+
+type decisionConditionData struct {
+	Branch      caminho.DecisionBranch `json:"branch"`
+	ElseIfIndex int                    `json:"elseIfIndex,omitempty"`
+	Result      bool                   `json:"result"`
+}
+
+type decisionBranchData struct {
+	Branch      caminho.DecisionBranch `json:"branch"`
+	ElseIfIndex int                    `json:"elseIfIndex,omitempty"`
+}
+
+type forRangeData struct {
+	Iterator  string               `json:"iterator"`
+	Start     valueDTO             `json:"start"`
+	End       valueDTO             `json:"end"`
+	Step      valueDTO             `json:"step"`
+	Direction caminho.ForDirection `json:"direction"`
+}
+
+type loopConditionData struct {
+	Loop       caminho.LoopKind `json:"loop"`
+	Evaluation int              `json:"evaluation"`
+	Result     bool             `json:"result"`
+}
+
+type iteratorData struct {
+	Name  string   `json:"name"`
+	Value valueDTO `json:"value"`
+}
+
+type loopIterationData struct {
+	Loop      caminho.LoopKind `json:"loop"`
+	Iteration int              `json:"iteration"`
+	Iterator  *iteratorData    `json:"iterator,omitempty"`
+}
+
+type loopBreakData struct {
+	Loop      caminho.LoopKind `json:"loop"`
+	Iteration int              `json:"iteration"`
+}
+
+type loopExitData struct {
+	Loop       caminho.LoopKind       `json:"loop"`
+	Reason     caminho.LoopExitReason `json:"reason"`
+	Iterations int                    `json:"iterations"`
+}
+
+type operationData struct {
+	Operator string     `json:"operator"`
+	Operands []valueDTO `json:"operands"`
+	Result   valueDTO   `json:"result"`
+}
+
+type shortCircuitData struct {
+	Operator string   `json:"operator"`
+	Left     valueDTO `json:"left"`
+	Result   valueDTO `json:"result"`
+}
+
+type outputData struct {
+	Value valueDTO `json:"value"`
+}
+
+type failureData struct {
+	Message string `json:"message"`
+}
+
+func mapValue(value caminho.Value) valueDTO {
+	mapped := valueDTO{Type: value.Type}
+	switch value.Type {
+	case caminho.TypeNumber:
+		mapped.Value = value.Number
+	case caminho.TypeText:
+		mapped.Value = value.Text
+	case caminho.TypeLogical:
+		mapped.Value = value.Logical
+	}
+	return mapped
+}
+
+func mapOptionalValue(value *caminho.Value) *valueDTO {
+	if value == nil {
+		return nil
+	}
+	mapped := mapValue(*value)
+	return &mapped
+}
+
+func mapEvent(event caminho.Event) eventDTO {
+	mapped := eventDTO{Category: event.Category, Position: positionDTO{Line: event.Position.Line, Column: event.Position.Column}}
+	switch event.Category {
+	case caminho.EventDeclaration:
+		if d := event.Declaration; d != nil {
+			mapped.Data = declarationData{Name: d.Name, Type: string(d.Type), Initialized: d.Initialized, Value: mapOptionalValue(d.Value)}
+		}
+	case caminho.EventAssignment:
+		if d := event.Assignment; d != nil {
+			mapped.Data = assignmentData{Name: d.Name, PreviousValue: mapOptionalValue(d.PreviousValue), Value: mapValue(d.NewValue)}
+		}
+	case caminho.EventReadRequested:
+		if d := event.ReadRequest; d != nil {
+			mapped.Data = readRequestData{Name: d.Name, Type: string(d.Type)}
+		}
+	case caminho.EventReadCompleted:
+		if d := event.Read; d != nil {
+			mapped.Data = readData{Name: d.Name, Value: mapValue(d.Value)}
+		}
+	case caminho.EventDecisionCondition:
+		if d := event.Condition; d != nil {
+			mapped.Data = decisionConditionData{Branch: d.Branch, ElseIfIndex: d.ElseIfIndex, Result: d.Result}
+		}
+	case caminho.EventDecisionBranch:
+		if d := event.Decision; d != nil {
+			mapped.Data = decisionBranchData{Branch: d.Branch, ElseIfIndex: d.ElseIfIndex}
+		}
+	case caminho.EventForRange:
+		if d := event.ForRange; d != nil {
+			mapped.Data = forRangeData{Iterator: d.IteratorName, Start: mapValue(d.Start), End: mapValue(d.End), Step: mapValue(d.Step), Direction: d.Direction}
+		}
+	case caminho.EventLoopCondition:
+		if d := event.LoopCondition; d != nil {
+			mapped.Data = loopConditionData{Loop: d.Loop, Evaluation: d.ConditionEvaluation, Result: d.Result}
+		}
+	case caminho.EventLoopIteration:
+		if d := event.LoopIteration; d != nil {
+			data := loopIterationData{Loop: d.Loop, Iteration: d.Iteration}
+			if d.Iterator != nil {
+				data.Iterator = &iteratorData{Name: d.Iterator.Name, Value: mapValue(d.Iterator.Value)}
+			}
+			mapped.Data = data
+		}
+	case caminho.EventLoopBreak:
+		if d := event.LoopBreak; d != nil {
+			mapped.Data = loopBreakData{Loop: d.Loop, Iteration: d.Iteration}
+		}
+	case caminho.EventLoopExit:
+		if d := event.LoopExit; d != nil {
+			mapped.Data = loopExitData{Loop: d.Loop, Reason: d.Reason, Iterations: d.Iterations}
+		}
+	case caminho.EventUnaryOperation, caminho.EventBinaryOperation:
+		if d := event.Operation; d != nil {
+			operands := make([]valueDTO, 0, len(d.Operands))
+			for _, operand := range d.Operands {
+				operands = append(operands, mapValue(operand))
+			}
+			mapped.Data = operationData{Operator: d.Operator, Operands: operands, Result: mapValue(d.Result)}
+		}
+	case caminho.EventShortCircuit:
+		if d := event.ShortCircuit; d != nil {
+			mapped.Data = shortCircuitData{Operator: d.Operator, Left: mapValue(d.Left), Result: mapValue(d.Result)}
+		}
+	case caminho.EventOutput:
+		if d := event.Output; d != nil {
+			mapped.Data = outputData{Value: mapValue(d.Value)}
+		}
+	case caminho.EventRuntimeError, caminho.EventCancelled:
+		if d := event.Failure; d != nil {
+			mapped.Data = failureData{Message: d.Message}
+		}
+	}
+	return mapped
+}
