@@ -8,10 +8,11 @@ import (
 
 // The admission lock prevents Add racing with Wait after shutdown begins.
 type handlerGroup struct {
-	mu      sync.Mutex
-	stopped bool
-	active  sync.WaitGroup
-	next    http.Handler
+	mu             sync.Mutex
+	stopped        bool
+	active         sync.WaitGroup
+	next           http.Handler
+	beforeShutdown func()
 }
 
 func (g *handlerGroup) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -29,6 +30,9 @@ func (g *handlerGroup) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (g *handlerGroup) stop() { g.mu.Lock(); g.stopped = true; g.mu.Unlock() }
 func shutdown(ctx context.Context, server *http.Server, handlers *handlerGroup, cancel context.CancelFunc) error {
 	handlers.stop()
+	if handlers.beforeShutdown != nil {
+		handlers.beforeShutdown()
+	}
 	err := server.Shutdown(ctx)
 	cancel()
 	if err != nil {

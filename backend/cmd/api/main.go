@@ -17,6 +17,7 @@ import (
 	"github.com/ppp16bit/tcc-project/backend/internal/database"
 	"github.com/ppp16bit/tcc-project/backend/internal/httpapi"
 	"github.com/ppp16bit/tcc-project/backend/internal/programs"
+	"github.com/ppp16bit/tcc-project/backend/internal/rooms"
 )
 
 func main() {
@@ -49,7 +50,16 @@ func main() {
 		log.Printf("tentativas interrompidas recuperadas: %d", recovered)
 	}
 	startupCancel()
-	handlers := &handlerGroup{next: httpapi.NewHandlerWithAttempts(programStore, challengeStore, attemptStore)}
+	roomManager := rooms.NewManager()
+	defer func() {
+		if err := roomManager.Shutdown(context.Background()); err != nil {
+			log.Printf("encerrar salas: %v", err)
+		}
+	}()
+	mux := http.NewServeMux()
+	mux.Handle("/", httpapi.NewHandlerWithAttempts(programStore, challengeStore, attemptStore))
+	httpapi.RegisterRooms(mux, roomManager)
+	handlers := &handlerGroup{next: mux, beforeShutdown: roomManager.Stop}
 	server := &http.Server{
 		Addr:              *address,
 		Handler:           handlers,
@@ -57,9 +67,14 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	serverErrors := make(chan error, 1)
+	listener, err := net.Listen("tcp", *address)
+	if err != nil {
+		log.Printf("abrir servidor HTTP: %v", err)
+		return
+	}
 	go func() {
-		log.Printf("Caminho API em http://%s (banco: %s)", *address, *databasePath)
-		serverErrors <- server.ListenAndServe()
+		log.Printf("Caminho API em http://%s (banco: %s)", listener.Addr(), *databasePath)
+		serverErrors <- server.Serve(listener)
 	}()
 
 	signalContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

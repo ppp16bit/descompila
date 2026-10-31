@@ -89,9 +89,16 @@ func decodeInputs(raw json.RawMessage) ([]string, *requestValidationError) {
 	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return nil, invalidInputsError()
 	}
-	var inputs []string
-	if err := json.Unmarshal(raw, &inputs); err != nil || inputs == nil {
+	var elements []*string
+	if err := json.Unmarshal(raw, &elements); err != nil || elements == nil {
 		return nil, invalidInputsError()
+	}
+	inputs := make([]string, len(elements))
+	for i, element := range elements {
+		if element == nil {
+			return nil, invalidInputsError()
+		}
+		inputs[i] = *element
 	}
 	if err := execution.ValidateInputs(inputs); err != nil {
 		var limit *execution.InputLimitError
