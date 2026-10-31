@@ -1,0 +1,157 @@
+export type ExecutionEvent = {
+  category: string;
+  position: { line: number; column: number };
+  data?: unknown;
+};
+
+type Value = { type: 'numero' | 'texto' | 'logico'; value: number | string | boolean };
+
+function object(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown> : null;
+}
+
+function value(value: unknown): Value | null {
+  const data = object(value);
+  if (!data) return null;
+  if (data.type === 'numero' && typeof data.value === 'number' && Number.isFinite(data.value)) return data as Value;
+  if (data.type === 'texto' && typeof data.value === 'string') return data as Value;
+  if (data.type === 'logico' && typeof data.value === 'boolean') return data as Value;
+  return null;
+}
+
+function show(value: Value): string {
+  if (value.type === 'texto') return value.value === '' ? 'texto vazio' : `“${value.value}”`;
+  if (value.type === 'logico') return value.value ? 'verdadeiro' : 'falso';
+  return String(value.value);
+}
+
+function ordinal(number: unknown): string | null {
+  return typeof number === 'number' && Number.isInteger(number) && number > 0 ? `${number}ª` : null;
+}
+
+function loopName(value: unknown): string | null {
+  return value === 'para' || value === 'enquanto' || value === 'repita' ? value : null;
+}
+
+function branchName(value: unknown, index: unknown): string | null {
+  if (value === 'se' || value === 'senao') return `“${value}”`;
+  if (value === 'senao se') return ordinal(index) ? `${ordinal(index)} alternativa “senao se”` : '“senao se”';
+  return null;
+}
+
+const comparisonOperators = new Set(['>', '<', '>=', '<=', '==', '!=']);
+const fallback = 'Evento de execução registrado.';
+
+export function isExecutionEvent(event: unknown): event is ExecutionEvent {
+  const item = object(event);
+  const position = item && object(item.position);
+  return Boolean(item && typeof item.category === 'string' && position &&
+    typeof position.line === 'number' && typeof position.column === 'number');
+}
+
+export function describeEvent(event: ExecutionEvent): string {
+  const data = object(event.data);
+  switch (event.category) {
+    case 'execution_started': return 'O programa começou.';
+    case 'execution_finished': return 'O programa terminou.';
+    case 'declaration': {
+      if (typeof data?.name !== 'string') break;
+      const initial = value(data.value);
+      if (initial) return `A variável ${data.name} foi criada com o valor ${show(initial)}.`;
+      if (data.initialized === false) return `A variável ${data.name} foi criada, ainda sem valor.`;
+      break;
+    }
+    case 'assignment': {
+      const next = value(data?.value);
+      if (typeof data?.name === 'string' && next) return `A variável ${data.name} agora vale ${show(next)}.`;
+      break;
+    }
+    case 'read_requested': {
+      if (typeof data?.name === 'string') return `O programa pediu um valor para ${data.name}.`;
+      break;
+    }
+    case 'read_completed': {
+      const received = value(data?.value);
+      if (typeof data?.name === 'string' && received) return `${data.name} recebeu ${show(received)}.`;
+      break;
+    }
+    case 'decision_condition': {
+      const branch = branchName(data?.branch, data?.elseIfIndex);
+      if (branch && typeof data?.result === 'boolean') return `A condição do ramo ${branch} foi ${data.result ? 'verdadeira' : 'falsa'}.`;
+      break;
+    }
+    case 'decision_branch': {
+      if (data?.branch === 'nenhum') return 'Nenhum bloco da decisão foi escolhido.';
+      const branch = branchName(data?.branch, data?.elseIfIndex);
+      if (branch) return `O programa entrou no ramo ${branch}.`;
+      break;
+    }
+    case 'for_range': {
+      const start = value(data?.start);
+      const end = value(data?.end);
+      const step = value(data?.step);
+      if (typeof data?.iterator === 'string' && start && end && step &&
+          (data?.direction === 'crescente' || data?.direction === 'decrescente')) {
+        const direction = data.direction === 'crescente' ? 'aumentando' : 'diminuindo';
+        const stepSize = step.type === 'numero' && typeof step.value === 'number'
+          ? String(Math.abs(step.value)) : show(step);
+        return `O laço “para” percorre ${data.iterator} de ${show(start)} até ${show(end)}, ${direction} ${stepSize} a cada repetição.`;
+      }
+      break;
+    }
+    case 'loop_condition': {
+      const loop = loopName(data?.loop);
+      if (loop && typeof data?.result === 'boolean') return `A condição de “${loop}” foi ${data.result ? 'verdadeira' : 'falsa'}.`;
+      break;
+    }
+    case 'loop_iteration': {
+      const count = ordinal(data?.iteration);
+      const iterator = object(data?.iterator);
+      const current = value(iterator?.value);
+      if (count && typeof iterator?.name === 'string' && current) return `${count} repetição: ${iterator.name} vale ${show(current)}.`;
+      const loop = loopName(data?.loop);
+      if (count && loop) return `${count} repetição do laço “${loop}”.`;
+      break;
+    }
+    case 'loop_break': {
+      const loop = loopName(data?.loop);
+      if (loop) return `O comando “pare” interrompeu o laço “${loop}”.`;
+      break;
+    }
+    case 'loop_exit': {
+      const loop = loopName(data?.loop);
+      if (!loop) break;
+      if (data?.reason === 'intervalo_concluido') return `O laço “${loop}” terminou porque chegou ao fim do intervalo.`;
+      if (data?.reason === 'condicao_falsa') return `O laço “${loop}” terminou porque a condição ficou falsa.`;
+      if (data?.reason === 'pare') return `O laço “${loop}” terminou por causa de “pare”.`;
+      break;
+    }
+    case 'unary_operation':
+    case 'binary_operation': {
+      const operands = Array.isArray(data?.operands) ? data.operands.map(value) : [];
+      const result = value(data?.result);
+      if (typeof data?.operator !== 'string' || !result || !operands.length || operands.some((item) => !item)) break;
+      const expression = operands.map((item) => show(item!)).join(` ${data.operator} `);
+      if (comparisonOperators.has(data.operator)) return `Comparação: ${expression} é ${show(result)}.`;
+      return `Operação: ${operands.length === 1 ? `${data.operator} ${expression}` : expression} = ${show(result)}.`;
+    }
+    case 'short_circuit': {
+      const left = value(data?.left);
+      const result = value(data?.result);
+      if (typeof data?.operator === 'string' && left && result) return `Como o lado esquerdo vale ${show(left)}, “${data.operator}” não precisou avaliar o outro lado; o resultado foi ${show(result)}.`;
+      break;
+    }
+    case 'output': {
+      const displayed = value(data?.value);
+      if (displayed) return `Exibiu ${show(displayed)}.`;
+      break;
+    }
+    case 'runtime_error': {
+      if (typeof data?.message === 'string' && data.message) return `A execução parou: ${data.message}`;
+      break;
+    }
+    case 'cancelled': return 'A execução foi cancelada.';
+  }
+  return fallback;
+}
