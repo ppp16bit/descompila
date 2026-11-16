@@ -1,0 +1,29 @@
+/* Same content and destinations, with the workspace's warm visual language. */
+:root:has(.landing) {
+  --background:#282828; --text:#ebdbb2; --secondary:#bdae93; --olive:#fabd2f;
+  --gold:#fabd2f; --border:rgba(235,219,178,.14); --button-ink:#332b16;
+  background:radial-gradient(ellipse at 50% -15%,rgba(250,189,47,.08),transparent 65%),#282828;
+  min-height:100%; font-family:Inter,'Segoe UI',system-ui,-apple-system,sans-serif;
+}
+.landing { width:min(100% - 64px,780px); padding-bottom:72px; }
+.landing .site-header { padding-top:36px; padding-bottom:24px; border-bottom:1px solid var(--border); font-size:14px; }
+.landing .wordmark { font-family:'Liberation Mono',monospace; color:var(--text); }
+.landing .social-links { gap:12px; }
+.landing .social-link { width:44px; height:44px; padding:10px; color:var(--secondary); border-radius:10px; transition:color 220ms ease-out,background 220ms ease-out,transform 220ms ease-out; }
+.landing .social-link:hover { background:rgba(250,189,47,.05); color:var(--gold); transform:translateY(-2px); }
+.landing .introduction { margin-top:96px; animation:landing-arrive 260ms ease-out; }
+.landing h1 { font-size:clamp(64px,10vw,108px); letter-spacing:-6px; font-weight:650; gap:14px; line-height:1.1; }
+.landing .terminal-cursor { width:.12em; height:.72em; border-radius:2px; }
+.landing .subtitle { font-size:22px; color:var(--text); letter-spacing:-.5px; margin-top:24px; }
+.landing .tagline { margin-top:20px; font-size:13px; word-spacing:5px; }
+.landing .presentation { margin:56px auto 0; max-width:540px; font-size:17px; line-height:1.8; color:var(--secondary); text-align:center; }
+.landing .presentation p + p { margin-top:20px; }
+.landing .actions { margin-top:36px; gap:16px; }
+.landing .button { border-radius:10px; min-height:48px; font-size:14px; font-weight:600; padding:12px 24px; transition:background 220ms ease-out,color 220ms ease-out,transform 180ms ease-out,box-shadow 220ms ease-out; }
+.landing .button-primary:hover { background:#ffcb4c; border-color:#ffcb4c; box-shadow:0 0 24px rgba(250,189,47,.12); transform:translateY(-2px); }
+.landing .button-secondary { border-color:rgba(235,219,178,.2); color:var(--text); }
+.landing .button-secondary:hover { background:rgba(235,219,178,.04); color:var(--gold); transform:translateY(-2px); }
+.landing .button:active { transform:translateY(1px); }
+@keyframes landing-arrive { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+@media(max-width:600px) { .landing { width:calc(100% - 40px); padding-bottom:40px; } .landing .site-header { padding-top:20px; padding-bottom:16px; } .landing .introduction { margin-top:64px; } .landing h1 { letter-spacing:-3.5px; } .landing .subtitle { font-size:19px; } .landing .presentation { margin-top:40px; font-size:16px; } .landing .tagline { font-size:12px; word-spacing:1px; } .landing .actions { margin-top:28px; } }
+@media(prefers-reduced-motion:reduce) { .landing * { animation:none!important; transition:none!important; } }

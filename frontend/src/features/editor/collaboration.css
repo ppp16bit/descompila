@@ -1,0 +1,73 @@
+/* Keep Yjs presence out of the code's measurements. Participant colors still
+   come from the server-associated awareness state used by y-codemirror. */
+.workspace-app .ws-code .cm-editor .cm-ySelectionCaret {
+  position:relative;
+  display:inline;
+  box-sizing:content-box;
+  width:0;
+  height:auto;
+  margin:0 -1px;
+  padding:0;
+  border-left-width:2px;
+  border-left-style:solid;
+  border-right-width:0;
+  vertical-align:baseline;
+  line-height:inherit;
+}
+.workspace-app .ws-code .cm-editor .cm-ySelectionCaretDot {
+  width:8px;
+  height:8px;
+  top:-4px;
+  left:-2px;
+  border-radius:1px 2px 2px 0;
+  clip-path:polygon(0 0,100% 0,100% 65%,0 100%);
+  transform:none;
+  transition:none;
+}
+.workspace-app .ws-code .cm-editor .cm-ySelectionCaret:hover > .cm-ySelectionCaretDot { transform:none; }
+.workspace-app .ws-code .cm-editor .cm-ySelectionInfo {
+  position:absolute;
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  top:-21px;
+  left:-2px;
+  box-sizing:border-box;
+  max-width:min(180px,40vw);
+  padding:3px 7px;
+  border:1px solid var(--presence-color,var(--ws-border,#44443b));
+  border-color:color-mix(in srgb,var(--presence-color,var(--ws-accent)) 45%,var(--ws-border));
+  border-radius:4px;
+  background:var(--ws-raised,#2b2b27);
+  color:var(--ws-text,#c2c2b0);
+  font:500 11px/14px var(--ws-mono,monospace);
+  letter-spacing:0;
+  opacity:0;
+  visibility:hidden;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  user-select:none;
+  pointer-events:none;
+  z-index:8;
+  transition:none;
+}
+.workspace-app .ws-code .cm-editor .cm-ySelectionInfo::before {
+  content:"";
+  flex:none;
+  width:4px;
+  height:4px;
+  border-radius:50%;
+  background:var(--presence-color,var(--ws-accent));
+}
+.workspace-app .ws-code .cm-editor .cm-ySelectionInfo[data-placement=line-end],
+.workspace-app .ws-code .cm-editor .cm-ySelectionCaret:hover > .cm-ySelectionInfo { opacity:1; }
+.workspace-app .ws-code .cm-editor .cm-ySelection { border-radius:2px; }
+.workspace-app .ws-code .cm-editor .cm-yLineSelection {
+  margin:0;
+  padding:0 20px 0 8px;
+}
+.workspace-app .ws-code .cm-editor .cm-line:has(.cm-ySelectionCaret):not(.cm-activeLine) {
+  background-color:#9ca86e0b;
+  box-shadow:inset 2px 0 #78824b80;
+}

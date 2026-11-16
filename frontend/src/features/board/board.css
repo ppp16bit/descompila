@@ -1,0 +1,81 @@
+.local-board { position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden; margin:12px; border:1px solid var(--ws-border); border-radius:10px; container-type:inline-size; background:radial-gradient(#393939 1px,transparent 1px) 0 0/22px 22px #202020; }
+.workspace-app .local-board .board-tools { position:absolute; z-index:2; top:12px; left:50%; transform:translateX(-50%); margin:0; max-width:calc(100% - 24px); width:max-content; border-radius:10px; gap:2px; }
+.workspace-app .board-tools button { min-width:36px; padding:6px; }
+.workspace-app .board-tools button[aria-pressed=true] { color:var(--ws-accent); background:var(--ws-raised); }
+.workspace-app .board-tools .board-attachment { border-left:1px solid var(--ws-border); border-radius:0; margin-left:4px; }
+.board-view-controls { position:absolute; z-index:2; bottom:0; right:0; display:flex; align-items:center; gap:4px; padding:6px; background:var(--ws-surface); border-top:1px solid var(--ws-border); border-left:1px solid var(--ws-border); border-top-left-radius:8px; }
+.workspace-app .board-view-controls button { border:0; background:transparent; min-width:32px; padding:4px 8px; font-size:12px; }
+.board-view-controls output { font-size:12px; }
+.board-tools output { font-size:12px; padding:4px; }
+.board-viewport { position:absolute; inset:0; margin:0; overflow:auto; scrollbar-color:var(--ws-border) var(--ws-surface); }
+.workspace-app .board-canvas { display:block; min-width:100%; min-height:100%; max-width:none; touch-action:none; fill:none; stroke:var(--ws-accent); stroke-width:2; transform:none; }
+.workspace-app .board-canvas:focus { outline:none; }
+.workspace-app .local-board:has(.board-canvas:focus-visible) { outline:2px solid var(--ws-accent); outline-offset:-2px; }
+.workspace-app .board-canvas g.is-selected { stroke:var(--ws-gold); }
+.workspace-app .board-canvas text { fill:var(--ws-text); stroke:none; font:20px var(--ws-mono); white-space:pre; }
+.board-empty { position:absolute; top:50%; transform:translateY(-50%); inset-inline:12px; text-align:center; color:var(--ws-muted); pointer-events:none; font-size:13px; }
+.board-text-form { position:absolute; z-index:3; bottom:56px; inset-inline:12px; display:flex; flex-wrap:wrap; gap:8px; align-items:end; padding:10px; background:var(--ws-surface); border:1px solid var(--ws-border); border-radius:8px; }
+.board-text-form label { flex:1; min-width:120px; font-size:12px; }
+.board-text-form input { display:block; width:100%; background:var(--ws-bg); color:var(--ws-text); border:1px solid var(--ws-border); padding:8px; border-radius:6px; font:inherit; }
+.local-board .board-upload { z-index:3; }
+@media(max-width:600px) { .workspace-app .local-board .board-tools { top:8px; max-width:calc(100% - 12px); justify-content:center; gap:0; } .workspace-app .board-tools button { min-width:40px; } .ws-secondary-header { flex-wrap:wrap; } .ws-secondary-header > div button { font-size:12px; } }
+
+/* Shapes share one compact slot; the canvas continues behind every control. */
+.board-geometry-control { display:flex; align-items:center; }
+.workspace-app .board-tools .board-shapes-trigger { width:18px; min-width:18px; padding:2px; }
+.board-shapes-trigger svg { width:13px; height:13px; }
+.board-shape-menu { position:absolute; z-index:4; top:70px; left:50%; transform:translateX(-50%); display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; width:min(300px,calc(100% - 24px)); max-height:calc(100% - 90px); overflow:auto; padding:8px; border:1px solid var(--ws-border); border-radius:10px; background:var(--ws-surface); box-shadow:0 10px 24px #0003; }
+.workspace-app .board-shape-menu button { display:flex; align-items:center; gap:8px; min-height:40px; padding:8px; border:0; background:transparent; text-align:left; font-size:12px; }
+.workspace-app .board-shape-menu button[aria-pressed=true] { color:var(--ws-accent); background:var(--ws-raised); }
+.board-shape-menu button svg { flex:none; }
+.board-shape-menu button { min-width:0; }
+.board-shape-menu button span { min-width:0; overflow-wrap:anywhere; }
+.workspace-app .board-tools .board-color-trigger { width:28px; min-width:28px; padding:5px; }
+.board-color-trigger > span { display:block; width:16px; height:16px; border:1px solid #c2c2b040; border-radius:50%; box-shadow:0 0 0 3px #222222 inset; }
+.board-color-menu { position:absolute; z-index:4; left:50%; transform:translateX(-50%); display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; width:min(290px,calc(100% - 24px)); max-height:calc(100% - 90px); overflow:auto; padding:8px; border:1px solid var(--ws-border); border-radius:10px; background:var(--ws-surface); box-shadow:0 10px 24px #0003; }
+.workspace-app .board-color-menu button { display:flex; flex-direction:column; justify-content:center; gap:7px; min-width:0; min-height:58px; padding:7px 3px; background:transparent; font-size:11px; border:1px solid transparent; }
+.board-color-menu button > span { display:block; width:22px; height:22px; border:1px solid #c2c2b030; border-radius:50%; }
+.workspace-app .board-color-menu button[aria-pressed=true] { border-color:var(--ws-accent); background:var(--ws-raised); }
+.board-eraser-cursor { opacity:.8; }
+.board-file-input { display:none; }
+.workspace-app .local-board .board-upload { position:absolute; left:50%; transform:translateX(-50%); display:grid; border:1px solid var(--ws-border); border-radius:10px; background:var(--ws-surface); font-size:13px; top:72px; width:min(320px,calc(100% - 24px)); max-height:calc(100% - 130px); overflow:auto; padding:12px; gap:12px; color:var(--ws-text); box-shadow:0 10px 24px #0003; }
+.board-popover-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.workspace-app .board-popover-heading > button { padding:4px; min-height:30px; display:grid; place-items:center; }
+.workspace-app .board-file-choice { display:flex; align-items:center; gap:10px; padding:10px; border:1px solid var(--ws-border); border-radius:8px; background:var(--ws-bg); color:var(--ws-text); }
+.board-file-choice > span:nth-child(2) { display:grid; gap:3px; text-align:left; }
+.board-file-choice > span:last-child { margin-left:auto; color:var(--ws-muted); }
+.board-file-choice small { display:block; font-size:11px; color:var(--ws-muted); }
+.board-file-symbol { flex:none; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:3px; width:40px; height:44px; color:var(--ws-accent); background:var(--ws-raised); border-radius:6px; }
+.board-file-symbol small { font:9px var(--ws-mono); letter-spacing:.05em; }
+.board-link-form { display:flex; align-items:end; gap:6px; }
+.board-link-form label { flex:1; min-width:0; display:grid; gap:5px; font-size:11px; color:var(--ws-muted); }
+.board-link-form input { width:100%; min-width:0; font:12px var(--ws-mono); padding:9px; border:1px solid var(--ws-border); border-radius:6px; background:var(--ws-bg); color:var(--ws-text); }
+.workspace-app .board-link-form button { display:grid; place-items:center; min-height:36px; min-width:36px; padding:6px; background:var(--ws-raised); border:1px solid var(--ws-border); border-radius:6px; color:var(--ws-accent); }
+.board-attachment-error { margin:0; color:var(--ws-danger); font-size:12px; line-height:1.5; }
+.board-attachment-notice { position:absolute; z-index:3; top:78px; inset-inline:14px; display:flex; justify-content:space-between; gap:8px; padding:10px; border:1px solid var(--ws-border); border-radius:6px; background:var(--ws-surface); }
+.board-attachments { position:absolute; z-index:1; bottom:52px; left:14px; display:flex; flex-direction:column; gap:8px; width:min(310px,calc(100% - 28px)); max-height:35%; overflow:auto; overscroll-behavior:contain; }
+.board-attachment-card { display:flex; align-items:center; gap:6px; padding:8px; min-width:0; border:1px solid var(--ws-border); border-radius:9px; background:var(--ws-surface); }
+.board-attachment-card > a { display:flex; align-items:center; gap:10px; min-width:0; flex:1; color:var(--ws-text); text-decoration:none; }
+.board-attachment-card img { width:44px; height:44px; flex:none; border-radius:5px; object-fit:cover; }
+.board-attachment-name { display:block; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
+.board-attachment-name small { display:block; margin-top:4px; overflow:hidden; text-overflow:ellipsis; color:var(--ws-muted); font-size:10px; }
+.board-attachment-open { color:var(--ws-accent); font-size:16px; }
+.workspace-app .board-attachment-card > button { display:grid; place-items:center; flex:none; width:28px; min-width:28px; min-height:32px; padding:5px; background:transparent; border:0; color:var(--ws-muted); }
+.board-attachment-card > button svg { width:16px; height:16px; }
+.workspace-app .board-attachment-card:focus-within { border-color:var(--ws-accent); }
+.workspace-app .local-board :is(.board-shape-menu,.board-color-menu,.board-upload) {
+ max-height:max(0px,calc(100% - var(--board-toolbar-bottom,72px) - 12px));
+}
+@container (max-width:280px) {
+ .board-shape-menu { grid-template-columns:minmax(0,1fr); }
+ .board-color-menu { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:600px) { .board-shape-menu { top:64px; } .workspace-app .local-board .board-upload { top:64px; } }
+@media(max-width:600px) {
+ .workspace-app .local-board .board-tools { max-width:calc(100% - 4px); padding:2px; }
+ .workspace-app .workspace-board .local-board .board-tools { max-width:calc(100% - 4px); gap:0; }
+ .workspace-app .local-board .board-tools button { width:32px; min-width:32px; padding:4px; }
+ .workspace-app .local-board .board-tools .board-shapes-trigger { width:18px; min-width:18px; padding:2px; }
+ .workspace-app .local-board .board-tools .workspace-dock-handle { width:24px; min-width:24px; }
+ .workspace-app .local-board .board-tools .board-color-trigger { width:24px; min-width:24px; padding:4px; }
+}
