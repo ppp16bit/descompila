@@ -1,0 +1,51 @@
+// Browser-only HTTP fixtures. Production always loads the published API records.
+export const challengeFixtureTitles = [
+  'Olá, mundo', 'Somando dois números', 'Variáveis e tipos', 'Troca de valores',
+  'Par ou ímpar', 'Maior de dois números', 'Pode participar?', 'Tabuada',
+  'Nota e conceito', 'Soma até N', 'Número primo', 'Fatorial',
+  'Sequência de Fibonacci', 'Média de notas', 'Contagem regressiva', 'Soma dos pares',
+  'Triplo de um número',
+] as const;
+
+export const challengeFixtures = challengeFixtureTitles.map((title, index) => ({
+  id: `fixture-${index + 1}`, title, status: 'active',
+  description: `Enunciado publicado de ${title}.\nEspaços e saídas fazem parte do exemplo.`,
+  initialSource: 'exiba "NÃO APLICAR AUTOMATICAMENTE"',
+  testCases: title === 'Triplo de um número' ? [
+    { inputs: ['5'], expectedOutput: '15\n' }, { inputs: ['8'], expectedOutput: '24\n' },
+  ] : title === 'Somando dois números' ? [
+    { inputs: ['2', '3'], expectedOutput: '5\n' }, { inputs: ['10', '7'], expectedOutput: '17\n' },
+  ] : title === 'Tabuada' ? [{ inputs: ['3'], expectedOutput: '3\n6\n9\n12\n15\n18\n21\n24\n27\n30\n' }]
+    : title === 'Olá, mundo' ? [{ inputs: [], expectedOutput: 'Olá, mundo\n' }]
+    : title === 'Pode participar?' ? [
+      { inputs: ['20'], expectedOutput: 'Pode participar\n' }, { inputs: ['15'], expectedOutput: 'Não pode participar\n' },
+    ] : [{ inputs: ['5'], expectedOutput: '10\n' }],
+  createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+}));
+
+/** Installs controllable GET responses before React mounts, with no real HTTP requests. */
+export function challengeFixturePreload() {
+  return `(()=>{
+    const records=${JSON.stringify(challengeFixtures)};
+    const summaries=records.map(({id,title,status,testCases,createdAt,updatedAt})=>({id,title,status,testCaseCount:testCases.length,createdAt,updatedAt})).reverse();
+    const harness=window.challengeHarness={mode:'ready',requests:[],holdIds:[],missingIds:[],pending:[],released:0};
+    const response=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
+    harness.release=id=>{const matches=harness.pending.filter(item=>item.id===id);harness.pending=harness.pending.filter(item=>item.id!==id);matches.forEach(item=>item.resolve(response(item.record)));harness.released+=matches.length;return matches.length};
+    window.fetch=async(input,options)=>{
+      const request=input instanceof Request?input:null,url=new URL(request?.url??String(input),location.href),method=(options?.method??request?.method??'GET').toUpperCase();
+      window.previewNetwork.fetches++;
+      const list=url.pathname==='/api/challenges',detail=/^\\/api\\/challenges\\/[^/]+$/.test(url.pathname);
+      if(url.origin!==location.origin||method!=='GET'||(!list&&!detail)){window.previewNetwork.unexpectedFetches++;throw Error('Unexpected HTTP request in challenge browser harness')}
+      harness.requests.push({method,path:url.pathname,search:url.search});
+      if(list){
+        if(harness.mode==='error')return response({error:{code:'internal_error',message:'Falha temporária'}},500);
+        const offset=Number(url.searchParams.get('offset')??0),limit=Number(url.searchParams.get('limit')??20);
+        return response({items:harness.mode==='empty'?[]:summaries.slice(offset,offset+limit),limit,offset});
+      }
+      const id=decodeURIComponent(url.pathname.split('/').at(-1)),record=records.find(item=>item.id===id);
+      if(!record||harness.missingIds.includes(id))return response({error:{code:'challenge_not_found',message:'Desafio inexistente'}},404);
+      if(harness.holdIds.includes(id))return new Promise(resolve=>harness.pending.push({id,record,resolve}));
+      return response(record);
+    };
+  })();`;
+}

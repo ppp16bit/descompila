@@ -1,0 +1,20 @@
+.room-chat { width:30.8%; min-width:280px; max-width:480px; flex:none; border:1px solid var(--ws-border); border-radius:var(--ws-radius); background:var(--ws-surface); display:flex; flex-direction:column; overflow:hidden; margin-left:8px; }
+.chat-header { display:flex; align-items:center; gap:12px; min-height:var(--ws-toolbar); padding:8px 12px; border-bottom:1px solid var(--ws-border); flex:none; }
+.chat-header strong { font-size:14px; }
+.chat-presence { margin-left:auto; color:var(--ws-muted); white-space:nowrap; font-size:13px; }
+.workspace-app .chat-close { border:0; background:transparent; font-size:24px; line-height:1; padding:4px; min-width:28px; color:var(--ws-muted); }
+.room-chat-body { flex:1; min-height:0; overflow:auto; padding:16px; scrollbar-color:var(--ws-border) var(--ws-surface); }
+.room-chat form { display:flex; align-items:end; gap:8px; border-top:1px solid var(--ws-border); padding:12px; }
+.workspace-app .room-chat form button { display:grid; place-items:center; flex:none; width:44px; height:44px; min-height:44px; padding:10px; border:0; border-radius:9px; background:var(--ws-primary); color:var(--ws-primary-ink); }
+.workspace-app .room-chat form button:disabled { color:var(--ws-primary-ink); opacity:.65; }
+.workspace-app .room-chat textarea { flex:1; min-width:0; min-height:44px; height:44px; max-height:128px; resize:none; padding:11px 12px; line-height:20px; border-radius:8px; }
+.chat-messages { padding:0; margin:0; list-style:none; display:grid; gap:22px; }
+.chat-messages li { padding:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.chat-message-meta { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 6px; min-width:0; }
+.chat-message-meta strong { min-width:0; color:var(--ws-accent); font-size:13px; overflow-wrap:anywhere; }
+.chat-message-meta time { flex:none; color:var(--ws-muted); font-size:10px; white-space:nowrap; }
+.chat-messages p { margin-top:6px!important; font-size:14px; line-height:1.6; }
+.room-chat:not([hidden]) { animation:ws-panel-enter 140ms ease-out; }
+@media(prefers-reduced-motion:reduce) { .room-chat { animation:none!important; } }
+@media(max-width:900px) { .room-chat { width:40%; min-width:250px; } }
+@media(max-width:600px) { .ws-body:has(.room-chat:not([hidden])) { flex-direction:column; } .ws-body:has(.room-chat:not([hidden])) .ws-editing-area { display:flex; flex:1; min-height:0; } .room-chat:not([hidden]) { width:100%; min-width:0; max-width:none; height:42%; max-height:340px; margin:8px 0 0; } }

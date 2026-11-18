@@ -1,0 +1,114 @@
+/* The room dialog owns its styles in both workspace routes. */
+.workspace-app .challenge-dialog:has(.room-form) {
+  box-sizing:border-box;
+  width:min(420px,calc(100vw - 32px));
+  max-width:none;
+  max-height:calc(100dvh - 32px);
+  margin:auto;
+  padding:0;
+  border:1px solid var(--ws-border,#44443b);
+  border-radius:8px;
+  background:var(--learn-secondary,#242420);
+  color:var(--ws-text,#c2c2b0);
+  font:13px/1.6 var(--ws-mono,monospace);
+  color-scheme:dark;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:var(--ws-border) transparent;
+}
+.workspace-app .challenge-dialog:has(.room-form)::backdrop { background:#111111b8; }
+.workspace-app .challenge-dialog:has(.room-form)[open] { animation:room-entry-appear 140ms ease-out; }
+.workspace-app .challenge-dialog:has(.room-form) > header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  min-height:64px;
+  padding:16px 20px;
+  border-bottom:1px solid var(--ws-border);
+}
+.workspace-app .challenge-dialog:has(.room-form) > header h2 {
+  margin:0;
+  font:400 23px/1.2 Georgia,'Times New Roman',serif;
+  letter-spacing:-.4px;
+}
+.workspace-app .challenge-dialog:has(.room-form) > header button {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:32px;
+  height:32px;
+  min-height:32px;
+  padding:0;
+  border:0;
+  border-radius:4px;
+  background:transparent;
+  color:var(--ws-muted);
+  font:24px/1 var(--ws-mono);
+}
+.workspace-app .challenge-dialog:has(.room-form) > header button:hover { background:#c2c2b009; color:var(--ws-text); }
+.workspace-app .challenge-dialog .room-form { display:grid; gap:16px; margin:0; padding:20px; }
+.workspace-app .challenge-dialog .room-form label { display:grid; gap:7px; color:var(--ws-muted); font-size:12px; }
+.workspace-app .challenge-dialog .room-form input,
+.workspace-app .challenge-dialog .room-form select {
+  box-sizing:border-box;
+  display:block;
+  width:100%;
+  min-width:0;
+  min-height:42px;
+  padding:10px 12px;
+  border:1px solid var(--ws-border);
+  border-radius:4px;
+  background:var(--ws-bg,#222222);
+  color:var(--ws-text);
+  font:13px/1.5 var(--ws-mono);
+}
+.workspace-app .challenge-dialog .room-form input::placeholder { color:var(--ws-muted); }
+.workspace-app .challenge-dialog .room-form input:focus,
+.workspace-app .challenge-dialog .room-form select:focus { border-color:var(--ws-accent); }
+.workspace-app .challenge-dialog:has(.room-form) :focus-visible { outline:2px solid var(--ws-accent); outline-offset:3px; }
+.workspace-app .challenge-dialog .room-form > button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:100%;
+  min-height:40px;
+  padding:9px 14px;
+  border:1px solid var(--ws-border);
+  border-radius:4px;
+  background:#c2c2b008;
+  color:var(--ws-text);
+  font:13px/1.5 var(--ws-mono);
+  cursor:pointer;
+  transition:background 140ms ease-out,border-color 140ms ease-out;
+}
+.workspace-app .challenge-dialog .room-form > button:hover:not(:disabled) { background:#c2c2b00f; border-color:#5b5d4d; }
+.workspace-app .challenge-dialog .room-form > .room-primary {
+  margin-top:2px;
+  border-color:var(--ws-primary,#78824b);
+  background:var(--ws-primary,#78824b);
+  color:var(--ws-primary-ink,#10130b);
+  font-weight:600;
+}
+.workspace-app .challenge-dialog .room-form > .room-primary:hover:not(:disabled) { background:#8b955a; border-color:#8b955a; }
+.workspace-app .challenge-dialog .room-form > button:disabled { opacity:.5; cursor:wait; }
+.workspace-app .challenge-dialog .room-form .room-error {
+  margin:0;
+  padding:10px 12px;
+  border:1px solid #6a4940;
+  border-radius:4px;
+  background:#d38a7c0a;
+  color:var(--ws-danger,#d38a7c);
+  font-size:12px;
+  overflow-wrap:anywhere;
+}
+@keyframes room-entry-appear { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+@media(max-width:480px) {
+  .workspace-app .challenge-dialog:has(.room-form) > header { min-height:60px; padding:14px 16px; }
+  .workspace-app .challenge-dialog .room-form { padding:16px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .workspace-app .challenge-dialog:has(.room-form)[open] { animation:none; }
+  .workspace-app .challenge-dialog .room-form > button { transition:none; }
+}
