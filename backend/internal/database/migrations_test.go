@@ -79,7 +79,7 @@ func TestMigration004RealConnectionPreservesData(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows.Close()
-	if _, err := db.SQL().Exec(`INSERT INTO attempt_reviews VALUES ('missing','Ana','x','approved','t','t')`); err == nil {
+	if _, err := db.SQL().Exec(`INSERT INTO attempt_reviews (attempt_id,reviewer_name,comment,verdict,created_at,updated_at) VALUES ('missing','Ana','x','approved','t','t')`); err == nil {
 		t.Fatal("missing foreign key accepted")
 	}
 	if _, err := db.SQL().Exec(`UPDATE attempts SET state='invalid' WHERE id='a'`); err == nil {
@@ -93,7 +93,7 @@ func TestMigration004RealConnectionPreservesData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := db.SQL().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&versionCount); err != nil || versionCount != 4 {
+	if err := db.SQL().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&versionCount); err != nil || versionCount != 10 {
 		t.Fatalf("versions=%d err=%v", versionCount, err)
 	}
 	if after := read(db.SQL()); !reflect.DeepEqual(before, after) {
@@ -142,7 +142,7 @@ func TestMigrationAddsChallengesWithoutChangingPrograms(t *testing.T) {
 		t.Fatalf("program was not preserved: name=%q err=%v", name, err)
 	}
 	var migrations int
-	if err := db.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 4 {
+	if err := db.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 10 {
 		t.Fatalf("migration count=%d err=%v", migrations, err)
 	}
 }

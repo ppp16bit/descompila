@@ -1,0 +1,39 @@
+.workspace-app .challenge-dialog:has(.workspace-resources) {
+  width: min(620px, calc(100vw - 24px));
+  height: auto;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--learn-line, var(--ws-border));
+  border-radius: 10px;
+  background: var(--learn-surface, var(--ws-surface));
+  color: var(--learn-text, var(--ws-text));
+}
+.challenge-dialog:has(.workspace-resources)::backdrop { background: rgb(0 0 0 / 65%); }
+.workspace-app .challenge-dialog:has(.workspace-resources) > header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--learn-line, var(--ws-border));
+}
+.workspace-app .challenge-dialog:has(.workspace-resources) > header h2 { margin: 0; font-size: 16px; }
+.workspace-resources { display: grid; gap: 12px; padding: 16px; min-width: 0; font-size: 13px; }
+.workspace-resources p, .workspace-resources h3 { margin: 0; }
+.workspace-resources h3 { font-size: 15px; }
+.workspace-resources a { text-decoration: underline; }
+.workspace-resources :is(p,h3,span,strong,button) { overflow-wrap: anywhere; }
+.workspace-resources [role=alert] { color: var(--learn-red, #eaa18d); }
+.resource-actions, .resource-tabs, .resource-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.workspace-resources button:not(.primary-button) {
+  padding: 6px 10px; border: 1px solid var(--learn-line, var(--ws-border)); border-radius: 4px;
+}
+.workspace-resources button[aria-pressed=true] { color: var(--learn-green, var(--ws-accent)); background: var(--learn-secondary, var(--ws-raised)); }
+.resource-items { display: grid; gap: 8px; }
+.resource-items ul { list-style: none; margin: 0; padding: 0; }
+.resource-items li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--learn-line, var(--ws-border));
+}
+.resource-items li button { max-width: 100%; text-align: start; }
+.resource-snapshot { display: grid; gap: 8px; min-width: 0; }
+.resource-snapshot pre { margin: 0; padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--learn-secondary, var(--ws-raised)); }
+.resource-snapshot summary { cursor: pointer; }
+.workspace-app .room-chat .chat-send-error { margin: 0; padding: 8px 12px; }

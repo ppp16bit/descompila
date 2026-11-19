@@ -11,13 +11,14 @@ export const panelNames: Record<PanelId, string> = {
   board: 'Lousa', chat: 'Chat',
 };
 
-export function LayoutMenu({ selected, choose, reset, shown, toggle, dock, available = Object.keys(panelNames) as PanelId[], placement = 'toolbar', icon }: {
+export function LayoutMenu({ selected, choose, reset, shown, toggle, dock, available = Object.keys(panelNames) as PanelId[], placement = 'toolbar', icon, storage }: {
   selected: LayoutPreset; choose: (value: LayoutPreset) => void;
   reset: () => void;
   shown: (panel: PanelId) => boolean; toggle: (panel: PanelId) => void;
   dock: (panel: PanelId, target: PanelId, edge: DockEdge) => void;
   available?: readonly PanelId[];
   placement?: 'toolbar' | 'rail'; icon?: ReactNode;
+  storage?: { save(reset?: boolean): void; busy: boolean; feedback: { message: string; error: boolean } | null };
 }) {
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<PanelId>('console');
@@ -53,7 +54,12 @@ export function LayoutMenu({ selected, choose, reset, shown, toggle, dock, avail
         <label>Em relação a<select value={target} onChange={event => setTarget(event.target.value as PanelId)}>{available.map(id => <option key={id} value={id}>{panelNames[id]}</option>)}</select></label>
         <button disabled={panel === target} onClick={() => { dock(panel, target, edge); setOpen(false); trigger.current?.focus(); }}>Mover painel</button>
       </fieldset>
-      <button className="layout-reset" onClick={() => { reset(); setOpen(false); trigger.current?.focus(); }}>Restaurar layout padrão</button>
+      {storage && <button className="layout-reset" disabled={storage.busy} onClick={() => storage.save()}>Salvar layout</button>}
+      <button className="layout-reset" disabled={storage?.busy} onClick={() => {
+        if (storage) storage.save(true);
+        else { reset(); setOpen(false); trigger.current?.focus(); }
+      }}>Restaurar layout padrão</button>
+      {storage?.feedback?.message && <p className="quiet-note" role={storage.feedback.error ? 'alert' : 'status'}>{storage.feedback.message}</p>}
     </div>}
   </div>;
 }

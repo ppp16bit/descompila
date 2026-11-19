@@ -58,7 +58,7 @@ export async function submitSolution(challengeId: string, source: string, signal
   const outcomes = body.results.map((item: Record<string, unknown>, index: number) => {
     const result = { ...item, events: [] };
     const status = item?.status;
-    if (typeof status !== 'string' || !Object.hasOwn(caseLabels, status) || !isExecutionResult(result)) {
+    if (item?.index !== index || typeof status !== 'string' || !Object.hasOwn(caseLabels, status) || !isExecutionResult(result)) {
       throw new Error('O servidor retornou um resultado de avaliação inválido.');
     }
     return outcome(cases[index], result, status as CaseStatus);

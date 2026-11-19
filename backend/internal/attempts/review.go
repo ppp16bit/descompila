@@ -7,7 +7,7 @@ import (
 	"fmt"
 )
 
-const reviewSelect = `SELECT attempt_id, reviewer_name, comment, verdict, created_at, updated_at
+const reviewSelect = `SELECT attempt_id, reviewer_name, comment, verdict, created_at, updated_at, reviewer_user_id
     FROM attempt_reviews`
 
 func (s *SQLiteStore) PutReview(ctx context.Context, attemptID string, values ReviewValues) (Review, bool, error) {
@@ -18,7 +18,7 @@ func (s *SQLiteStore) PutReview(ctx context.Context, attemptID string, values Re
 	defer tx.Rollback()
 
 	var state State
-	if err := tx.QueryRowContext(ctx, "SELECT state FROM attempts WHERE id = ?", attemptID).Scan(&state); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT state FROM attempts WHERE id = ? AND "+catalogAttempt, attemptID).Scan(&state); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Review{}, false, ErrNotFound
 		}
@@ -28,17 +28,27 @@ func (s *SQLiteStore) PutReview(ctx context.Context, attemptID string, values Re
 		return Review{}, false, ErrAttemptNotFinished
 	}
 
-	var exists int
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM attempt_reviews WHERE attempt_id = ?)", attemptID).Scan(&exists); err != nil {
+	var previousUserID sql.NullString
+	err = tx.QueryRowContext(ctx, "SELECT reviewer_user_id FROM attempt_reviews WHERE attempt_id = ?", attemptID).Scan(&previousUserID)
+	created := errors.Is(err, sql.ErrNoRows)
+	if err != nil && !created {
 		return Review{}, false, fmt.Errorf("consultar parecer atual: %w", err)
+	}
+	if previousUserID.Valid && previousUserID.String != values.ReviewerUserID {
+		return Review{}, false, ErrReviewAuthorConflict
+	}
+	var reviewerID any
+	if values.ReviewerUserID != "" {
+		reviewerID = values.ReviewerUserID
 	}
 	now := formatTime(s.now().UTC())
 	if _, err := tx.ExecContext(ctx, `INSERT INTO attempt_reviews
-        (attempt_id, reviewer_name, comment, verdict, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        (attempt_id, reviewer_name, comment, verdict, created_at, updated_at, reviewer_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(attempt_id) DO UPDATE SET reviewer_name = excluded.reviewer_name,
-            comment = excluded.comment, verdict = excluded.verdict, updated_at = excluded.updated_at`,
-		attemptID, values.ReviewerName, values.Comment, values.Verdict, now, now); err != nil {
+            comment = excluded.comment, verdict = excluded.verdict, updated_at = excluded.updated_at,
+            reviewer_user_id = excluded.reviewer_user_id`,
+		attemptID, values.ReviewerName, values.Comment, values.Verdict, now, now, reviewerID); err != nil {
 		return Review{}, false, fmt.Errorf("gravar parecer: %w", err)
 	}
 	review, err := getReviewFrom(tx.QueryRowContext(ctx, reviewSelect+" WHERE attempt_id = ?", attemptID))
@@ -48,16 +58,18 @@ func (s *SQLiteStore) PutReview(ctx context.Context, attemptID string, values Re
 	if err := tx.Commit(); err != nil {
 		return Review{}, false, fmt.Errorf("confirmar parecer: %w", err)
 	}
-	return review, exists == 0, nil
+	return review, created, nil
 }
 
 func (s *SQLiteStore) GetReview(ctx context.Context, attemptID string) (Review, error) {
 	var review Review
 	var reviewer, comment, verdict, created, updated sql.NullString
+	var reviewerID sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT a.id, r.reviewer_name, r.comment, r.verdict,
-        r.created_at, r.updated_at FROM attempts a
-        LEFT JOIN attempt_reviews r ON r.attempt_id = a.id WHERE a.id = ?`, attemptID).
-		Scan(&review.AttemptID, &reviewer, &comment, &verdict, &created, &updated)
+        r.created_at, r.updated_at, r.reviewer_user_id FROM attempts a
+        JOIN challenges c ON c.id = a.challenge_id
+        LEFT JOIN attempt_reviews r ON r.attempt_id = a.id WHERE a.id = ? AND c.class_id IS NULL`, attemptID).
+		Scan(&review.AttemptID, &reviewer, &comment, &verdict, &created, &updated, &reviewerID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Review{}, ErrNotFound
 	}
@@ -68,6 +80,7 @@ func (s *SQLiteStore) GetReview(ctx context.Context, attemptID string) (Review, 
 		return Review{}, ErrReviewNotFound
 	}
 	review.ReviewerName = reviewer.String
+	review.ReviewerUserID = reviewerID.String
 	review.Comment = comment.String
 	review.Verdict = Verdict(verdict.String)
 	review.CreatedAt, err = parseTime(created.String)
@@ -84,12 +97,14 @@ func (s *SQLiteStore) GetReview(ctx context.Context, attemptID string) (Review, 
 func getReviewFrom(row rowScanner) (Review, error) {
 	var review Review
 	var verdict, created, updated string
-	if err := row.Scan(&review.AttemptID, &review.ReviewerName, &review.Comment, &verdict, &created, &updated); err != nil {
+	var reviewerID sql.NullString
+	if err := row.Scan(&review.AttemptID, &review.ReviewerName, &review.Comment, &verdict, &created, &updated, &reviewerID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Review{}, ErrReviewNotFound
 		}
 		return Review{}, fmt.Errorf("ler parecer: %w", err)
 	}
+	review.ReviewerUserID = reviewerID.String
 	review.Verdict = Verdict(verdict)
 	var err error
 	review.CreatedAt, err = parseTime(created)

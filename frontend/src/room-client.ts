@@ -6,7 +6,11 @@ export type Membership = {
   name: string; color: string; accessCode: string;
 };
 export type Participant = { participantId: string; name: string; color: string; connected: boolean; connectionId?: string };
-export type RoomState = { roomId: string; instanceId: string; accessCode: string; source: string; participants: Participant[] };
+export type RoomState = {
+  roomId: string; instanceId: string; accessCode: string; source: string; participants: Participant[];
+  title?: string; ownerUserId?: string | null;
+  state?: 'open' | 'closed' | 'expired' | 'interrupted';
+};
 
 export function roomProtocols(membership: Membership, doc: Y.Doc): string[] {
   return ['caminho-room-v1', `resume.${membership.resumeToken}`, `client.${doc.clientID}`];

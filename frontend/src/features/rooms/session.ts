@@ -4,6 +4,7 @@ import { inputsDraft, mergeInputs, roomExecutionDetails, type InputsDraft, type 
 import { validateExecutionPayload, type ProgramInput } from '../../execution';
 import type { ExecutionState } from '../execution/session';
 export type Role = 'professor' | 'aluno';
+export type RoomOptions = { title?: string };
 export const roleLabel = (role: Role) => role === 'professor' ? 'Professor' : 'Aluno';
 const emptyExecution = (): ExecutionState => ({ phase:'idle', result:null, snapshot:null, message:'' });
 type State = {
@@ -24,7 +25,7 @@ export class RoomSession {
   private patch(value: Partial<State>) { if (!this.stopped) { this.state={...this.state,...value}; this.listeners.forEach(fn=>fn()); } }
   private error(error: unknown) {
     if (this.stopped || this.lifetime.signal.aborted || (error instanceof DOMException && error.name==='AbortError')) return;
-    if (error instanceof RoomError && (error.status===401 || (error.status===404&&error.code==='room_not_found'))) { this.provider?.disconnect(); this.patch({closed:true,connection:'Sala encerrada'}); }
+    if (error instanceof RoomError && (error.status===401 || error.code==='room_closed' || (error.status===404&&error.code==='room_not_found'))) this.closed();
     this.patch({message: error instanceof RoomError ? error.message : 'Não foi possível conectar. Confira a conexão e tente novamente.'});
   }
   private async api<T>(suffix: string, method='GET', body?: unknown): Promise<T> {
@@ -35,19 +36,21 @@ export class RoomSession {
   }
   cancelEntry = () => { if(!this.state.membership){this.lifetime.abort();this.lifetime=new AbortController();this.patch({busy:false,message:''});} };
   abandon = () => { if(this.state.closed)this.reset(); };
-  async enter(name: string, role: Role, accessCode?: string) {
+  async enter(name: string, role: Role, accessCode?: string, options?: RoomOptions) {
     if (this.state.busy || this.state.membership) return;
     const signal=this.lifetime.signal;
     this.patch({busy:true,message:'',closed:false});
     try {
       const creator=accessCode===undefined;
-      const created=creator?await this.request<{accessCode:string}>('/api/rooms',{method:'POST',signal:this.lifetime.signal}):null;
+      const created=creator?await this.request<{accessCode:string}>('/api/rooms',{
+        method:'POST',signal,...(options ? {headers:{'Content-Type':'application/json'},body:JSON.stringify(options)} : {}),
+      }):null;
       signal.throwIfAborted();
       const code=created?.accessCode ?? accessCode!;
       const joined=await this.request<Membership>('/api/rooms/join',{method:'POST',signal:this.lifetime.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({name,accessCode:code})});
       signal.throwIfAborted(); if(this.stopped)return;
       this.patch({membership:{...joined,accessCode:code},role,creator}); this.createReplica(); void this.refresh();
-    } catch(e){this.error(e);} finally{if(signal===this.lifetime.signal)this.patch({busy:false});}
+    } catch(e){if(!signal.aborted)this.error(e);} finally{if(signal===this.lifetime.signal)this.patch({busy:false});}
   }
   private createReplica() {
     this.provider?.destroy(); this.doc?.destroy();
@@ -62,6 +65,22 @@ export class RoomSession {
   recover = () => { if(this.state.membership&&!this.state.closed)this.createReplica(); };
   disconnect = () => { this.provider?.disconnect();this.patch({connection:'Desconectado'}); };
   reconnect = () => { if(this.provider && !this.state.blocked && !this.state.closed){this.patch({connection:'Reconectando'});reconnectRoom(this.provider);} };
+  private closed() { this.provider?.disconnect(); this.patch({closed:true,connection:'Sala encerrada'}); }
+  async end() {
+    const membership = this.state.membership;
+    if (!membership || this.state.closed || this.state.busy) return false;
+    const signal = this.lifetime.signal;
+    this.patch({busy:true,message:''});
+    try {
+      await this.request('/api/rooms/' + encodeURIComponent(membership.roomId) + '/close', {method:'POST', signal});
+      signal.throwIfAborted();
+      this.closed();
+      return true;
+    } catch(error) {
+      if (!signal.aborted) this.error(error);
+      return false;
+    } finally { if (!signal.aborted) this.patch({busy:false}); }
+  }
   editInputs = (items:ProgramInput[]) => {this.inputEdits++;this.patch({draft:{...this.state.draft,items,dirty:true},message:''});};
   nextInputID = () => this.nextID++;
   private receiveInputs(value:SharedInputs){this.patch({draft:mergeInputs(this.state.draft,value,this.nextInputID)});}
@@ -95,6 +114,7 @@ export class RoomSession {
     this.runningPoll=true;const activity=this.activity;
     try{
       const room=await this.api<RoomState>('');this.patch({room});
+      if (room.state && room.state !== 'open') { this.closed(); return; }
       this.receiveInputs(await this.api<SharedInputs>('/inputs'));
       const {execution}=await this.api<{execution:RoomExecutionStatus|null}>('/executions');
       if(activity!==this.activity)return;

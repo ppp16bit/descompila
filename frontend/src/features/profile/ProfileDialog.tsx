@@ -72,7 +72,7 @@ export function ProfileDialog({id,profile,save,choosePhoto,photoError,close,rest
         </>}
         {editing&&<h2 id={`${id}-title`} className="profile-sr-only">Editar perfil</h2>}
       </section>
-      <ProfileStats/>
+      <ProfileStats accountId={access?.session?.user.id}/>
       {access && <div className="profile-account">
         {access.checking ? <p role="status">Verificando sessão…</p> : signedIn
           ? <button type="button" disabled={!!access.action} onClick={() => void signOut()}>

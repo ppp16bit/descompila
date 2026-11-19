@@ -55,6 +55,7 @@
 .profile-stats-overview { display:flex; align-items:center; justify-content:space-between; gap:26px; }
 .profile-progress { position:relative; flex:none; width:128px; height:128px; }
 .workspace-app .profile-progress-ring { display:block; width:100%; height:100%; fill:none; stroke:#515346; stroke-width:7; }
+.profile-progress-ring .profile-progress-completed { stroke: var(--ws-green, #96b174); stroke-linecap: round; }
 .profile-progress-value { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:center; }
 .profile-progress-value strong { font:500 32px/1.2 var(--ws-mono); color:var(--profile-text); }
 .profile-progress-value span { margin-top:2px; font-size:10px; color:var(--profile-muted); }

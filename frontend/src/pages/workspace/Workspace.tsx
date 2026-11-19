@@ -4,7 +4,7 @@ import { useRoom } from '../../features/rooms/useRoom';
 import { RoomEntry, RoomHeader, RoomNotice } from '../../features/rooms/RoomControls';
 import '../../features/rooms/rooms.css';
 import type {LocalProfileValue} from '../../features/profile/LocalProfile';
-import {LocalChat} from '../../features/chat/LocalChat';
+import {RoomChat} from '../../features/chat/RoomChat';
 import {Icon} from '../../components/ui/Icon';
 import { Sidebar } from '../../components/layout/Sidebar';
 import { CodeEditor, type CodeLocation } from '../../features/editor/CodeEditor';
@@ -163,7 +163,7 @@ export default function Workspace() {
             controls={sharedControls} positionsAvailable={live ? !sharedSourceChanged : !state.snapshot || state.snapshot.source===source} shared={live} state={state} inputs={activeInputs} onInputs={items => { if(live)room.session.editInputs(items);else{invalidate(); setInputs(items);} }} nextID={live ? room.session.nextInputID : () => inputID.current++} tab={tab} setTab={value=>{autoResultTab.current=false;setTab(value);}} cancel={cancel} close={() => setPanelOpen(false)} locate={(line, column) => { if(live && state.snapshot?.source!==room.session.doc?.getText('source').toString())return; if(panel==='board')setPanel('none');setLocation({ line, column, key: Date.now() }); if (matchMedia('(max-width: 900px)').matches) setPanelOpen(false); }} />
         </aside>
         </div>
-        {(live || visual.room) && <LocalChat online={live ? room.state.room?.participants.filter(p=>p.connected).length : undefined} hidden={!chatOpen} name={profile.name.trim()||room.state.membership?.name} offline={live ? room.state.connection!=='Conectado' : visual.offline} close={()=>{if(panel==='board')setBoardChat(false);else returnToEditor();}}/>}
+        {(live || visual.room) && <RoomChat key={room.state.membership?.participantId} membership={room.state.membership} online={live ? room.state.room?.participants.filter(p=>p.connected).length : undefined} hidden={!chatOpen} offline={!live || room.state.connection!=='Conectado'} close={()=>{if(panel==='board')setBoardChat(false);else returnToEditor();}}/>}
       </div>
       <button className="ws-mobile-switch" onClick={() => setPanelOpen(value => !value)}>{panelOpen ? 'Voltar ao código' : 'Entradas e resultado'}</button>
     </main>

@@ -12,7 +12,7 @@ export function mergeInputs(draft: InputsDraft, remote: SharedInputs, nextId: ()
   return inputsDraft(remote, nextId);
 }
 export type RoomExecutionStatus = {
-  id: string; state: 'running' | 'cancelling' | 'finished'; participantId: string; participantName: string;
+  id: string; state: 'running' | 'cancelling' | 'finished' | 'interrupted'; participantId: string; participantName: string;
   createdAt: string; finishedAt: string | null; cancellationReason?: string;
 };
 export type RoomExecutionDetails = {

@@ -100,6 +100,14 @@ export function useWorkspaceLayout(hidden: PanelId[], railMotion: RailMotion | n
     else if (value !== 'focus') setTree(presetLayout(value));
     return value === 'custom' ? custom.current.hidden : null;
   }
+  function restore(value: LayoutPreset, storedTree: LayoutNode, hidden: PanelId[]) {
+    motionRequested.current = false;
+    beforeExpansion.current = null;
+    setTree(storedTree);
+    setPreset(value);
+    setFocus(value === 'focus');
+    if (value === 'custom') custom.current = { tree: storedTree, hidden: [...hidden] };
+  }
   function customize() { motionRequested.current = true; setFocus(false); setPreset('custom'); }
   function resize(id: string, ratio: number) {
     motionRequested.current = false;
@@ -127,6 +135,6 @@ export function useWorkspaceLayout(hidden: PanelId[], railMotion: RailMotion | n
   }
   return { root, geometry, style: style as CSSProperties, compactEditor, ready: size.width > 0 && size.height > 0,
     consoleExpanded: tree.kind === 'split' && tree.id === 'console-expanded', preset, focus, dragging, setDragging,
-    resizing, setResizing, choose, customize, resize, dock, expandConsole,
+    resizing, setResizing, tree, choose, restore, customize, resize, dock, expandConsole,
     visible: (panel: PanelId) => Boolean(geometry.panels[panel]) };
 }

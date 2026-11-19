@@ -135,6 +135,29 @@ try {
     await waitFor(profileTitle, label);
   }
 
+
+  async function clickText(label: string, scope = 'document') {
+    const control = '(' + scope + ' && Array.from(' + scope +
+      '.querySelectorAll("button, summary, a")).find(el => el.textContent.trim() === ' + JSON.stringify(label) +
+      ' && !el.disabled && el.getClientRects().length > 0 && !el.closest("[inert]")))';
+    await until(() => evaluate('Boolean(' + control + ')'), 'enabled control ' + label);
+    await evaluate(control + '.click();true');
+  }
+  async function field(selector: string, value: string) {
+    await waitFor(selector);
+    await evaluate('(()=>{const el=' + lookup(selector) +
+      ';const proto=el.tagName==="TEXTAREA"?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;' +
+      'Object.getOwnPropertyDescriptor(proto,"value").set.call(el,' + JSON.stringify(value) +
+      ');el.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+  }
+  async function writeCode(code: string) {
+    await evaluate('(()=>{const editor=document.querySelector(".cm-content");editor.focus();' +
+      'window.getSelection().selectAllChildren(editor);document.execCommand("insertText",false,' + JSON.stringify(code) + ');return true;})()');
+  }
+  async function hasText(selector: string, value: string, label: string) {
+    await until(() => evaluate('Boolean(' + lookup(selector) + '?.textContent.includes(' + JSON.stringify(value) + '))'), label);
+  }
+
   await viewport(1280, 900);
   await navigate('/');
   await waitFor('.terminal-cursor[aria-hidden=true]');
@@ -211,17 +234,86 @@ try {
   await click('.access-form-heading + a[href="/workspace"]');
   await waitFor('.cm-content');
 
+
+  const modal = 'document.querySelector("dialog[open]")';
+  assert.deepEqual(
+    JSON.parse(await evaluate('JSON.stringify(Array.from(document.querySelectorAll(".learn-rail nav button"), item => item.getAttribute("aria-label")))')),
+    ['Espaço livre', 'Desafios', 'Sala ao vivo'],
+    'the workspace navigation contains the three supported sections',
+  );
+  const program = 'var valor: numero\nleia valor\nexiba "Dobro: $' + '{valor * 2}"';
+  await writeCode('exiba "Início"\n' + program);
+  await clickText('Executar');
+  await waitFor('.read-field input', 'real execution asks for the missing input');
+  assert.equal(await evaluate('document.querySelector(".console-output").textContent'), 'Início\n');
+  await field('.read-field input', '5');
+  await clickText('Enviar entrada');
+  await hasText('.console-output', 'Dobro: 10', 'program really consumes the supplied input');
+  await clickText('Passo a passo');
+  await waitFor('.step-explanation');
+  await hasText('.step-explanation', 'Início da execução', 'step comes from the interpreter');
+  await clickText('Próximo');
+  await hasText('.step-explanation', 'Passo 2 de', 'step controls advance real events');
+  await writeCode('exiba desconhecido');
+  await clickText('Executar');
+  await click('button[aria-label="Abrir diagnóstico de execução"]');
+  await waitFor('.learn-diagnostics section');
+  await hasText('.learn-diagnostics', 'Semântica', 'real diagnostics grouped by stage');
+  await click('.learn-diagnostics article button');
+  await until(() => evaluate('document.activeElement===document.querySelector(".cm-content")'), 'diagnostic moves focus to editor');
+
+  const fixtureResponse = await fetch(target + '/api/challenges', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Dobro verificado', description: 'Leia um número e exiba o dobro.',
+      initialSource: 'exiba "modelo"', testCases: [{ inputs: ['5'], expectedOutput: 'Dobro: 10\n' }] }),
+  });
+  assert.equal(fixtureResponse.status, 201);
+  const fixture = await fixtureResponse.json();
+  await writeCode(program);
+  await click('button[aria-label="Desafios"]');
+  await click('button[aria-label="Abrir desafio Dobro verificado"]');
+  await hasText('.learn-context h1', 'Dobro verificado', 'real challenge loaded');
+  assert.equal(await evaluate('Array.from(document.querySelectorAll(".cm-content .cm-line"),line=>line.textContent).join("\\n")'), program);
+  await clickText('Testar solução');
+  await hasText('.results-preview', '1 de 1 casos aprovados', 'test uses the real output');
+  const attemptsUrl = target + '/api/challenges/' + fixture.id + '/attempts';
+  assert.equal((await (await fetch(attemptsUrl)).json()).items.length, 0, 'testing does not submit an attempt');
+  await clickText('Enviar solução');
+  await hasText('.results-preview', 'Solução enviada e avaliada.', 'submission is confirmed by the API');
+  const userId = await evaluate('fetch("/api/auth/session").then(response=>response.json()).then(result=>result.user.id)');
+  const attemptPage = await (await fetch(attemptsUrl)).json();
+  assert.equal(attemptPage.items[0].author.userId, userId, 'server assigns the attempt to the authenticated account');
+  await openProfile('profile after submission');
+  await hasText('.profile-progress-value strong', '1', 'profile reads genuine solved progress');
+  await key('\uE00C');
+
+  await click('button[aria-label="Espaço livre"]');
+  await click('button[aria-label="Layout"]');
+  await clickText('Editor em foco');
+  await click('button[aria-label="Layout"]');
+  await clickText('Salvar layout');
+  await hasText('.workspace-layout-options', 'Layout salvo.', 'layout save confirmed');
+  await send('browsingContext.reload', { context, wait: 'complete' });
+  await waitFor('.learn-layout[data-focus="true"]', 'saved layout restored on reload');
+  await click('button[aria-label="Layout"]');
+  await clickText('Restaurar layout padrão');
+  await waitFor('.learn-layout[data-focus="false"]', 'saved preference was removed');
+  await hasText('.workspace-layout-options', 'Layout padrão restaurado.', 'layout reset confirmed');
+  await key('\uE00C');
+
   await click('.learn-rail nav button[aria-label="Sala ao vivo"]');
   await click('.room-entry-actions .primary-button');
   await waitFor('dialog .room-form input[readonly]');
   assert.equal(await evaluate('document.querySelector("dialog .room-form input").value'), name);
   assert.equal(await evaluate('document.querySelector("dialog .room-form select:disabled").value'), 'professor');
+  await field('dialog .room-form input[placeholder="Opcional"]', 'Sala Firefox');
   await click('dialog .room-form button.room-primary');
   await waitFor('.room-connection-dot[aria-label="Conectado"]');
   await waitFor('.room-code');
+  const accessCode = await evaluate('document.querySelector(".room-code").textContent');
 
   const { userContext } = await send('browser.createUserContext', {});
-  context = (await send('browsingContext.create', { type: 'tab', userContext })).context;
+  context = (await send('browsingContext.create', { type: 'window', userContext })).context;
   await navigate('/acesso');
   await waitFor('.access-form');
   assert.equal(await currentStatus(), 401, 'another browser context is anonymous');
@@ -242,11 +334,76 @@ try {
   assert.equal(await currentStatus(), 401);
   assert.equal(await evaluate(lookup(profileTitle) + '.textContent'), 'Seu nome');
   await key('\uE00C'); // Escape
+
+  const visitor = context;
+  await click('button[aria-label="Sala ao vivo"]');
+  await click('.room-entry-actions .secondary-button');
+  await field('dialog .room-form input[autocomplete=nickname]', 'Lia convidada');
+  await field('dialog .room-form input[placeholder="Código de acesso"]', accessCode);
+  await click('dialog .room-form button.room-primary');
+  await waitFor('.room-connection-dot[aria-label="Conectado"]');
+  await click('button[aria-label="Abrir chat"]');
+
+  context = primary;
+  await click('button[aria-label="Abrir chat"]');
+  await field('.room-chat textarea', 'Mensagem que chegou');
+  await click('button[aria-label="Fechar chat"]');
+  await click('button[aria-label="Abrir chat"]');
+  assert.equal(await evaluate('document.querySelector(".room-chat textarea").value'), 'Mensagem que chegou');
+  // Lose one acknowledgement after the API has committed, then retry the same intent.
+  await evaluate('window.chatFetch=fetch;window.dropChatAck=true;fetch=async(url,options)=>{' +
+    'const response=await window.chatFetch(url,options);if(window.dropChatAck&&String(url).endsWith("/messages")&&options?.method==="POST"){' +
+    'window.dropChatAck=false;throw new TypeError("ack perdido");}return response;};true');
+  await click('button[aria-label="Enviar mensagem"]');
+  await hasText('.chat-send-error', 'Envio não confirmado', 'chat preserves the draft after a lost ack');
+  context = visitor;
+  await hasText('.chat-messages', 'Mensagem que chegou', 'another Firefox session receives the real chat message');
+  assert.equal(await evaluate('document.querySelector(".chat-messages strong").textContent'), name);
+  context = primary;
+  await click('button[aria-label="Enviar mensagem"]');
+  await until(() => evaluate('document.querySelector(".room-chat textarea").value===""'), 'retry is acknowledged');
+  assert.equal(await evaluate('document.querySelectorAll(".chat-messages li").length'), 1, 'same intent appears only once');
+
+  await writeCode('exiba "Execução registrada"');
+  context = visitor;
+  await hasText('.cm-content', 'Execução registrada', 'room code reaches the other session');
+  context = primary;
+  await clickText('Executar');
+  await hasText('.ws-output', 'Execução registrada', 'shared execution still works');
+  await click('summary[aria-label="Menu da sala"]');
+  await clickText('Histórico da sala');
+  await click('dialog[open] .resource-items li button');
+  await hasText('dialog[open] .resource-snapshot', 'Execução registrada', 'history includes the shared result and source');
+  await clickText('Mensagens', modal);
+  await hasText('dialog[open] .chat-messages', 'Mensagem que chegou', 'history reads stored chat');
+  await click('button[aria-label="Fechar Histórico da sala"]');
+  await click('summary[aria-label="Menu da sala"]');
+  await clickText('Encerrar sala');
+  await clickText('Encerrar sala', modal);
+  await hasText('.room-live-context', 'Sala encerrada', 'owner closes the live room');
+  context = visitor;
+  await hasText('.room-live-context', 'Sala encerrada', 'room closure reaches another participant');
+  await navigate('/acesso');
+  await waitFor('.access-form');
+  await click('[role=tab]:nth-child(2)');
+  await fill('name', 'Lia Firefox');
+  await fill('password', password);
+  await click(submit);
+  await hasText('.access-feedback', 'Conta criada', 'second isolated account registered');
+  await fill('password', password);
+  await click(submit);
+  await waitFor('.cm-content');
   await click('.rail-home');
   await waitFor('.terminal-cursor');
   assert.equal(await evaluate('Array.from(document.querySelectorAll(".actions a")).find(a=>a.textContent==="Documentação").href'), docs);
 
   context = primary;
+  await clickText('Voltar ao editor');
+  await clickText('Minhas salas');
+  await clickText('Sala Firefox', modal);
+  await clickText('Mensagens', modal);
+  await hasText('dialog[open] .chat-messages', 'Mensagem que chegou', 'owner reads stored chat after room closure');
+  await click('button[aria-label="Fechar Minhas salas"]');
   await openProfile('profile after opening a room');
   await click('.profile-account button');
   await waitFor('.access-form');
@@ -279,7 +436,7 @@ try {
   await click('.access-guest button');
   await waitFor('.cm-content');
 
-  console.log('PASS real access: signup, duplicate name, login errors, HttpOnly cookie, reload, isolated guest, authenticated room and WebSocket, logout, expiration and offline guest. Access forms fit 1280px, 768px and 390px.');
+  console.log('PASS real workspace: access and logout, execution with input, diagnostics and steps, tests and persisted submission, progress, saved layouts, real chat in two contexts with deduplication, room closure and historical messages. Access forms fit 1280px, 768px and 390px.');
   await send('session.end', {});
 } finally {
   socket?.close();

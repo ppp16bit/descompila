@@ -27,9 +27,10 @@ type Inputs struct {
 
 type ExecutionStatus struct {
 	ID                 string
-	State              string // running, cancelling, finished
+	State              string // running, cancelling, finished, interrupted (recovered history)
 	ParticipantID      string
 	ParticipantName    string
+	UserID             string
 	CreatedAt          time.Time
 	FinishedAt         *time.Time
 	CancellationReason string
@@ -50,9 +51,10 @@ type RoomExecution struct {
 
 type roomExecution struct {
 	RoomExecution
-	ctx    context.Context
-	cancel context.CancelFunc
-	done   chan struct{}
+	ctx        context.Context
+	cancel     context.CancelFunc
+	done       chan struct{}
+	storageErr error
 }
 
 type ExecuteFunc func(context.Context, string, []string) execution.Result
@@ -63,7 +65,7 @@ func (m *Manager) GetInputs(id, token string) (Inputs, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepLocked(m.now())
-	r, _, err := m.authorizedLocked(id, token)
+	r, _, err := m.credentialLocked(id, token)
 	if err != nil {
 		return Inputs{}, err
 	}
@@ -105,8 +107,14 @@ func (m *Manager) StartExecution(id, token, expectedSource string, revision uint
 	if err != nil {
 		return ExecutionStatus{}, err
 	}
+	if m.storageErr != nil {
+		return ExecutionStatus{}, ErrStorage
+	}
 	if r.execution != nil && r.execution.Status.State != "finished" {
 		return ExecutionStatus{}, ErrExecutionActive
+	}
+	if r.execution != nil && r.execution.storageErr != nil {
+		return ExecutionStatus{}, ErrStorage
 	}
 	if m.activeExecutions >= MaxRooms || execute == nil {
 		return ExecutionStatus{}, ErrUnavailable
@@ -131,11 +139,20 @@ func (m *Manager) StartExecution(id, token, expectedSource string, revision uint
 		return ExecutionStatus{}, err
 	}
 	hash := sha256.Sum256([]byte(source))
-	ctx, cancel := context.WithTimeout(context.Background(), m.executionTimeout)
 	run := &roomExecution{RoomExecution: RoomExecution{
-		Status:   ExecutionStatus{ID: executionID, State: "running", ParticipantID: p.id, ParticipantName: p.name, CreatedAt: m.now().UTC()},
+		Status:   ExecutionStatus{ID: executionID, State: "running", ParticipantID: p.id, ParticipantName: p.name, UserID: p.userID, CreatedAt: m.now().UTC()},
 		Snapshot: ExecutionSnapshot{source, hex.EncodeToString(hash[:]), copyInputs(r.inputs), r.inputsRevision},
-	}, ctx: ctx, cancel: cancel, done: make(chan struct{})}
+	}, done: make(chan struct{})}
+	if m.history != nil {
+		ctx, cancel := storageContext()
+		err := m.history.CreateExecution(ctx, id, run.RoomExecution)
+		cancel()
+		if err != nil {
+			return ExecutionStatus{}, errors.Join(ErrStorage, err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), m.executionTimeout)
+	run.ctx, run.cancel = ctx, cancel
 	r.execution = run
 	m.activeExecutions++
 	m.workers.Add(1)
@@ -171,6 +188,15 @@ func (m *Manager) StartExecution(id, token, expectedSource string, revision uint
 			// successful result or turn a quota failure into cancellation.
 			run.Status.CancellationReason = ""
 		}
+		if m.history != nil {
+			ctx, cancel := storageContext()
+			err := m.history.FinishExecution(ctx, id, run.RoomExecution)
+			cancel()
+			if err != nil {
+				run.storageErr = errors.Join(ErrStorage, err)
+				m.storageErr = errors.Join(m.storageErr, run.storageErr)
+			}
+		}
 		m.activeExecutions--
 		close(run.done)
 	}()
@@ -194,12 +220,15 @@ func (m *Manager) CancelExecution(id, token, executionID string) (ExecutionStatu
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepLocked(m.now())
-	r, _, err := m.authorizedLocked(id, token)
+	r, _, err := m.credentialLocked(id, token)
 	if err != nil {
 		return ExecutionStatus{}, err
 	}
 	if r.execution == nil || r.execution.Status.ID != executionID {
 		return ExecutionStatus{}, ErrExecutionNotFound
+	}
+	if r.execution.storageErr != nil {
+		return ExecutionStatus{}, ErrStorage
 	}
 	cancelExecution(r, "cancelled")
 	return copyStatus(r.execution.Status), nil
@@ -217,12 +246,18 @@ func (m *Manager) CurrentExecution(id, token string) (*ExecutionStatus, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepLocked(m.now())
-	r, _, err := m.authorizedLocked(id, token)
+	r, _, err := m.credentialLocked(id, token)
 	if err != nil {
 		return nil, err
 	}
+	if m.storageErr != nil {
+		return nil, ErrStorage
+	}
 	if r.execution == nil {
 		return nil, nil
+	}
+	if r.execution.storageErr != nil {
+		return nil, ErrStorage
 	}
 	status := copyStatus(r.execution.Status)
 	return &status, nil
@@ -231,14 +266,27 @@ func (m *Manager) CurrentExecution(id, token string) (*ExecutionStatus, error) {
 func (m *Manager) GetExecution(id, token, executionID string) (RoomExecution, error) {
 	m.mu.Lock()
 	m.sweepLocked(m.now())
-	r, _, err := m.authorizedLocked(id, token)
+	r, _, err := m.credentialLocked(id, token)
 	if err != nil {
 		m.mu.Unlock()
 		return RoomExecution{}, err
 	}
+	if m.storageErr != nil {
+		m.mu.Unlock()
+		return RoomExecution{}, ErrStorage
+	}
 	if r.execution == nil || r.execution.Status.ID != executionID {
 		m.mu.Unlock()
+		if m.history != nil {
+			ctx, cancel := storageContext()
+			defer cancel()
+			return m.history.GetExecution(ctx, id, executionID)
+		}
 		return RoomExecution{}, ErrExecutionNotFound
+	}
+	if r.execution.storageErr != nil {
+		m.mu.Unlock()
+		return RoomExecution{}, ErrStorage
 	}
 	value := r.execution.RoomExecution
 	value.Status = copyStatus(value.Status)

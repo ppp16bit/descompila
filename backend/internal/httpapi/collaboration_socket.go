@@ -13,6 +13,10 @@ import (
 // ServeCollaborationSocket is the shared y-websocket transport for the proof
 // and managed rooms. The caller admits/reserves the peer before upgrading.
 func ServeCollaborationSocket(w http.ResponseWriter, r *http.Request, doc *rooms.Document, peer *rooms.Peer, authenticated bool) {
+	serveCollaborationSocket(w, r, doc, peer, authenticated, nil)
+}
+
+func serveCollaborationSocket(w http.ResponseWriter, r *http.Request, doc *rooms.Document, peer *rooms.Peer, authenticated bool, checkSession func() error) {
 	upgrader := websocket.Upgrader{HandshakeTimeout: 5 * time.Second, CheckOrigin: func(r *http.Request) bool {
 		origin := r.Header.Get("Origin")
 		if origin == "" {
@@ -56,10 +60,21 @@ func ServeCollaborationSocket(w http.ResponseWriter, r *http.Request, doc *rooms
 		defer close(writerDone)
 		ticker := time.NewTicker(20 * time.Second)
 		defer ticker.Stop()
+		var sessionChecks <-chan time.Time
+		if checkSession != nil {
+			sessionTicker := time.NewTicker(time.Second)
+			defer sessionTicker.Stop()
+			sessionChecks = sessionTicker.C
+		}
 		for {
 			select {
 			case <-peer.Done:
 				return
+			case <-sessionChecks:
+				if err := checkSession(); err != nil {
+					peer.Stop()
+					return
+				}
 			case b := <-peer.Out:
 				if len(b) > rooms.MaxMessageBytes {
 					return
@@ -84,6 +99,12 @@ func ServeCollaborationSocket(w http.ResponseWriter, r *http.Request, doc *rooms
 		}
 		if kind != websocket.BinaryMessage || !limiter.Allow() {
 			return
+		}
+		if checkSession != nil {
+			if err := checkSession(); err != nil {
+				peer.Stop()
+				return
+			}
 		}
 		if err := doc.Receive(peer, b); err != nil {
 			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4409, "invalid message or quota exceeded"), time.Now().Add(time.Second))

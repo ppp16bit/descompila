@@ -19,6 +19,7 @@ type roomExecutionStatusDTO struct {
 	State              string     `json:"state"`
 	ParticipantID      string     `json:"participantId"`
 	ParticipantName    string     `json:"participantName"`
+	UserID             *string    `json:"userId"`
 	CreatedAt          time.Time  `json:"createdAt"`
 	FinishedAt         *time.Time `json:"finishedAt"`
 	CancellationReason string     `json:"cancellationReason,omitempty"`
@@ -36,7 +37,9 @@ type roomExecutionDTO struct {
 }
 
 func roomExecutionStatus(status rooms.ExecutionStatus) roomExecutionStatusDTO {
-	return roomExecutionStatusDTO{status.ID, status.State, status.ParticipantID, status.ParticipantName, status.CreatedAt, status.FinishedAt, status.CancellationReason}
+	return roomExecutionStatusDTO{ID: status.ID, State: status.State, ParticipantID: status.ParticipantID,
+		ParticipantName: status.ParticipantName, UserID: optionalUserID(status.UserID), CreatedAt: status.CreatedAt,
+		FinishedAt: status.FinishedAt, CancellationReason: status.CancellationReason}
 }
 
 func readRoomJSON(w http.ResponseWriter, r *http.Request, target any) bool {
@@ -52,10 +55,17 @@ func readRoomJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 	return true
 }
 
-func registerRoomExecution(mux *http.ServeMux, manager *rooms.Manager, service *execution.Service) {
+func registerRoomExecution(mux *http.ServeMux, manager *rooms.Manager, service *execution.Service, accountHandlers ...*identityHTTP) {
+	var accounts *identityHTTP
+	if len(accountHandlers) > 0 {
+		accounts = accountHandlers[0]
+	}
 	mux.HandleFunc("/api/rooms/{id}/inputs", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
+			if _, _, ok := accounts.roomUser(w, r, manager, bearer(r)); !ok {
+				return
+			}
 			value, err := manager.GetInputs(r.PathValue("id"), bearer(r))
 			if err != nil {
 				writeRoomError(w, err)
@@ -79,6 +89,9 @@ func registerRoomExecution(mux *http.ServeMux, manager *rooms.Manager, service *
 				writeError(w, validation.status, validation.code, validation.message)
 				return
 			}
+			if _, _, ok := accounts.roomUser(w, r, manager, bearer(r)); !ok {
+				return
+			}
 			value, err := manager.UpdateInputs(r.PathValue("id"), bearer(r), *request.Revision, values)
 			if err != nil {
 				var limit *execution.InputLimitError
@@ -97,6 +110,9 @@ func registerRoomExecution(mux *http.ServeMux, manager *rooms.Manager, service *
 	mux.HandleFunc("/api/rooms/{id}/executions", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
+			if _, _, ok := accounts.roomUser(w, r, manager, bearer(r)); !ok {
+				return
+			}
 			status, err := manager.CurrentExecution(r.PathValue("id"), bearer(r))
 			if err != nil {
 				writeRoomError(w, err)
@@ -126,6 +142,9 @@ func registerRoomExecution(mux *http.ServeMux, manager *rooms.Manager, service *
 				writeRoomError(w, rooms.ErrSourceLimit)
 				return
 			}
+			if _, _, ok := accounts.roomUser(w, r, manager, bearer(r)); !ok {
+				return
+			}
 			status, err := manager.StartExecution(r.PathValue("id"), bearer(r), *request.ExpectedSource, *request.InputsRevision, service.Execute)
 			if err != nil {
 				writeRoomError(w, err)
@@ -142,7 +161,17 @@ func registerRoomExecution(mux *http.ServeMux, manager *rooms.Manager, service *
 			methodNotAllowed(w, "GET")
 			return
 		}
-		value, err := manager.GetExecution(r.PathValue("id"), bearer(r), r.PathValue("executionId"))
+		token, userID, ok := roomHistoryReader(w, r, accounts, manager)
+		if !ok {
+			return
+		}
+		var value rooms.RoomExecution
+		var err error
+		if token != "" {
+			value, err = manager.GetExecution(r.PathValue("id"), token, r.PathValue("executionId"))
+		} else {
+			value, err = manager.OwnedExecution(r.Context(), r.PathValue("id"), userID, r.PathValue("executionId"))
+		}
 		if err != nil {
 			writeRoomError(w, err)
 			return
@@ -159,6 +188,9 @@ func registerRoomExecution(mux *http.ServeMux, manager *rooms.Manager, service *
 	mux.HandleFunc("/api/rooms/{id}/executions/{executionId}/cancel", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			methodNotAllowed(w, "POST")
+			return
+		}
+		if _, _, ok := accounts.roomUser(w, r, manager, bearer(r)); !ok {
 			return
 		}
 		if r.ContentLength != 0 {

@@ -23,7 +23,7 @@ export const challengeFixtures = challengeFixtureTitles.map((title, index) => ({
   createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
 }));
 
-/** Installs controllable GET responses before React mounts, with no real HTTP requests. */
+/** Keeps layout checks deterministic by stubbing the API before React mounts. */
 export function challengeFixturePreload() {
   return `(()=>{
     const records=${JSON.stringify(challengeFixtures)};
@@ -33,6 +33,11 @@ export function challengeFixturePreload() {
     harness.release=id=>{const matches=harness.pending.filter(item=>item.id===id);harness.pending=harness.pending.filter(item=>item.id!==id);matches.forEach(item=>item.resolve(response(item.record)));harness.released+=matches.length;return matches.length};
     window.fetch=async(input,options)=>{
       const request=input instanceof Request?input:null,url=new URL(request?.url??String(input),location.href),method=(options?.method??request?.method??'GET').toUpperCase();
+      if(url.origin===location.origin&&url.pathname==='/api/auth/session'&&method==='GET')return response({code:'invalid_session'},401);
+      if(url.origin===location.origin&&url.pathname==='/api/execute'&&method==='POST'){
+        return response({output:'15\\n',lexicalDiagnostics:[],syntacticDiagnostics:[],semanticDiagnostics:[],runtimeDiagnostics:[],
+          events:[],started:true,succeeded:true,cancelled:false,inputsConsumed:0,inputsRemaining:0});
+      }
       window.previewNetwork.fetches++;
       const list=url.pathname==='/api/challenges',detail=/^\\/api\\/challenges\\/[^/]+$/.test(url.pathname);
       if(url.origin!==location.origin||method!=='GET'||(!list&&!detail)){window.previewNetwork.unexpectedFetches++;throw Error('Unexpected HTTP request in challenge browser harness')}

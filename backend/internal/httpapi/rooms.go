@@ -11,6 +11,7 @@ import (
 	"github.com/gorilla/websocket"
 	caminho "github.com/ppp16bit/tcc-project"
 	"github.com/ppp16bit/tcc-project/backend/internal/execution"
+	"github.com/ppp16bit/tcc-project/backend/internal/identity"
 	"github.com/ppp16bit/tcc-project/backend/internal/rooms"
 )
 
@@ -20,34 +21,70 @@ type roomIdentityDTO struct {
 	InstanceID string `json:"instanceId"`
 }
 type membershipDTO struct {
-	RoomID        string `json:"roomId"`
-	InstanceID    string `json:"instanceId"`
-	ParticipantID string `json:"participantId"`
-	ResumeToken   string `json:"resumeToken"`
-	Name          string `json:"name"`
-	Color         string `json:"color"`
+	RoomID        string  `json:"roomId"`
+	InstanceID    string  `json:"instanceId"`
+	ParticipantID string  `json:"participantId"`
+	ResumeToken   string  `json:"resumeToken"`
+	Name          string  `json:"name"`
+	Color         string  `json:"color"`
+	UserID        *string `json:"userId"`
 }
 type participantDTO struct {
-	ParticipantID string `json:"participantId"`
-	Name          string `json:"name"`
-	Color         string `json:"color"`
-	Connected     bool   `json:"connected"`
-	ConnectionID  string `json:"connectionId,omitempty"`
+	ParticipantID string  `json:"participantId"`
+	Name          string  `json:"name"`
+	Color         string  `json:"color"`
+	Connected     bool    `json:"connected"`
+	ConnectionID  string  `json:"connectionId,omitempty"`
+	UserID        *string `json:"userId"`
 }
 
 func RegisterRooms(mux *http.ServeMux, manager *rooms.Manager) {
-	registerRoomExecution(mux, manager, execution.NewService(func(event caminho.Event) (any, error) { return mapEvent(event), nil }))
+	registerRooms(mux, manager, nil)
+}
+
+func RegisterRoomsWithIdentity(mux *http.ServeMux, manager *rooms.Manager, accounts *identity.Service, options IdentityOptions) {
+	registerRooms(mux, manager, &identityHTTP{service: accounts, options: options})
+}
+
+func registerRooms(mux *http.ServeMux, manager *rooms.Manager, accounts *identityHTTP) {
+	registerRoomExecution(mux, manager, execution.NewService(func(event caminho.Event) (any, error) { return mapEvent(event), nil }), accounts)
+	registerRoomManagement(mux, manager, accounts)
+	registerRoomMessages(mux, manager, accounts)
 	mux.HandleFunc("/api/rooms", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
 			methodNotAllowed(w, "POST")
 			return
 		}
-		// No client-controlled room identity or initial content.
-		if r.ContentLength != 0 {
-			writeError(w, 400, "invalid_request", "A criação de sala não recebe corpo.")
+		user, ok := accounts.optionalUser(w, r)
+		if !ok {
 			return
 		}
-		identity, err := manager.Create()
+		var options rooms.CreateOptions
+		// Empty-body guest creation remains compatible. A richer room requires
+		// an account; owner identity is always resolved from the session.
+		if r.ContentLength != 0 {
+			var request *struct {
+				Title string `json:"title"`
+			}
+			if !readRoomJSON(w, r, &request) {
+				return
+			}
+			if request == nil {
+				writeError(w, 400, "invalid_request", "Envie um objeto com title opcional.")
+				return
+			}
+			if user == nil {
+				writeIdentityError(w, identity.ErrSession)
+				return
+			}
+			options.Title = request.Title
+		}
+		ownerID := ""
+		if user != nil {
+			ownerID = user.ID
+		}
+		identity, err := manager.CreateRoom(r.Context(), ownerID, options)
 		if err != nil {
 			writeRoomError(w, err)
 			return
@@ -56,6 +93,7 @@ func RegisterRooms(mux *http.ServeMux, manager *rooms.Manager) {
 		writeJSON(w, 201, roomIdentityDTO{identity.RoomID, identity.AccessCode, identity.InstanceID})
 	})
 	mux.HandleFunc("/api/rooms/join", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
 			methodNotAllowed(w, "POST")
 			return
@@ -78,20 +116,36 @@ func RegisterRooms(mux *http.ServeMux, manager *rooms.Manager) {
 			writeDecodeError(w, err)
 			return
 		}
+		user, ok := accounts.optionalUser(w, r)
+		if !ok {
+			return
+		}
+		if user != nil {
+			request.Name = &user.Name
+		}
 		if request.AccessCode == nil || request.Name == nil {
 			writeError(w, 400, "invalid_request", "Informe accessCode e name como texto.")
 			return
 		}
-		membership, err := manager.Join(*request.AccessCode, *request.Name)
+		var membership rooms.Membership
+		var err error
+		if user == nil {
+			membership, err = manager.Join(*request.AccessCode, *request.Name)
+		} else {
+			membership, err = manager.JoinAccount(*request.AccessCode, user.ID, user.Name)
+		}
 		if err != nil {
 			writeRoomError(w, err)
 			return
 		}
-		writeJSON(w, 200, membershipDTO{membership.RoomID, membership.InstanceID, membership.ParticipantID, membership.ResumeToken, membership.Name, membership.Color})
+		writeJSON(w, 200, membershipDTO{membership.RoomID, membership.InstanceID, membership.ParticipantID, membership.ResumeToken, membership.Name, membership.Color, optionalUserID(membership.UserID)})
 	})
 	mux.HandleFunc("/api/rooms/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			methodNotAllowed(w, "GET")
+			return
+		}
+		if _, _, ok := accounts.roomUser(w, r, manager, bearer(r)); !ok {
 			return
 		}
 		state, err := manager.Get(r.PathValue("id"), bearer(r))
@@ -101,18 +155,22 @@ func RegisterRooms(mux *http.ServeMux, manager *rooms.Manager) {
 		}
 		participants := make([]participantDTO, 0, len(state.Participants))
 		for _, p := range state.Participants {
-			participants = append(participants, participantDTO{p.ID, p.Name, p.Color, p.Connected, p.ConnectionID})
+			participants = append(participants, participantDTO{p.ID, p.Name, p.Color, p.Connected, p.ConnectionID, optionalUserID(p.UserID)})
 		}
 		sort.Slice(participants, func(i, j int) bool { return participants[i].ParticipantID < participants[j].ParticipantID })
 		writeJSON(w, 200, struct {
 			roomIdentityDTO
+			roomMetadataDTO
 			Participants []participantDTO `json:"participants"`
 			Source       string           `json:"source"`
-		}{roomIdentityDTO{state.RoomID, state.AccessCode, state.InstanceID}, participants, state.Source})
+		}{roomIdentityDTO{state.RoomID, state.AccessCode, state.InstanceID}, roomMetadata(state.Record), participants, state.Source})
 	})
 	mux.HandleFunc("/api/rooms/{id}/leave", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			methodNotAllowed(w, "POST")
+			return
+		}
+		if _, _, ok := accounts.roomUser(w, r, manager, bearer(r)); !ok {
 			return
 		}
 		if err := manager.Leave(r.PathValue("id"), bearer(r)); err != nil {
@@ -144,6 +202,10 @@ func RegisterRooms(mux *http.ServeMux, manager *rooms.Manager) {
 			writeRoomError(w, rooms.ErrCredential)
 			return
 		}
+		user, bound, ok := accounts.roomUser(w, r, manager, token)
+		if !ok {
+			return
+		}
 		// Admission precedes Upgrade and every byte of CRDT processing.
 		connection, err := manager.Connect(r.PathValue("id"), token, clientID)
 		if err != nil {
@@ -151,7 +213,18 @@ func RegisterRooms(mux *http.ServeMux, manager *rooms.Manager) {
 			return
 		}
 		defer manager.Release(connection)
-		ServeCollaborationSocket(w, r, connection.Document, connection.Peer, true)
+		var checkSession func() error
+		if bound {
+			checkSession = accounts.socketSessionCheck(r, user.ID)
+		}
+		serveCollaborationSocket(w, r, connection.Document, connection.Peer, true, func() error {
+			if checkSession != nil {
+				if err := checkSession(); err != nil {
+					return err
+				}
+			}
+			return manager.CheckLiveAccess(connection.RoomID, token)
+		})
 	})
 }
 func bearer(r *http.Request) string {
@@ -163,6 +236,14 @@ func bearer(r *http.Request) string {
 }
 func writeRoomError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, rooms.ErrClosed):
+		writeError(w, 410, "room_closed", "Esta sala foi encerrada. O histórico disponível continua acessível para consulta.")
+	case errors.Is(err, rooms.ErrForbidden):
+		writeError(w, 403, "room_forbidden", "Esta operação exige a participação ou a conta responsável pela sala.")
+	case errors.Is(err, rooms.ErrTitle):
+		writeError(w, 400, "invalid_room_title", "Use um título com até 100 caracteres, sem caracteres de controle.")
+	case errors.Is(err, rooms.ErrStorage):
+		writeError(w, 503, "room_history_unavailable", "Não foi possível acessar o histórico da sala. Tente novamente.")
 	case errors.Is(err, rooms.ErrInputsConflict):
 		writeError(w, 409, "inputs_revision_conflict", "As entradas foram alteradas. Recarregue a versão compartilhada antes de salvar ou executar.")
 	case errors.Is(err, rooms.ErrSourceConflict):
@@ -170,7 +251,7 @@ func writeRoomError(w http.ResponseWriter, err error) {
 	case errors.Is(err, rooms.ErrExecutionActive):
 		writeError(w, 409, "execution_active", "Já existe uma execução ativa ou cancelando nesta sala.")
 	case errors.Is(err, rooms.ErrExecutionNotFound):
-		writeError(w, 404, "room_execution_not_found", "A execução não é a atual ou a última execução desta sala.")
+		writeError(w, 404, "room_execution_not_found", "Execução não encontrada nesta sala, ou indisponível para esta operação.")
 	case errors.Is(err, rooms.ErrSourceLimit):
 		writeError(w, 413, "source_too_large", "O código excede o limite de 65536 bytes.")
 	case errors.Is(err, rooms.ErrInvalidInputs):
@@ -179,6 +260,8 @@ func writeRoomError(w http.ResponseWriter, err error) {
 		writeError(w, 404, "room_not_found", "Sala inexistente ou expirada.")
 	case errors.Is(err, rooms.ErrCredential):
 		writeError(w, 401, "invalid_participation", "Participação inválida ou expirada. Entre novamente com o código.")
+	case errors.Is(err, rooms.ErrAccount):
+		writeError(w, 401, "participation_account_mismatch", "Entre com a conta vinculada a esta participação ou entre novamente na sala.")
 	case errors.Is(err, rooms.ErrName):
 		writeError(w, 400, "invalid_name", "Use um nome com 1 a 100 caracteres Unicode.")
 	case errors.Is(err, rooms.ErrLimit):

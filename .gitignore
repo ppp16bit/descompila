@@ -1,0 +1,27 @@
+# Cobertura de testes
+coverage.out
+coverage.html
+*.coverprofile
+
+# Perfis de desempenho
+*.prof
+
+# Binários compilados
+bin/
+dist/
+*.exe
+*.out
+
+# Diretórios temporários
+.tmp/
+tmp/
+
+# Banco SQLite local da API (migrações SQL continuam versionadas)
+backend/data/*.db
+backend/data/*.db-wal
+backend/data/*.db-shm
+backend/data/*.db-journal
+backend/data/*.sqlite
+backend/data/*.sqlite-wal
+backend/data/*.sqlite-shm
+backend/data/*.sqlite-journal

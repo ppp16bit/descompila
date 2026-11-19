@@ -21,12 +21,13 @@ type reviewRequest struct {
 }
 
 type reviewDTO struct {
-	AttemptID    string           `json:"attemptId"`
-	ReviewerName string           `json:"reviewerName"`
-	Comment      string           `json:"comment"`
-	Verdict      attempts.Verdict `json:"verdict"`
-	CreatedAt    string           `json:"createdAt"`
-	UpdatedAt    string           `json:"updatedAt"`
+	AttemptID      string           `json:"attemptId"`
+	ReviewerName   string           `json:"reviewerName"`
+	ReviewerUserID *string          `json:"reviewerUserId"`
+	Comment        string           `json:"comment"`
+	Verdict        attempts.Verdict `json:"verdict"`
+	CreatedAt      string           `json:"createdAt"`
+	UpdatedAt      string           `json:"updatedAt"`
 }
 
 func (s *Server) attemptReview(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +51,10 @@ func (s *Server) getAttemptReview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) putAttemptReview(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.identity.optionalUser(w, r)
+	if !ok {
+		return
+	}
 	if !acceptsJSON(r) {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Envie application/json.")
 		return
@@ -60,10 +65,16 @@ func (s *Server) putAttemptReview(w http.ResponseWriter, r *http.Request) {
 		writeReviewDecodeError(w, err)
 		return
 	}
+	if user != nil {
+		request.ReviewerName = &user.Name
+	}
 	values, validationError := validateReviewRequest(request)
 	if validationError != nil {
 		writeError(w, validationError.status, validationError.code, validationError.message)
 		return
+	}
+	if user != nil {
+		values.ReviewerUserID = user.ID
 	}
 	review, created, err := s.attempts.PutReview(r.Context(), r.PathValue("id"), values)
 	if err != nil {
@@ -121,6 +132,8 @@ func writeReviewStoreError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "review_not_found", "A tentativa ainda não possui parecer manual.")
 	case errors.Is(err, attempts.ErrAttemptNotFinished):
 		writeError(w, http.StatusConflict, "attempt_not_finished", "A tentativa ainda está em avaliação e não pode receber parecer.")
+	case errors.Is(err, attempts.ErrReviewAuthorConflict):
+		writeError(w, http.StatusForbidden, "review_author_mismatch", "Somente a conta autora pode alterar este parecer identificado.")
 	default:
 		writeInternalError(w)
 	}
@@ -128,7 +141,7 @@ func writeReviewStoreError(w http.ResponseWriter, err error) {
 
 func mapReview(source attempts.Review) reviewDTO {
 	return reviewDTO{AttemptID: source.AttemptID, ReviewerName: source.ReviewerName, Comment: source.Comment,
-		Verdict: source.Verdict, CreatedAt: formatResponseTime(source.CreatedAt), UpdatedAt: formatResponseTime(source.UpdatedAt)}
+		ReviewerUserID: optionalUserID(source.ReviewerUserID), Verdict: source.Verdict, CreatedAt: formatResponseTime(source.CreatedAt), UpdatedAt: formatResponseTime(source.UpdatedAt)}
 }
 
 func mapOptionalReview(source *attempts.Review) *reviewDTO {

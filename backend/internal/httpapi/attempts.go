@@ -19,19 +19,20 @@ type attemptRequest struct {
 }
 
 type attemptDTO struct {
-	ID                 string          `json:"id"`
-	ChallengeID        string          `json:"challengeId"`
-	Source             string          `json:"source"`
-	Snapshot           challengeDTO    `json:"snapshot"`
-	State              attempts.State  `json:"state"`
-	Results            []caseResultDTO `json:"results"`
-	PassedCount        int             `json:"passedCount"`
-	TotalCount         int             `json:"totalCount"`
-	InterruptionReason string          `json:"interruptionReason,omitempty"`
-	CreatedAt          string          `json:"createdAt"`
-	CompletedAt        *string         `json:"completedAt"`
-	Review             *reviewDTO      `json:"review"`
-	Error              *apiError       `json:"error,omitempty"`
+	ID                 string            `json:"id"`
+	Author             *attemptAuthorDTO `json:"author"`
+	ChallengeID        string            `json:"challengeId"`
+	Source             string            `json:"source"`
+	Snapshot           challengeDTO      `json:"snapshot"`
+	State              attempts.State    `json:"state"`
+	Results            []caseResultDTO   `json:"results"`
+	PassedCount        int               `json:"passedCount"`
+	TotalCount         int               `json:"totalCount"`
+	InterruptionReason string            `json:"interruptionReason,omitempty"`
+	CreatedAt          string            `json:"createdAt"`
+	CompletedAt        *string           `json:"completedAt"`
+	Review             *reviewDTO        `json:"review"`
+	Error              *apiError         `json:"error,omitempty"`
 }
 
 type caseResultDTO struct {
@@ -51,14 +52,20 @@ type caseResultDTO struct {
 }
 
 type attemptSummaryDTO struct {
-	ID                 string         `json:"id"`
-	ChallengeID        string         `json:"challengeId"`
-	State              attempts.State `json:"state"`
-	PassedCount        int            `json:"passedCount"`
-	TotalCount         int            `json:"totalCount"`
-	InterruptionReason string         `json:"interruptionReason,omitempty"`
-	CreatedAt          string         `json:"createdAt"`
-	CompletedAt        *string        `json:"completedAt"`
+	ID                 string            `json:"id"`
+	Author             *attemptAuthorDTO `json:"author"`
+	ChallengeID        string            `json:"challengeId"`
+	State              attempts.State    `json:"state"`
+	PassedCount        int               `json:"passedCount"`
+	TotalCount         int               `json:"totalCount"`
+	InterruptionReason string            `json:"interruptionReason,omitempty"`
+	CreatedAt          string            `json:"createdAt"`
+	CompletedAt        *string           `json:"completedAt"`
+}
+
+type attemptAuthorDTO struct {
+	UserID string `json:"userId"`
+	Name   string `json:"name"`
 }
 
 type attemptListDTO struct {
@@ -98,6 +105,10 @@ func (s *Server) attemptByID(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createAttempt(w http.ResponseWriter, r *http.Request, challengeID string) {
+	user, ok := s.identity.optionalUser(w, r)
+	if !ok {
+		return
+	}
 	if !acceptsJSON(r) {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Envie application/json.")
 		return
@@ -125,7 +136,11 @@ func (s *Server) createAttempt(w http.ResponseWriter, r *http.Request, challenge
 		writeError(w, http.StatusConflict, "challenge_archived", "O desafio está arquivado e não aceita novas tentativas.")
 		return
 	}
-	attempt, err := s.attempts.Create(r.Context(), snapshot, *request.Source)
+	var authors []attempts.Author
+	if user != nil {
+		authors = append(authors, attempts.Author{UserID: user.ID, Name: user.Name})
+	}
+	attempt, err := s.attempts.Create(r.Context(), snapshot, *request.Source, authors...)
 	if err != nil {
 		writeInternalError(w)
 		return
@@ -199,7 +214,7 @@ func mapAttempt(source attempts.Attempt, responseError *apiError) attemptDTO {
 			Started: result.Started, Succeeded: result.Succeeded, Cancelled: result.Cancelled,
 			InputsConsumed: result.InputsConsumed, InputsRemaining: result.InputsRemaining, Error: result.Error})
 	}
-	return attemptDTO{ID: source.ID, ChallengeID: source.ChallengeID, Source: source.Source,
+	return attemptDTO{ID: source.ID, Author: mapAttemptAuthor(source.Author), ChallengeID: source.ChallengeID, Source: source.Source,
 		Snapshot: mapChallenge(source.Snapshot), State: source.State, Results: results,
 		PassedCount: source.PassedCount, TotalCount: source.TotalCount, InterruptionReason: source.InterruptionReason,
 		CreatedAt: formatResponseTime(source.CreatedAt), CompletedAt: formatOptionalResponseTime(source.CompletedAt),
@@ -207,9 +222,16 @@ func mapAttempt(source attempts.Attempt, responseError *apiError) attemptDTO {
 }
 
 func mapAttemptSummary(source attempts.Summary) attemptSummaryDTO {
-	return attemptSummaryDTO{ID: source.ID, ChallengeID: source.ChallengeID, State: source.State,
+	return attemptSummaryDTO{ID: source.ID, Author: mapAttemptAuthor(source.Author), ChallengeID: source.ChallengeID, State: source.State,
 		PassedCount: source.PassedCount, TotalCount: source.TotalCount, InterruptionReason: source.InterruptionReason,
 		CreatedAt: formatResponseTime(source.CreatedAt), CompletedAt: formatOptionalResponseTime(source.CompletedAt)}
+}
+
+func mapAttemptAuthor(source *attempts.Author) *attemptAuthorDTO {
+	if source == nil {
+		return nil
+	}
+	return &attemptAuthorDTO{UserID: source.UserID, Name: source.Name}
 }
 
 func formatOptionalResponseTime(value *time.Time) *string {

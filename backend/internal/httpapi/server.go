@@ -7,6 +7,7 @@ import (
 	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
 	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
 	"github.com/ppp16bit/tcc-project/backend/internal/execution"
+	"github.com/ppp16bit/tcc-project/backend/internal/identity"
 	"github.com/ppp16bit/tcc-project/backend/internal/programs"
 )
 
@@ -18,6 +19,7 @@ type Server struct {
 	challenges challenges.Store
 	attempts   attempts.Store
 	evaluator  *attempts.Evaluator
+	identity   *identityHTTP
 }
 
 func NewHandler(store programs.Store, challengeStores ...challenges.Store) http.Handler {
@@ -25,17 +27,21 @@ func NewHandler(store programs.Store, challengeStores ...challenges.Store) http.
 	if len(challengeStores) > 0 {
 		challengeStore = challengeStores[0]
 	}
-	return newHandler(store, challengeStore, nil)
+	return newHandler(store, challengeStore, nil, nil)
 }
 
 func NewHandlerWithAttempts(programStore programs.Store, challengeStore challenges.Store, attemptStore attempts.Store) http.Handler {
-	return newHandler(programStore, challengeStore, attemptStore)
+	return newHandler(programStore, challengeStore, attemptStore, nil)
 }
 
-func newHandler(programStore programs.Store, challengeStore challenges.Store, attemptStore attempts.Store) http.Handler {
+func NewHandlerWithIdentity(programStore programs.Store, challengeStore challenges.Store, attemptStore attempts.Store, accounts *identity.Service, options IdentityOptions) http.Handler {
+	return newHandler(programStore, challengeStore, attemptStore, &identityHTTP{service: accounts, options: options})
+}
+
+func newHandler(programStore programs.Store, challengeStore challenges.Store, attemptStore attempts.Store, accounts *identityHTTP) http.Handler {
 	executionService := execution.NewService(func(event caminho.Event) (any, error) { return mapEvent(event), nil })
 	server := &Server{execution: executionService, programs: programStore, challenges: challengeStore,
-		attempts: attemptStore, evaluator: attempts.NewEvaluator(executionService)}
+		attempts: attemptStore, evaluator: attempts.NewEvaluator(executionService), identity: accounts}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/execute", server.executeRoute)
 	mux.HandleFunc("/api/programs", server.programsCollection)

@@ -23,18 +23,20 @@ const (
 )
 
 type Review struct {
-	AttemptID    string
-	ReviewerName string
-	Comment      string
-	Verdict      Verdict
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	AttemptID      string
+	ReviewerName   string
+	ReviewerUserID string
+	Comment        string
+	Verdict        Verdict
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type ReviewValues struct {
-	ReviewerName string
-	Comment      string
-	Verdict      Verdict
+	ReviewerName   string
+	ReviewerUserID string
+	Comment        string
+	Verdict        Verdict
 }
 
 type CaseStatus string
@@ -75,8 +77,16 @@ type CaseResult struct {
 	Error                *PublicError `json:"error,omitempty"`
 }
 
+// Author is a snapshot supplied by trusted server infrastructure, never by the
+// request payload. Name is retained even if the account profile changes later.
+type Author struct {
+	UserID string
+	Name   string
+}
+
 type Attempt struct {
 	ID                 string
+	Author             *Author
 	ChallengeID        string
 	Source             string
 	Snapshot           challenges.Challenge
@@ -92,6 +102,7 @@ type Attempt struct {
 
 type Summary struct {
 	ID                 string
+	Author             *Author
 	ChallengeID        string
 	State              State
 	PassedCount        int

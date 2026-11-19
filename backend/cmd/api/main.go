@@ -16,13 +16,17 @@ import (
 	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
 	"github.com/ppp16bit/tcc-project/backend/internal/database"
 	"github.com/ppp16bit/tcc-project/backend/internal/httpapi"
+	"github.com/ppp16bit/tcc-project/backend/internal/identity"
+	"github.com/ppp16bit/tcc-project/backend/internal/layouts"
 	"github.com/ppp16bit/tcc-project/backend/internal/programs"
+	"github.com/ppp16bit/tcc-project/backend/internal/progress"
 	"github.com/ppp16bit/tcc-project/backend/internal/rooms"
 )
 
 func main() {
 	address := flag.String("addr", "127.0.0.1:8080", "endereço local da API")
 	databasePath := flag.String("db", "data/caminho.db", "caminho do banco SQLite")
+	secureCookies := flag.Bool("secure-cookies", false, "exigir HTTPS nos cookies de sessão (para proxy HTTPS)")
 	flag.Parse()
 
 	startupContext, startupCancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -49,16 +53,27 @@ func main() {
 	} else if recovered > 0 {
 		log.Printf("tentativas interrompidas recuperadas: %d", recovered)
 	}
+	roomHistory := rooms.NewSQLite(db)
+	if err := roomHistory.Recover(startupContext); err != nil {
+		startupCancel()
+		_ = db.Close()
+		log.Fatalf("recuperar histórico das salas: %v", err)
+	}
 	startupCancel()
-	roomManager := rooms.NewManager()
+	roomManager := rooms.NewManagerWithHistory(roomHistory)
 	defer func() {
 		if err := roomManager.Shutdown(context.Background()); err != nil {
 			log.Printf("encerrar salas: %v", err)
 		}
 	}()
+	identityService := identity.NewService(identity.NewSQLite(db))
+	identityOptions := httpapi.IdentityOptions{SecureCookies: *secureCookies}
 	mux := http.NewServeMux()
-	mux.Handle("/", httpapi.NewHandlerWithAttempts(programStore, challengeStore, attemptStore))
-	httpapi.RegisterRooms(mux, roomManager)
+	mux.Handle("/", httpapi.NewHandlerWithIdentity(programStore, challengeStore, attemptStore, identityService, identityOptions))
+	httpapi.RegisterRoomsWithIdentity(mux, roomManager, identityService, identityOptions)
+	httpapi.RegisterIdentity(mux, identityService, identityOptions)
+	httpapi.RegisterProgress(mux, progress.NewSQLite(db), identityService, identityOptions)
+	httpapi.RegisterLayouts(mux, layouts.NewSQLite(db), identityService, identityOptions)
 	handlers := &handlerGroup{next: mux, beforeShutdown: roomManager.Stop}
 	server := &http.Server{
 		Addr:              *address,

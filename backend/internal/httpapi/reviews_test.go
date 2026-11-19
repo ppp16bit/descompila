@@ -220,7 +220,7 @@ func TestReviewStoreFailuresDoNotLeakInternalDetails(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	store := &failingAttemptStore{}
+	store := &failingAttemptStore{created: attempts.Attempt{ID: "id", State: attempts.StateCompleted}}
 	handler := httpapi.NewHandlerWithAttempts(programs.NewSQLite(db), challenges.NewSQLite(db), store)
 	for _, test := range []struct {
 		method, body string

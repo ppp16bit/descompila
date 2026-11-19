@@ -1,4 +1,4 @@
-// Real Firefox/BiDi regression. Start Vite at :5190; challenge GET fixtures require no backend.
+// Firefox/BiDi layout regression. Start Vite at :5190; API fixtures keep this proof independent of a backend.
 import { strict as assert } from 'node:assert';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -844,7 +844,7 @@ try {
   assert.equal(await evaluate('document.querySelectorAll(".cm-editor").length'), 1);
   assert.deepEqual(await json(`window.workspaceMotion.filter(event=>!event.target.split(' ').includes('learn-rail'))`), [], 'no independent CSS geometry transitions on reload, panes or dividers');
   assert.ok(await evaluate('window.previewNetwork.fetches>0'),'catalog and selection use the HTTP client');
-  assert.equal(await evaluate('window.previewNetwork.unexpectedFetches'),0,'only challenge GET requests are allowed');
+  assert.equal(await evaluate('window.previewNetwork.unexpectedFetches'),0,'layout proof only uses the expected API routes');
   assert.equal(await evaluate('window.previewNetwork.sockets'), 0, 'opening room tools without submitting entry must not start collaboration');
   assert.equal(await evaluate(`performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname.startsWith('/api/')).length`), 0);
   console.log(`PASS workspace layout: coordinated motion (${reducedMotion ? 'reduced' : 'animated'}), stable rail/editor, presets/resizing/docking, API challenge GET client/ordering/loading/empty/retry/404/stale responses via browser-only fixtures, local profile/photo/edit/focus/Escape/backdrop, empty statistics, real room-entry cancellation, offline chat draft/board docking, preserved content, responsive 1280/1100/820/768/390, no other HTTP/application WebSocket.`);

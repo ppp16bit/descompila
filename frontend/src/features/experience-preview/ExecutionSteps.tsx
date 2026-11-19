@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { describeEvent, type ExecutionEvent } from '../../events';
 import { eventTitle } from '../execution/event-title';
 import { PreviewIcon as Icon } from './PreviewIcon';
 
 export function ExecutionSteps({ events, locate }: { events: ExecutionEvent[]; locate?: (line: number, column: number) => void }) {
   const [step, setStep] = useState(0);
+  useEffect(() => setStep(0), [events]);
   if (!events.length) return <p className="quiet-note">Os passos aparecerão após a execução.</p>;
   const index = Math.min(step, events.length - 1);
   const event = events[index];

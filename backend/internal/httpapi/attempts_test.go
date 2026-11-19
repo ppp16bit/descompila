@@ -201,7 +201,7 @@ type failingAttemptStore struct {
 	created attempts.Attempt
 }
 
-func (s *failingAttemptStore) Create(_ context.Context, snapshot challenges.Challenge, source string) (attempts.Attempt, error) {
+func (s *failingAttemptStore) Create(_ context.Context, snapshot challenges.Challenge, source string, _ ...attempts.Author) (attempts.Attempt, error) {
 	s.created = attempts.Attempt{ID: "kept-id", ChallengeID: snapshot.ID, Source: source, Snapshot: snapshot, State: attempts.StateRunning, TotalCount: len(snapshot.TestCases)}
 	return s.created, nil
 }
@@ -211,7 +211,10 @@ func (*failingAttemptStore) SaveProgress(context.Context, string, []attempts.Cas
 func (*failingAttemptStore) Complete(context.Context, string, attempts.Completion) (attempts.Attempt, error) {
 	return attempts.Attempt{}, errors.New("SQL /private/path secret")
 }
-func (*failingAttemptStore) Get(context.Context, string) (attempts.Attempt, error) {
+func (s *failingAttemptStore) Get(_ context.Context, id string) (attempts.Attempt, error) {
+	if s.created.ID == id {
+		return s.created, nil
+	}
 	return attempts.Attempt{}, attempts.ErrNotFound
 }
 func (*failingAttemptStore) List(context.Context, string, int, int) ([]attempts.Summary, error) {

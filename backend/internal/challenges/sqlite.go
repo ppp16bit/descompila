@@ -66,12 +66,14 @@ func (s *SQLiteStore) Get(ctx context.Context, id string) (Challenge, error) {
 	return challenge, nil
 }
 
+// Existing private records stay outside the catalog after their feature is retired.
 func (s *SQLiteStore) List(ctx context.Context, status Status, limit, offset int) ([]Summary, error) {
 	query := `SELECT c.id, c.title, c.status, COUNT(tc.position), c.created_at, c.updated_at
-        FROM challenges c LEFT JOIN challenge_test_cases tc ON tc.challenge_id = c.id`
+        FROM challenges c LEFT JOIN challenge_test_cases tc ON tc.challenge_id = c.id
+        WHERE c.class_id IS NULL`
 	args := make([]any, 0, 3)
 	if status != "" {
-		query += " WHERE c.status = ?"
+		query += " AND c.status = ?"
 		args = append(args, status)
 	}
 	query += ` GROUP BY c.id, c.title, c.status, c.created_at, c.updated_at
@@ -113,7 +115,7 @@ func (s *SQLiteStore) Update(ctx context.Context, id string, values Values) (Cha
 	defer tx.Rollback()
 	now := s.now().UTC()
 	result, err := tx.ExecContext(ctx, `UPDATE challenges
-        SET title = ?, description = ?, initial_source = ?, updated_at = ? WHERE id = ?`,
+        SET title = ?, description = ?, initial_source = ?, updated_at = ? WHERE id = ? AND class_id IS NULL`,
 		values.Title, values.Description, values.InitialSource, formatTime(now), id)
 	if err != nil {
 		return Challenge{}, fmt.Errorf("atualizar desafio: %w", err)
@@ -148,7 +150,7 @@ func (s *SQLiteStore) SetStatus(ctx context.Context, id string, status Status) (
 	}
 	defer tx.Rollback()
 	var current Status
-	if err := tx.QueryRowContext(ctx, "SELECT status FROM challenges WHERE id = ?", id).Scan(&current); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT status FROM challenges WHERE id = ? AND class_id IS NULL", id).Scan(&current); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Challenge{}, ErrNotFound
 		}
@@ -179,7 +181,7 @@ func getChallenge(ctx context.Context, db queryer, id string) (Challenge, error)
 	var challenge Challenge
 	var created, updated string
 	err := db.QueryRowContext(ctx, `SELECT id, title, description, initial_source, status, created_at, updated_at
-        FROM challenges WHERE id = ?`, id).Scan(&challenge.ID, &challenge.Title, &challenge.Description,
+        FROM challenges WHERE id = ? AND class_id IS NULL`, id).Scan(&challenge.ID, &challenge.Title, &challenge.Description,
 		&challenge.InitialSource, &challenge.Status, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Challenge{}, ErrNotFound

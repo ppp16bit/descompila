@@ -21,7 +21,7 @@ export function RoomDialog({ visual: v }: { visual: Visual }) {
     {create && <label>Nome da sala<input placeholder="Aula de condicionais" /></label>}
     <label>{create ? 'Código de acesso' : 'Código da sala'}<input readOnly={create} placeholder={create ? '—' : 'ex.: K7P2-9XQA'} aria-invalid={v.dialog === 'invalid'} /></label>
     {v.dialog === 'invalid' && <p className="room-error" role="alert">Não encontramos uma sala com esse código. Confira e tente de novo.</p>}
-    <p className="ws-help">{create ? 'Compartilhe este código para os alunos entrarem.' : 'Peça o código ao professor da turma.'}</p>
+    <p className="ws-help">{create ? 'Compartilhe este código para os alunos entrarem.' : 'Peça o código a quem criou a sala.'}</p>
     <button className="room-primary" disabled>{v.dialog === 'create-error' ? 'Tentar de novo' : create ? 'Criar sala' : 'Entrar'}</button>
     <button onClick={() => v.setDialog(create ? 'join' : 'create')}>{create ? 'Entrar com um código' : 'Criar uma sala'}</button>
   </div></ChallengeDialog>;
