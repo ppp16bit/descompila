@@ -9,13 +9,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
 	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
 	"github.com/ppp16bit/tcc-project/backend/internal/database"
 	"github.com/ppp16bit/tcc-project/backend/internal/httpapi"
-	"github.com/ppp16bit/tcc-project/backend/internal/programs"
 )
 
 func createCompletedAttemptHTTP(t *testing.T, handler http.Handler, challengeID, source string) savedAttempt {
@@ -43,6 +41,8 @@ func decodeReview(t *testing.T, body []byte) savedReview {
 func TestReviewHTTPCreateUpdateAndAttemptProjection(t *testing.T) {
 	handler, db, challengeStore := newAttemptsHandler(t, filepath.Join(t.TempDir(), "caminho.db"))
 	defer db.Close()
+	_, cookie := attemptTestSession(t, db)
+	handler = withAttemptSession(handler, cookie)
 	challenge := createEvaluationChallenge(t, challengeStore)
 	attempt := createCompletedAttemptHTTP(t, handler, challenge.ID, "exiba 0")
 	if attempt.PassedCount != 0 || attempt.Review != nil {
@@ -64,7 +64,7 @@ func TestReviewHTTPCreateUpdateAndAttemptProjection(t *testing.T) {
 	updatedBody := `{"reviewerName":"Bia","comment":"Revise o raciocínio.","verdict":"needs_revision"}`
 	updatedResponse := serve(t, handler, http.MethodPut, "/api/attempts/"+attempt.ID+"/review", updatedBody)
 	updated := decodeReview(t, updatedResponse.Body.Bytes())
-	if updatedResponse.Code != http.StatusOK || updated.CreatedAt != created.CreatedAt || updated.ReviewerName != "Bia" || updated.Verdict != "needs_revision" {
+	if updatedResponse.Code != http.StatusOK || updated.CreatedAt != created.CreatedAt || updated.ReviewerName != "Ana" || updated.Verdict != "needs_revision" {
 		t.Fatalf("status=%d review=%+v", updatedResponse.Code, updated)
 	}
 	get := serve(t, handler, http.MethodGet, "/api/attempts/"+attempt.ID+"/review", "")
@@ -80,9 +80,11 @@ func TestReviewHTTPCreateUpdateAndAttemptProjection(t *testing.T) {
 func TestReviewHTTPValidationRunningAndMissingAttempts(t *testing.T) {
 	handler, db, challengeStore := newAttemptsHandler(t, filepath.Join(t.TempDir(), "caminho.db"))
 	defer db.Close()
+	account, cookie := attemptTestSession(t, db)
+	handler = withAttemptSession(handler, cookie)
 	challenge := createEvaluationChallenge(t, challengeStore)
 	completed := createCompletedAttemptHTTP(t, handler, challenge.ID, "exiba 0")
-	running, err := attempts.NewSQLite(db).Create(t.Context(), challenge, "exiba 0")
+	running, err := attempts.NewSQLite(db).Create(t.Context(), challenge.ID, "exiba 0", attempts.Author{UserID: account.ID, Name: account.Name})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,9 +98,6 @@ func TestReviewHTTPValidationRunningAndMissingAttempts(t *testing.T) {
 		{"invalid json", "/api/attempts/" + completed.ID + "/review", `{`, "invalid_json", 400},
 		{"multiple json", "/api/attempts/" + completed.ID + "/review", valid + `{}`, "invalid_json", 400},
 		{"unknown", "/api/attempts/" + completed.ID + "/review", `{"reviewerName":"Ana","comment":"C","verdict":"approved","attemptId":"x"}`, "invalid_json", 400},
-		{"null reviewer", "/api/attempts/" + completed.ID + "/review", `{"reviewerName":null,"comment":"C","verdict":"approved"}`, "missing_reviewer_name", 400},
-		{"blank reviewer", "/api/attempts/" + completed.ID + "/review", `{"reviewerName":"  ","comment":"C","verdict":"approved"}`, "invalid_reviewer_name", 400},
-		{"long reviewer", "/api/attempts/" + completed.ID + "/review", `{"reviewerName":"` + strings.Repeat("á", 101) + `","comment":"C","verdict":"approved"}`, "invalid_reviewer_name", 400},
 		{"null comment", "/api/attempts/" + completed.ID + "/review", `{"reviewerName":"Ana","comment":null,"verdict":"approved"}`, "missing_comment", 400},
 		{"blank comment", "/api/attempts/" + completed.ID + "/review", `{"reviewerName":"Ana","comment":" \n ","verdict":"approved"}`, "invalid_comment", 400},
 		{"long comment", "/api/attempts/" + completed.ID + "/review", `{"reviewerName":"Ana","comment":"` + strings.Repeat("x", 8193) + `","verdict":"approved"}`, "comment_too_large", 413},
@@ -113,11 +112,10 @@ func TestReviewHTTPValidationRunningAndMissingAttempts(t *testing.T) {
 		})
 	}
 
-	exactReviewer := strings.Repeat("界", 100)
 	exactComment := strings.Repeat("á", 4096)
-	body, _ := json.Marshal(map[string]string{"reviewerName": exactReviewer, "comment": exactComment, "verdict": "approved"})
+	body, _ := json.Marshal(map[string]string{"comment": exactComment, "verdict": "approved"})
 	response := serve(t, handler, http.MethodPut, "/api/attempts/"+completed.ID+"/review", string(body))
-	if response.Code != http.StatusCreated || utf8.RuneCountInString(exactReviewer) != 100 || len(exactComment) != 8192 {
+	if response.Code != http.StatusCreated || decodeReview(t, response.Body.Bytes()).Comment != exactComment {
 		t.Fatalf("exact limits status=%d body=%s", response.Code, response.Body.String())
 	}
 
@@ -145,18 +143,10 @@ func TestReviewHTTPValidationRunningAndMissingAttempts(t *testing.T) {
 
 func TestReviewHTTPRealFlowPersistsAcrossRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "caminho.db")
-	handler, db, _ := newAttemptsHandler(t, path)
-	server := httptest.NewServer(handler)
-	challengeResponse, err := http.Post(server.URL+"/api/challenges", "application/json", strings.NewReader(challengeBody("Parecer")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	challengeJSON, _ := io.ReadAll(challengeResponse.Body)
-	challengeResponse.Body.Close()
-	var challenge savedChallenge
-	if err := json.Unmarshal(challengeJSON, &challenge); err != nil || challengeResponse.StatusCode != http.StatusCreated {
-		t.Fatalf("challenge status=%d body=%s err=%v", challengeResponse.StatusCode, challengeJSON, err)
-	}
+	handler, db, catalog := newAttemptsHandler(t, path)
+	challenge := createEvaluationChallenge(t, catalog)
+	_, cookie := attemptTestSession(t, db)
+	server := httptest.NewServer(withAttemptSession(handler, cookie))
 	attemptBody, _ := json.Marshal(map[string]string{"source": "exiba 0"})
 	attemptResponse, err := http.Post(server.URL+"/api/challenges/"+challenge.ID+"/attempts", "application/json", bytes.NewReader(attemptBody))
 	if err != nil {
@@ -199,7 +189,7 @@ func TestReviewHTTPRealFlowPersistsAcrossRestart(t *testing.T) {
 
 	restartedHandler, restartedDB, _ := newAttemptsHandler(t, path)
 	defer restartedDB.Close()
-	restarted := httptest.NewServer(restartedHandler)
+	restarted := httptest.NewServer(withAttemptSession(restartedHandler, cookie))
 	defer restarted.Close()
 	for _, path := range []string{"/api/attempts/" + attempt.ID + "/review", "/api/attempts/" + attempt.ID} {
 		response, err := http.Get(restarted.URL + path)
@@ -221,7 +211,8 @@ func TestReviewStoreFailuresDoNotLeakInternalDetails(t *testing.T) {
 	}
 	defer db.Close()
 	store := &failingAttemptStore{created: attempts.Attempt{ID: "id", State: attempts.StateCompleted}}
-	handler := httpapi.NewHandlerWithAttempts(programs.NewSQLite(db), challenges.NewSQLite(db), store)
+	_, cookie := attemptTestSession(t, db)
+	handler := withAttemptSession(attemptHandlerWithIdentity(db, challenges.NewSQLite(db), store), cookie)
 	for _, test := range []struct {
 		method, body string
 	}{

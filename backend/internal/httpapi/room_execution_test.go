@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
@@ -14,6 +15,9 @@ import (
 	"time"
 
 	caminho "github.com/ppp16bit/tcc-project"
+	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
+	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
+	"github.com/ppp16bit/tcc-project/backend/internal/database"
 	"github.com/ppp16bit/tcc-project/backend/internal/execution"
 	"github.com/ppp16bit/tcc-project/backend/internal/rooms"
 	"github.com/reearth/ygo/crdt"
@@ -101,6 +105,116 @@ func completedRoomHTTP(t *testing.T, h http.Handler, path, token string) roomExe
 	}
 	t.Fatal("execution result timeout")
 	return roomExecutionDTO{}
+}
+
+func TestRoomReadReplyStartsExactlyOneRun(t *testing.T) {
+	manager, handler, room, ana, bia := roomHTTP(t, nil)
+	source := "var nome: texto\nleia nome\nexiba nome"
+	roomCode(t, manager, room, ana, source)
+	base := "/api/rooms/" + room.RoomID
+	start := roomCall(handler, "POST", base+"/executions", ana.ResumeToken, roomBody(map[string]any{
+		"expectedSource": source, "inputsRevision": 0,
+	}))
+	if start.Code != http.StatusAccepted {
+		t.Fatal(start.Code, start.Body.String())
+	}
+	path := start.Header().Get("Location")
+	before := completedRoomHTTP(t, handler, path, ana.ResumeToken)
+	if before.Result.Error == nil || before.Result.Error.Code != "input_exhausted" {
+		t.Fatalf("result before reply: %+v", before.Result)
+	}
+
+	replies := make(chan *httptest.ResponseRecorder, 2)
+	for _, person := range []rooms.Membership{ana, bia} {
+		go func() {
+			replies <- roomCall(handler, "POST", path+"/continue", person.ResumeToken, roomBody(map[string]string{"value": person.Name}))
+		}()
+	}
+	var accepted, rejected *httptest.ResponseRecorder
+	for range 2 {
+		response := <-replies
+		switch response.Code {
+		case http.StatusAccepted:
+			accepted = response
+		case http.StatusConflict:
+			rejected = response
+		default:
+			t.Fatal(response.Code, response.Body.String())
+		}
+	}
+	if accepted == nil || rejected == nil || !strings.Contains(rejected.Body.String(), "room_execution_changed") {
+		t.Fatal("two replies must compete for the same execution")
+	}
+	var response struct {
+		Execution roomExecutionStatusDTO
+		Inputs    roomInputsDTO
+	}
+	if err := json.Unmarshal(accepted.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	winner := response.Execution.ParticipantName
+	next := completedRoomHTTP(t, handler, accepted.Header().Get("Location"), bia.ResumeToken)
+	if next.Status.ID == before.Status.ID || next.Snapshot.Source != source || next.Snapshot.InputsRevision != 1 ||
+		!reflect.DeepEqual(next.Snapshot.Inputs, []string{winner}) || next.Result.Output != winner+"\n" {
+		t.Fatalf("new execution: %+v", next)
+	}
+	if response.Inputs.Revision != 1 || !reflect.DeepEqual(response.Inputs.Inputs, next.Snapshot.Inputs) {
+		t.Fatalf("changed room inputs: %+v", response.Inputs)
+	}
+}
+
+func TestExecutionBudgetSharedByRoomAndHTTP(t *testing.T) {
+	db, err := database.OpenSQLite(t.Context(), filepath.Join(t.TempDir(), "caminho.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	catalog, submissions := challenges.NewSQLite(db), attempts.NewSQLite(db)
+	challenge, err := catalog.Create(t.Context(), challenges.Values{Title: "Teste", Description: "Exiba zero.",
+		TestCases: []challenges.TestCase{{ExpectedOutput: "0\n"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	budget := execution.NewBudget(1)
+	manager := rooms.NewManagerWithExecutionBudget(budget)
+	defer manager.Shutdown(context.Background())
+	room, err := manager.Create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, err := manager.Join(room.AccessCode, "Ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workerCanFinish := make(chan struct{})
+	var release sync.Once
+	defer release.Do(func() { close(workerCanFinish) })
+	run, err := manager.StartExecution(room.RoomID, member.ResumeToken, "", 0, func(ctx context.Context, source string, inputs []string) execution.Result {
+		<-workerCanFinish
+		return execution.NewService(func(event caminho.Event) (any, error) { return mapEvent(event), nil }).Execute(ctx, source, inputs)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	RegisterRooms(mux, manager)
+	mux.Handle("/", newHandler(nil, catalog, submissions, nil, budget))
+	base := "/api/challenges/" + challenge.ID
+	for _, path := range []string{"/api/execute", base + "/evaluate", base + "/attempts"} {
+		w := roomCall(mux, "POST", path, "", `{"source":"exiba 0"}`)
+		if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") != "1" || !strings.Contains(w.Body.String(), "execution_busy") {
+			t.Fatalf("path=%s status=%d body=%s", path, w.Code, w.Body.String())
+		}
+	}
+	items, err := submissions.List(t.Context(), challenge.ID, 20, 0)
+	if err != nil || len(items) != 0 {
+		t.Fatalf("failed admission wrote an attempt: %v %v", items, err)
+	}
+	release.Do(func() { close(workerCanFinish) })
+	completedRoomHTTP(t, mux, "/api/rooms/"+room.RoomID+"/executions/"+run.ID, member.ResumeToken)
+	if w := roomCall(mux, "POST", base+"/attempts", "", `{"source":"exiba 0"}`); w.Code != http.StatusCreated {
+		t.Fatal(w.Code, w.Body.String())
+	}
 }
 
 func TestRoomInputsHTTPValidationAndLimits(t *testing.T) {

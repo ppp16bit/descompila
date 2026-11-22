@@ -107,8 +107,8 @@ func TestRoomsHTTPAuthorizationAndLifecycle(t *testing.T) {
 	}
 	result = httptest.NewRecorder()
 	mux.ServeHTTP(result, request)
-	if result.Code != 401 {
-		t.Fatalf("left token accepted: %d", result.Code)
+	if result.Code != 404 {
+		t.Fatalf("room should be removed after its last member leaves: %d", result.Code)
 	}
 }
 

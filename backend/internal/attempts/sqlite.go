@@ -23,7 +23,7 @@ func NewSQLite(db *database.SQLite) *SQLiteStore {
 	return &SQLiteStore{db: db.SQL(), now: time.Now}
 }
 
-func (s *SQLiteStore) Create(ctx context.Context, snapshot challenges.Challenge, source string, authors ...Author) (Attempt, error) {
+func (s *SQLiteStore) Create(ctx context.Context, challengeID string, source string, authors ...Author) (Attempt, error) {
 	var author *Author
 	var authorID, authorName any
 	if len(authors) > 1 {
@@ -40,15 +40,22 @@ func (s *SQLiteStore) Create(ctx context.Context, snapshot challenges.Challenge,
 	if err != nil {
 		return Attempt{}, err
 	}
-	snapshotJSON, err := json.Marshal(snapshot)
-	if err != nil {
-		return Attempt{}, fmt.Errorf("codificar snapshot do desafio: %w", err)
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Attempt{}, fmt.Errorf("iniciar tentativa: %w", err)
 	}
 	defer tx.Rollback()
+	snapshot, err := challenges.ReadSnapshot(ctx, tx, challengeID)
+	if err != nil {
+		return Attempt{}, err
+	}
+	if snapshot.Status == challenges.StatusArchived {
+		return Attempt{}, ErrChallengeArchived
+	}
+	snapshotJSON, err := json.Marshal(snapshot)
+	if err != nil {
+		return Attempt{}, fmt.Errorf("codificar snapshot do desafio: %w", err)
+	}
 	now := s.now().UTC()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO attempts
         (id, challenge_id, source, snapshot_json, state, results_json, passed_count,
@@ -60,7 +67,7 @@ func (s *SQLiteStore) Create(ctx context.Context, snapshot challenges.Challenge,
 	if err := tx.Commit(); err != nil {
 		return Attempt{}, fmt.Errorf("confirmar criação da tentativa: %w", err)
 	}
-	return Attempt{ID: id, Author: author, ChallengeID: snapshot.ID, Source: source, Snapshot: cloneChallenge(snapshot),
+	return Attempt{ID: id, Author: author, ChallengeID: snapshot.ID, Source: source, Snapshot: snapshot,
 		State: StateRunning, Results: []CaseResult{}, TotalCount: len(snapshot.TestCases), CreatedAt: now}, nil
 }
 
@@ -125,16 +132,27 @@ func (s *SQLiteStore) SaveProgress(ctx context.Context, id string, results []Cas
 }
 
 func (s *SQLiteStore) Get(ctx context.Context, id string) (Attempt, error) {
+	return s.get(ctx, "id = ?", id)
+}
+
+func (s *SQLiteStore) GetForAuthor(ctx context.Context, id, authorID string) (Attempt, error) {
+	if authorID == "" {
+		return Attempt{}, ErrNotFound
+	}
+	return s.get(ctx, "id = ? AND author_user_id = ?", id, authorID)
+}
+
+func (s *SQLiteStore) get(ctx context.Context, predicate string, parameters ...any) (Attempt, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return Attempt{}, fmt.Errorf("iniciar leitura da tentativa: %w", err)
 	}
 	defer tx.Rollback()
-	attempt, err := scanAttempt(tx.QueryRowContext(ctx, attemptSelect+" WHERE id = ? AND "+catalogAttempt, id))
+	attempt, err := scanAttempt(tx.QueryRowContext(ctx, attemptSelect+" WHERE "+predicate+" AND "+catalogAttempt, parameters...))
 	if err != nil {
 		return Attempt{}, err
 	}
-	review, err := getReviewFrom(tx.QueryRowContext(ctx, reviewSelect+" WHERE attempt_id = ?", id))
+	review, err := getReviewFrom(tx.QueryRowContext(ctx, reviewSelect+" WHERE attempt_id = ?", attempt.ID))
 	if err == nil {
 		attempt.Review = &review
 	} else if !errors.Is(err, ErrReviewNotFound) {
@@ -147,9 +165,21 @@ func (s *SQLiteStore) Get(ctx context.Context, id string) (Attempt, error) {
 }
 
 func (s *SQLiteStore) List(ctx context.Context, challengeID string, limit, offset int) ([]Summary, error) {
+	return s.list(ctx, "challenge_id = ?", []any{challengeID}, limit, offset)
+}
+
+func (s *SQLiteStore) ListForAuthor(ctx context.Context, challengeID, authorID string, limit, offset int) ([]Summary, error) {
+	if authorID == "" {
+		return []Summary{}, nil
+	}
+	return s.list(ctx, "challenge_id = ? AND author_user_id = ?", []any{challengeID, authorID}, limit, offset)
+}
+
+func (s *SQLiteStore) list(ctx context.Context, predicate string, parameters []any, limit, offset int) ([]Summary, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, challenge_id, state, passed_count, total_count,
         interruption_reason, created_at, completed_at, author_user_id, author_name FROM attempts
-        WHERE challenge_id = ? AND `+catalogAttempt+` ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`, challengeID, limit, offset)
+        WHERE `+predicate+" AND "+catalogAttempt+` ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`,
+		append(parameters, limit, offset)...)
 	if err != nil {
 		return nil, fmt.Errorf("listar tentativas: %w", err)
 	}
@@ -186,12 +216,12 @@ func (s *SQLiteStore) List(ctx context.Context, challengeID string, limit, offse
 func (s *SQLiteStore) InterruptRunning(ctx context.Context, reason string) (int, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, fmt.Errorf("iniciar recuperação de tentativas: %w", err)
+		return 0, fmt.Errorf("begin attempt recovery: %w", err)
 	}
 	defer tx.Rollback()
 	rows, err := tx.QueryContext(ctx, "SELECT id, results_json, total_count FROM attempts WHERE state = ? AND "+catalogAttempt, StateRunning)
 	if err != nil {
-		return 0, fmt.Errorf("listar tentativas pendentes: %w", err)
+		return 0, fmt.Errorf("list pending attempts: %w", err)
 	}
 	type pending struct {
 		id      string
@@ -204,36 +234,36 @@ func (s *SQLiteStore) InterruptRunning(ctx context.Context, reason string) (int,
 		var encoded string
 		if err := rows.Scan(&item.id, &encoded, &item.total); err != nil {
 			rows.Close()
-			return 0, fmt.Errorf("ler tentativa pendente: %w", err)
+			return 0, fmt.Errorf("read pending attempt: %w", err)
 		}
 		if err := json.Unmarshal([]byte(encoded), &item.results); err != nil {
 			rows.Close()
-			return 0, fmt.Errorf("decodificar tentativa pendente: %w", err)
+			return 0, fmt.Errorf("decode pending attempt: %w", err)
 		}
 		pendings = append(pendings, item)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return 0, fmt.Errorf("percorrer tentativas pendentes: %w", err)
+		return 0, fmt.Errorf("iterate pending attempts: %w", err)
 	}
 	if err := rows.Close(); err != nil {
-		return 0, fmt.Errorf("fechar tentativas pendentes: %w", err)
+		return 0, fmt.Errorf("close pending attempts query: %w", err)
 	}
 	now := s.now().UTC()
 	for _, item := range pendings {
 		appendNotRun(&item.results, len(item.results), item.total, reason)
 		encoded, err := json.Marshal(item.results)
 		if err != nil {
-			return 0, fmt.Errorf("codificar recuperação da tentativa: %w", err)
+			return 0, fmt.Errorf("encode recovered attempt results: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE attempts SET state = ?, results_json = ?,
             interruption_reason = ?, completed_at = ? WHERE id = ? AND state = ?`, StateInterrupted,
 			string(encoded), reason, formatTime(now), item.id, StateRunning); err != nil {
-			return 0, fmt.Errorf("interromper tentativa pendente: %w", err)
+			return 0, fmt.Errorf("mark pending attempt as interrupted: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("confirmar recuperação de tentativas: %w", err)
+		return 0, fmt.Errorf("commit attempt recovery: %w", err)
 	}
 	return len(pendings), nil
 }
@@ -277,17 +307,6 @@ func scanAttempt(row rowScanner) (Attempt, error) {
 		return Attempt{}, err
 	}
 	return attempt, nil
-}
-
-func cloneChallenge(source challenges.Challenge) challenges.Challenge {
-	cloned := source
-	cloned.TestCases = make([]challenges.TestCase, len(source.TestCases))
-	for index, testCase := range source.TestCases {
-		inputs := make([]string, len(testCase.Inputs))
-		copy(inputs, testCase.Inputs)
-		cloned.TestCases[index] = challenges.TestCase{Inputs: inputs, ExpectedOutput: testCase.ExpectedOutput}
-	}
-	return cloned
 }
 
 func newID() (string, error) {

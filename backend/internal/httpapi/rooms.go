@@ -50,6 +50,7 @@ func registerRooms(mux *http.ServeMux, manager *rooms.Manager, accounts *identit
 	registerRoomExecution(mux, manager, execution.NewService(func(event caminho.Event) (any, error) { return mapEvent(event), nil }), accounts)
 	registerRoomManagement(mux, manager, accounts)
 	registerRoomMessages(mux, manager, accounts)
+	registerRoomBoard(mux, manager, accounts)
 	mux.HandleFunc("/api/rooms", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -132,7 +133,12 @@ func registerRooms(mux *http.ServeMux, manager *rooms.Manager, accounts *identit
 		if user == nil {
 			membership, err = manager.Join(*request.AccessCode, *request.Name)
 		} else {
-			membership, err = manager.JoinAccount(*request.AccessCode, user.ID, user.Name)
+			session, _ := sessionCookie(r)
+			membership, err = manager.JoinAccount(*request.AccessCode, user.ID, user.Name, session, accounts.sessionCheck(r, user.ID))
+			if errors.Is(err, identity.ErrSession) || errors.Is(err, identity.ErrBusy) {
+				writeIdentityError(w, err)
+				return
+			}
 		}
 		if err != nil {
 			writeRoomError(w, err)
@@ -215,7 +221,7 @@ func registerRooms(mux *http.ServeMux, manager *rooms.Manager, accounts *identit
 		defer manager.Release(connection)
 		var checkSession func() error
 		if bound {
-			checkSession = accounts.socketSessionCheck(r, user.ID)
+			checkSession = accounts.sessionCheck(r, user.ID)
 		}
 		serveCollaborationSocket(w, r, connection.Document, connection.Peer, true, func() error {
 			if checkSession != nil {
@@ -235,21 +241,24 @@ func bearer(r *http.Request) string {
 	return ""
 }
 func writeRoomError(w http.ResponseWriter, err error) {
+	var limit *execution.InputLimitError
 	switch {
+	case errors.As(err, &limit):
+		writeError(w, 413, limit.Code, limit.Message)
 	case errors.Is(err, rooms.ErrClosed):
-		writeError(w, 410, "room_closed", "Esta sala foi encerrada. O histórico disponível continua acessível para consulta.")
-	case errors.Is(err, rooms.ErrForbidden):
-		writeError(w, 403, "room_forbidden", "Esta operação exige a participação ou a conta responsável pela sala.")
+		writeError(w, 410, "room_closed", "Esta sala foi encerrada.")
 	case errors.Is(err, rooms.ErrTitle):
 		writeError(w, 400, "invalid_room_title", "Use um título com até 100 caracteres, sem caracteres de controle.")
-	case errors.Is(err, rooms.ErrStorage):
-		writeError(w, 503, "room_history_unavailable", "Não foi possível acessar o histórico da sala. Tente novamente.")
 	case errors.Is(err, rooms.ErrInputsConflict):
 		writeError(w, 409, "inputs_revision_conflict", "As entradas foram alteradas. Recarregue a versão compartilhada antes de salvar ou executar.")
 	case errors.Is(err, rooms.ErrSourceConflict):
 		writeError(w, 409, "source_conflict", "O código local difere do estado aceito no Go. Aguarde a sincronização e tente novamente.")
 	case errors.Is(err, rooms.ErrExecutionActive):
 		writeError(w, 409, "execution_active", "Já existe uma execução ativa ou cancelando nesta sala.")
+	case errors.Is(err, rooms.ErrExecutionChanged):
+		writeError(w, 409, "room_execution_changed", "Esta execução não está mais aguardando uma entrada. Confira a execução atual da sala.")
+	case errors.Is(err, execution.ErrBusy):
+		writeExecutionBusy(w)
 	case errors.Is(err, rooms.ErrExecutionNotFound):
 		writeError(w, 404, "room_execution_not_found", "Execução não encontrada nesta sala, ou indisponível para esta operação.")
 	case errors.Is(err, rooms.ErrSourceLimit):

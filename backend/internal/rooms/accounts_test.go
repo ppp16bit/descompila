@@ -18,10 +18,16 @@ func TestAccountParticipationRemainsDistinctFromGuestWithSameName(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	account, err := m.JoinAccount(r.AccessCode, "account-ana", "Ana")
+	account, err := m.JoinAccount(r.AccessCode, "account-ana", "Ana", "ana-session", nil)
 	if err != nil || account.UserID != "account-ana" || account.ParticipantID == guest.ParticipantID {
 		t.Fatal(account, err)
 	}
+	invalidSession := errors.New("session ended before admission")
+	_, err = m.JoinAccount(r.AccessCode, account.UserID, "Ana", "ended-session", func() error { return invalidSession })
+	if !errors.Is(err, invalidSession) {
+		t.Fatal("invalid session was admitted", err)
+	}
+	m.LeaveSession("ended-session")
 	for _, userID := range []string{"", "another-account"} {
 		if _, err := m.CheckAccount(r.RoomID, account.ResumeToken, userID); !errors.Is(err, ErrAccount) {
 			t.Fatal(userID, err)
@@ -69,7 +75,7 @@ func TestSharedExecutionCapturesAccountAttribution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	member, err := m.JoinAccount(r.AccessCode, "ana", "Ana")
+	member, err := m.JoinAccount(r.AccessCode, "ana", "Ana", "ana-session", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -17,7 +17,6 @@ const (
 	MaxRooms        = 8
 	MaxConnections  = 16
 	MaxParticipants = 8
-	MaxDisconnected = 8
 	// MaxStateBytes bounds the full V1 snapshot, including pending data and
 	// tombstones, not just visible text. Its sync envelope must also fit below.
 	MaxStateBytes   = 64 << 10
@@ -31,12 +30,14 @@ var ErrProtocol = errors.New("invalid collaborative message")
 // Document serializes the ygo public APIs; no callback calls back into Manager.
 // The wire format is y-websocket, using the library's sync/awareness codecs.
 type Document struct {
-	mu     sync.Mutex
-	doc    *crdt.Doc
-	aw     *awareness.Awareness
-	peers  map[*Peer]bool
-	owners map[uint64]string
-	closed bool
+	mu            sync.Mutex
+	doc           *crdt.Doc
+	aw            *awareness.Awareness
+	peers         map[*Peer]bool
+	owners        map[uint64]string
+	closed        bool
+	boardRevision uint64
+	boardVersion  uint64
 }
 
 type Peer struct {
@@ -48,6 +49,8 @@ type Peer struct {
 	Name          string
 	Color         string
 	anonymous     bool
+	BoardReady    chan struct{}
+	board         *boardPresence
 }
 
 func (p *Peer) Stop() { p.once.Do(func() { close(p.Done) }) }
@@ -103,7 +106,7 @@ func (d *Document) Add(id, name, color string, clientID uint64) (*Peer, error) {
 		}
 		d.owners[clientID] = id
 	}
-	p := &Peer{Out: make(chan []byte, SendQueue), Done: make(chan struct{}), ClientID: clientID, ParticipantID: id, Name: name, Color: color, anonymous: clientID == 0}
+	p := &Peer{Out: make(chan []byte, SendQueue), Done: make(chan struct{}), ClientID: clientID, ParticipantID: id, Name: name, Color: color, anonymous: clientID == 0, BoardReady: make(chan struct{}, 1)}
 	d.peers[p] = true
 	p.enqueue(frame(0, ysync.EncodeSyncStep1(d.doc), false))
 	p.enqueue(frame(1, d.aw.EncodeUpdate(nil), true))
@@ -167,6 +170,8 @@ func (d *Document) Receive(p *Peer, b []byte) error {
 		return d.receiveAwareness(p, payload)
 	case 3:
 		p.enqueue(frame(1, d.aw.EncodeUpdate(nil), true))
+	case boardMessage:
+		return d.receiveBoard(p, dec.RemainingBytes())
 	default:
 		return ErrProtocol
 	}
@@ -261,6 +266,18 @@ func (d *Document) receiveAwareness(p *Peer, b []byte) error {
 			if cursor, ok := raw["cursor"]; ok && !bytes.Equal(cursor, []byte("null")) {
 				clean["cursor"] = cursor
 			}
+			if boardCursor, ok := raw["boardCursor"]; ok {
+				var cursor struct {
+					X *float64 `json:"x"`
+					Y *float64 `json:"y"`
+				}
+				if json.Unmarshal(boardCursor, &cursor) == nil && cursor.X != nil && cursor.Y != nil {
+					point := BoardPoint{X: *cursor.X, Y: *cursor.Y}
+					if validBoardPoint(point) {
+						clean["boardCursor"] = point
+					}
+				}
+			}
 			sanitized, _ = json.Marshal(clean)
 		}
 		e := encoding.NewEncoder()
@@ -288,6 +305,9 @@ func (d *Document) Remove(p *Peer) {
 		return
 	}
 	delete(d.peers, p)
+	if p.board != nil {
+		d.notifyBoard()
+	}
 	if d.closed {
 		return
 	}

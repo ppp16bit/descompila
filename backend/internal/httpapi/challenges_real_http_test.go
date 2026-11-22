@@ -21,7 +21,9 @@ func TestChallengesRealHTTPFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	server := httptest.NewServer(httpapi.NewHandler(programs.NewSQLite(db), challenges.NewSQLite(db)))
+	catalog := challenges.NewSQLite(db)
+	exercise := createHTTPChallenge(t, catalog, "Fluxo real")
+	server := httptest.NewServer(httpapi.NewHandler(programs.NewSQLite(db), catalog))
 	defer server.Close()
 
 	request := func(method, path string, body any, status int) []byte {
@@ -56,38 +58,25 @@ func TestChallengesRealHTTPFlow(t *testing.T) {
 		return contents
 	}
 
-	createdBody := request(http.MethodPost, "/api/challenges", map[string]any{
-		"title": "Fluxo real", "description": "Descrição", "initialSource": "exiba 1",
-		"testCases": []map[string]any{{"inputs": []string{}, "expectedOutput": "1\n"}},
-	}, http.StatusCreated)
-	var created savedChallenge
-	if err := json.Unmarshal(createdBody, &created); err != nil || created.ID == "" {
-		t.Fatalf("created=%+v err=%v", created, err)
-	}
-	request(http.MethodGet, "/api/challenges/"+created.ID, nil, http.StatusOK)
-	updatedBody := request(http.MethodPut, "/api/challenges/"+created.ID, map[string]any{
+	changes := map[string]any{
 		"title": "Fluxo editado", "description": "Nova descrição", "initialSource": "exiba 2",
 		"testCases": []map[string]any{{"inputs": []string{"x"}, "expectedOutput": "2\n"}},
-	}, http.StatusOK)
-	var updated savedChallenge
-	if err := json.Unmarshal(updatedBody, &updated); err != nil || updated.Title != "Fluxo editado" {
-		t.Fatalf("updated=%+v err=%v", updated, err)
 	}
-	request(http.MethodPatch, "/api/challenges/"+created.ID+"/status", map[string]any{"status": "archived"}, http.StatusOK)
-	listBody := request(http.MethodGet, "/api/challenges?status=archived", nil, http.StatusOK)
+	path := "/api/challenges/" + exercise.ID
+	request(http.MethodPost, "/api/challenges", changes, http.StatusMethodNotAllowed)
+	request(http.MethodPut, path, changes, http.StatusMethodNotAllowed)
+	request(http.MethodPatch, path+"/status", map[string]any{"status": "archived"}, http.StatusNotFound)
+	listBody := request(http.MethodGet, "/api/challenges", nil, http.StatusOK)
 	var list struct {
-		Items []challengeSummaryDTOForTest `json:"items"`
+		Items []savedChallenge `json:"items"`
 	}
-	if err := json.Unmarshal(listBody, &list); err != nil || len(list.Items) != 1 || list.Items[0].ID != created.ID {
+	if err := json.Unmarshal(listBody, &list); err != nil || len(list.Items) != 1 || list.Items[0].ID != exercise.ID {
 		t.Fatalf("list=%+v err=%v", list, err)
 	}
-	reactivatedBody := request(http.MethodPatch, "/api/challenges/"+created.ID+"/status", map[string]any{"status": "active"}, http.StatusOK)
-	var reactivated savedChallenge
-	if err := json.Unmarshal(reactivatedBody, &reactivated); err != nil || reactivated.Status != "active" {
-		t.Fatalf("reactivated=%+v err=%v", reactivated, err)
+	detailBody := request(http.MethodGet, path, nil, http.StatusOK)
+	var detail savedChallenge
+	if err := json.Unmarshal(detailBody, &detail); err != nil || detail.Title != exercise.Title ||
+		detail.Description != exercise.Description || detail.Status != "active" {
+		t.Fatalf("detail=%+v err=%v", detail, err)
 	}
-}
-
-type challengeSummaryDTOForTest struct {
-	ID string `json:"id"`
 }

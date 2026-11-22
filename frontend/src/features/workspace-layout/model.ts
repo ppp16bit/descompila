@@ -7,11 +7,24 @@ export type LayoutNode =
   | { kind: 'split'; id: string; axis: Axis; ratio: number; first: LayoutNode; second: LayoutNode };
 export type Node = LayoutNode;
 export type Rect = { x: number; y: number; width: number; height: number };
-export type Divider = { id: string; axis: Axis; rect: Rect; ratio: number; bounds: Rect };
+export type Divider = { id: string; axis: Axis; rect: Rect; ratio: number; bounds: Rect; available: number; min: number; max: number };
 export type LayoutGeometry = { panels: Partial<Record<PanelId, Rect>>; dividers: Divider[] };
+export type PanelWeights = Record<PanelId, number>;
 
 const GAP = 6;
-const MIN_PANEL_SIZE = 96;
+const MIN_RATIO = .1;
+const MAX_RATIO = .9;
+export const MIN_RAIL_WIDTH = 56;
+export const MAX_RAIL_WIDTH = 240;
+const panelMinimums: Record<PanelId, { width: number; height: number }> = {
+  editor: { width: 400, height: 280 },
+  context: { width: 228, height: 200 },
+  console: { width: 248, height: 192 },
+  tests: { width: 248, height: 200 },
+  diagnostics: { width: 224, height: 164 },
+  board: { width: 304, height: 280 },
+  chat: { width: 260, height: 228 },
+};
 const panel = (id: PanelId): LayoutNode => ({ kind: 'panel', id });
 function split(id: string, axis: Axis, ratio: number, first: LayoutNode, second: LayoutNode): LayoutNode {
   return { kind: 'split', id, axis, ratio, first, second };
@@ -64,30 +77,66 @@ export function visibleTree(tree: LayoutNode, hidden: ReadonlySet<PanelId> | rea
   return prune(tree);
 }
 
-function minimumSize(node: LayoutNode): { width: number; height: number } {
-  if (node.kind === 'panel') return { width: MIN_PANEL_SIZE, height: MIN_PANEL_SIZE };
-  const first = minimumSize(node.first);
-  const second = minimumSize(node.second);
-  return node.axis === 'horizontal'
-    ? { width: first.width + GAP + second.width, height: Math.max(first.height, second.height) }
-    : { width: Math.max(first.width, second.width), height: first.height + GAP + second.height };
+function weight(node: LayoutNode, weights?: PanelWeights): number {
+  if (!weights) return 1;
+  if (node.kind === 'panel') return Math.max(0, Math.min(1, weights[node.id]));
+  return Math.max(weight(node.first, weights), weight(node.second, weights));
 }
 
-/** On constrained viewports minimum sizes yield proportionally, never overflowing the canvas. */
-export function computeLayout(tree: LayoutNode | null, width: number, height: number): LayoutGeometry {
+export function minimumSize(node: LayoutNode | null, weights?: PanelWeights): { width: number; height: number } {
+  if (!node) return { width: 0, height: 0 };
+  if (node.kind === 'panel') {
+    const size = panelMinimums[node.id], visibility = weight(node, weights);
+    return { width: size.width * visibility, height: size.height * visibility };
+  }
+  const first = minimumSize(node.first, weights), second = minimumSize(node.second, weights);
+  const gap = GAP * Math.min(weight(node.first, weights), weight(node.second, weights));
+  return node.axis === 'horizontal'
+    ? { width: first.width + gap + second.width, height: Math.max(first.height, second.height) }
+    : { width: Math.max(first.width, second.width), height: first.height + gap + second.height };
+}
+
+/** Stack only the splits that cannot fit their visible panels at a useful width. */
+export function fitLayout(tree: LayoutNode, width: number, weights: PanelWeights, singleColumn: boolean): LayoutNode {
+  if (tree.kind === 'panel') return tree;
+  const firstMin = minimumSize(tree.first, weights).width;
+  const secondMin = minimumSize(tree.second, weights).width;
+  const bothVisible = firstMin > 0 && secondMin > 0;
+  const axis = singleColumn || (bothVisible && width < firstMin + secondMin + GAP) ? 'vertical' : tree.axis;
+  let firstWidth = width, secondWidth = width;
+  if (axis === 'horizontal' && bothVisible) {
+    const available = width - GAP;
+    firstWidth = Math.max(firstMin, Math.min(available - secondMin, available * tree.ratio));
+    secondWidth = available - firstWidth;
+  }
+  const first = fitLayout(tree.first, firstWidth, weights, singleColumn);
+  const second = fitLayout(tree.second, secondWidth, weights, singleColumn);
+  return axis === tree.axis && first === tree.first && second === tree.second ? tree : { ...tree, axis, first, second };
+}
+
+/** Computes the same geometry for resting panels and the intermediate frames of visibility changes. */
+export function computeLayout(tree: LayoutNode | null, width: number, height: number, weights?: PanelWeights): LayoutGeometry {
   const geometry: LayoutGeometry = { panels: {}, dividers: [] };
   function visit(node: LayoutNode, bounds: Rect) {
+    if (!weight(node, weights)) return;
     if (node.kind === 'panel') {
       geometry.panels[node.id] = bounds;
       return;
     }
+    const firstWeight = weight(node.first, weights), secondWeight = weight(node.second, weights);
+    if (!firstWeight) { visit(node.second, bounds); return; }
+    if (!secondWeight) { visit(node.first, bounds); return; }
     const horizontal = node.axis === 'horizontal';
-    const length = horizontal ? bounds.width : bounds.height;
-    const gap = Math.min(GAP, length);
+    const dimension = horizontal ? 'width' : 'height';
+    const length = bounds[dimension];
+    const gap = Math.min(GAP * Math.min(firstWeight, secondWeight), length);
     const available = length - gap;
-    const firstMinimum = minimumSize(node.first)[horizontal ? 'width' : 'height'];
-    const secondMinimum = minimumSize(node.second)[horizontal ? 'width' : 'height'];
-    const desired = available * (Number.isFinite(node.ratio) ? node.ratio : .5);
+    const firstMinimum = minimumSize(node.first, weights)[dimension];
+    const secondMinimum = minimumSize(node.second, weights)[dimension];
+    const ratio = Number.isFinite(node.ratio) ? node.ratio : .5;
+    const weightedRatio = firstWeight === secondWeight ? ratio
+      : ratio * firstWeight / (ratio * firstWeight + (1 - ratio) * secondWeight);
+    const desired = available * weightedRatio;
     const firstLength = available >= firstMinimum + secondMinimum
       ? Math.max(firstMinimum, Math.min(available - secondMinimum, desired))
       : available * firstMinimum / (firstMinimum + secondMinimum);
@@ -95,7 +144,11 @@ export function computeLayout(tree: LayoutNode | null, width: number, height: nu
     const dividerRect = horizontal
       ? { x: bounds.x + firstLength, y: bounds.y, width: gap, height: bounds.height }
       : { x: bounds.x, y: bounds.y + firstLength, width: bounds.width, height: gap };
-    geometry.dividers.push({ id: node.id, axis: node.axis, rect: dividerRect, ratio: available ? firstLength / available : .5, bounds });
+    geometry.dividers.push({
+      id: node.id, axis: node.axis, rect: dividerRect, bounds, ratio: available ? firstLength / available : .5, available,
+      min: Math.min(firstLength, Math.max(firstMinimum, available * MIN_RATIO)),
+      max: Math.max(firstLength, Math.min(available - secondMinimum, available * MAX_RATIO)),
+    });
     const firstRect = horizontal ? { ...bounds, width: firstLength } : { ...bounds, height: firstLength };
     const secondRect = horizontal
       ? { ...bounds, x: dividerRect.x + gap, width: secondLength }
@@ -109,10 +162,25 @@ export function computeLayout(tree: LayoutNode | null, width: number, height: nu
 
 export function resizeSplit(tree: LayoutNode, id: string, ratio: number): LayoutNode {
   if (tree.kind === 'panel' || !Number.isFinite(ratio)) return tree;
-  if (tree.id === id) return { ...tree, ratio: Math.max(.1, Math.min(.9, ratio)) };
+  if (tree.id === id) {
+    const next = Math.max(MIN_RATIO, Math.min(MAX_RATIO, ratio));
+    return next === tree.ratio ? tree : { ...tree, ratio: next };
+  }
   const first = resizeSplit(tree.first, id, ratio);
   const second = resizeSplit(tree.second, id, ratio);
   return first === tree.first && second === tree.second ? tree : { ...tree, first, second };
+}
+
+export function dockTargetAt(panels: LayoutGeometry['panels'], moved: PanelId, x: number, y: number, singleColumn: boolean) {
+  const hit = (Object.entries(panels) as [PanelId, Rect][]).find(([id, rect]) =>
+    id !== moved && rect.width > 0 && rect.height > 0 &&
+    x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height);
+  if (!hit) return;
+  const [target, rect] = hit;
+  const across = (x - rect.x) / rect.width, down = (y - rect.y) / rect.height;
+  const vertical = singleColumn || Math.min(down, 1 - down) <= Math.min(across, 1 - across);
+  const edge: DockEdge = vertical ? (down < .5 ? 'top' : 'bottom') : (across < .5 ? 'left' : 'right');
+  return { target, edge };
 }
 
 function containsPanel(tree: LayoutNode, id: PanelId): boolean {
@@ -142,11 +210,13 @@ export function dockPanel(tree: LayoutNode, moved: PanelId, target: PanelId, edg
   const baseId = `dock-${moved}-${target}`;
   let splitId = baseId;
   for (let suffix = 1; usedIds.has(splitId); suffix++) splitId = `${baseId}-${suffix}`;
+  const movedShare = target === 'editor' && moved !== 'board' ? .34
+    : moved === 'editor' && target !== 'board' ? .66 : .5;
   function insert(node: LayoutNode): LayoutNode {
     if (node.kind === 'panel') {
       if (node.id !== target) return node;
       const before = edge === 'left' || edge === 'top';
-      return split(splitId, edge === 'left' || edge === 'right' ? 'horizontal' : 'vertical', .5,
+      return split(splitId, edge === 'left' || edge === 'right' ? 'horizontal' : 'vertical', before ? movedShare : 1 - movedShare,
         before ? panel(moved) : node, before ? node : panel(moved));
     }
     const first = insert(node.first);

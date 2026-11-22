@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { testSolution, submitSolution, type CaseOutcome } from '../src/features/challenges/evaluation';
+import { testSolution, submitSolution } from '../src/features/challenges/evaluation';
 import { initialSource } from '../src/features/experience-preview/model';
 import { createExecutionPayload } from '../src/execution';
 
@@ -13,35 +13,43 @@ test('editor vazio envia só o documento, sem incorporar a mensagem visual de bo
   expect(createExecutionPayload('exiba "Olá"', [{ id: 1, value: '' }])).toEqual({ source: 'exiba "Olá"', inputs: [''] });
 });
 
-test('testar usa execução real para cada entrada e compara a saída exata', async () => {
+const officialCase = { inputs: ['5'], expectedOutput: '10\n' };
+const snapshot = { id: 'desafio', title: 'Exibir', description: 'Exiba.', initialSource: '', status: 'active',
+  createdAt: '', updatedAt: '', testCases: [officialCase] };
+
+test('testar solicita uma avaliação e usa os casos e as classificações do Go', async () => {
   const original = globalThis.fetch;
   const requests: unknown[] = [];
+  const custom = { inputs: ['', ' á 😀 '], expectedOutput: '10\n' };
   globalThis.fetch = (async (path, options) => {
-    expect(path).toBe('/api/execute');
+    expect(path).toBe('/api/challenges/desafio/evaluate');
     requests.push(JSON.parse(options!.body as string));
-    return Response.json(result(requests.length === 1 ? '10\n' : '10'));
+    return Response.json({
+      source: 'código', challengeId: 'desafio', state: 'completed', snapshot, customCases: [custom], passedCount: 1, totalCount: 2,
+      results: [{ index: 0, status: 'passed', ...result('10\n') }, { index: 1, status: 'limit_exceeded', ...result('10\n') }],
+    });
   }) as typeof fetch;
   try {
-    const outcomes: CaseOutcome[] = [];
-    await testSolution('código', [{ inputs: [], expectedOutput: '10\n' }, { inputs: ['', ' á 😀 '], expectedOutput: '10\n' }],
-      new AbortController().signal, item => outcomes.push(item));
-    expect(requests).toEqual([{ source: 'código', inputs: [] }, { source: 'código', inputs: ['', ' á 😀 '] }]);
-    expect(outcomes.map(item => [item.status, item.output])).toEqual([['passed', '10\n'], ['wrong_output', '10']]);
+    const received = await testSolution('desafio', 'código', [custom], new AbortController().signal);
+    expect(requests).toEqual([{ source: 'código', customCases: [custom] }]);
+    expect(received.attemptId).toBeNull();
+    expect([received.passedCount, received.totalCount]).toEqual([1, 2]);
+    expect(received.outcomes.map(item => [item.status, item.inputs, item.output])).toEqual([
+      ['passed', officialCase.inputs, '10\n'], ['limit_exceeded', custom.inputs, '10\n'],
+    ]);
   } finally { globalThis.fetch = original; }
 });
 
-test('abortar casos impede que uma resposta atrasada publique resultado ou execute outro caso', async () => {
+test('cancelar um teste descarta uma resposta atrasada', async () => {
   const original = globalThis.fetch;
   let release!: (value: Response) => void;
   globalThis.fetch = (() => new Promise<Response>(resolve => { release = resolve; })) as typeof fetch;
   const controller = new AbortController();
-  let published = 0;
   try {
-    const work = testSolution('código', [{ inputs: [], expectedOutput: '' }], controller.signal, () => { published++; });
+    const work = testSolution('desafio', 'código', [], controller.signal);
     controller.abort();
     release(Response.json(result('')));
     await expect(work).rejects.toMatchObject({ name: 'AbortError' });
-    expect(published).toBe(0);
   } finally { globalThis.fetch = original; }
 });
 
@@ -49,8 +57,7 @@ test('envio confirma o snapshot oficial e conserva casos parciais no HTTP 408', 
   const original = globalThis.fetch;
   const body = {
     id: 'tentativa', source: 'código', challengeId: 'desafio', state: 'interrupted',
-    snapshot: { id: 'desafio', title: 'Exibir', description: 'Exiba.', initialSource: '', status: 'active',
-      createdAt: '', updatedAt: '', testCases: [{ inputs: ['5'], expectedOutput: '10\n' }] },
+    snapshot, passedCount: 1, totalCount: 1,
     results: [{ index: 0, status: 'passed', ...result('10\n') }],
   };
   globalThis.fetch = (async (path, options) => {

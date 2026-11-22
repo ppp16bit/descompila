@@ -1,33 +1,33 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
-import { computeLayout, defaultLayout, dockPanel, presetLayout, resizeSplit, visibleTree, type LayoutNode, type PanelId } from './model';
+import { computeLayout, defaultLayout, dockPanel, fitLayout, MAX_RAIL_WIDTH, presetLayout, resizeSplit, visibleTree, type DockEdge, type LayoutNode, type PanelId, type PanelWeights } from './model';
 import { useLayoutMotion } from './useLayoutMotion';
-import { panelIds as panels } from './motion';
+import { panelIds as panels, visibilityWeights, workspaceHeight } from './motion';
 
 export type LayoutPreset = 'default' | 'focus' | 'challenge' | 'tests' | 'room' | 'custom';
-export type DockEdge = 'left' | 'right' | 'top' | 'bottom';
-export type RailMotion = { canvasWidth: number; startWidth: number; targetWidth: number; header: number; footer: number; viewportWidth: number };
+export type { DockEdge } from './model';
+export type RailMotion = { canvasWidth: number; startWidth: number; targetWidth: number; footer: number; viewportWidth: number };
 
-// Keep the desktop arrangement intact; a narrow viewport projects it into a scrollable stack.
-function stack(node: LayoutNode): LayoutNode {
-  return node.kind === 'panel' ? node : { ...node, axis: 'vertical', first: stack(node.first), second: stack(node.second) };
-}
-function count(node: LayoutNode | null): number {
-  return !node ? 0 : node.kind === 'panel' ? 1 : count(node.first) + count(node.second);
-}
-
-function editorChrome(width: number, viewport: number) {
-  return { header: width < 320 ? (viewport <= 700 ? 140 : 120) : width < 520 ? 96 : viewport <= 700 ? 52 : 44, footer: width < 520 ? 84 : 44 };
+function arrange(tree: LayoutNode, width: number, height: number, viewport: number, weights: PanelWeights) {
+  const narrow = viewport <= 900;
+  // Leave space for the expanded rail, canvas borders, padding and scrollbar when choosing axes.
+  const usableWidth = Math.min(width, Math.max(0, viewport - MAX_RAIL_WIDTH - 28));
+  const projectedTree = fitLayout(tree, usableWidth, weights, narrow);
+  const geometry = computeLayout(projectedTree, width, workspaceHeight(projectedTree, weights, height, narrow), weights);
+  return { projectedTree, geometry, narrow };
 }
 
-export function useWorkspaceLayout(hidden: PanelId[], railMotion: RailMotion | null = null) {
+function editorFooter(width: number) {
+  return width < 520 ? 84 : 44;
+}
+
+export function useWorkspaceLayout(hidden: PanelId[], railMotion: RailMotion | null = null, unavailable: PanelId[] = []) {
   const root = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const [tree, setTree] = useState(defaultLayout);
   const [preset, setPreset] = useState<LayoutPreset>('default');
   const [focus, setFocus] = useState(false);
-  const [dragging, setDragging] = useState<PanelId | null>(null);
   const [resizing, setResizing] = useState(false);
   const motionRequested = useRef(false);
   const measured = useRef({ width: 0, height: 0 });
@@ -59,37 +59,29 @@ export function useWorkspaceLayout(hidden: PanelId[], railMotion: RailMotion | n
     return () => window.removeEventListener('resize', resize);
   }, []);
 
-  const hiddenPanels = focus ? panels.filter(panel => panel !== 'editor') : hidden;
-  const visible = visibleTree(tree, hiddenPanels);
-  // Opening navigation must not switch a desktop split into a mobile stack midway through its animation.
-  const narrow = viewportWidth <= 900;
-  const projectedTree = narrow ? stack(tree) : tree;
-  const geometry = computeLayout(narrow && visible ? stack(visible) : visible, size.width,
-    narrow ? Math.max(size.height, count(visible) * 320) : size.height);
+  const hiddenPanels = focus ? panels.filter(panel => panel !== 'editor')
+    : panels.filter(panel => hidden.includes(panel) || unavailable.includes(panel));
+  const weights = visibilityWeights(hiddenPanels);
+  const { projectedTree, geometry, narrow } = arrange(tree, size.width, size.height, viewportWidth, weights);
   const style: Record<string, string> = {};
   const editorWidth = geometry.panels.editor?.width ?? size.width;
-  let chrome = editorChrome(editorWidth, viewportWidth);
+  let footer = editorFooter(editorWidth);
   if (railMotion && railMotion.viewportWidth === viewportWidth && railMotion.startWidth !== railMotion.targetWidth) {
     const endWidth = Math.max(0, Math.round(railMotion.canvasWidth + railMotion.startWidth - railMotion.targetWidth));
-    const endLayout = computeLayout(narrow && visible ? stack(visible) : visible, endWidth,
-      narrow ? Math.max(size.height, count(visible) * 320) : size.height);
-    const target = editorChrome(endLayout.panels.editor?.width ?? endWidth, viewportWidth);
+    const endLayout = arrange(tree, endWidth, size.height, viewportWidth, weights).geometry;
+    const target = editorFooter(endLayout.panels.editor?.width ?? endWidth);
     const progress = Math.max(0, Math.min(1, (railMotion.canvasWidth - size.width) / (railMotion.targetWidth - railMotion.startWidth)));
-    const interpolate = (start: number, end: number) => {
-      // Reserve room before controls wrap; release it only after there is enough width again.
-      const t = end >= start ? Math.min(1, progress * 2) : Math.max(0, (progress - .5) * 2);
-      return start + (end - start) * t;
-    };
-    chrome = { header: interpolate(railMotion.header, target.header), footer: interpolate(railMotion.footer, target.footer) };
+    const t = target >= railMotion.footer ? Math.min(1, progress * 2) : Math.max(0, (progress - .5) * 2);
+    footer = railMotion.footer + (target - railMotion.footer) * t;
   }
-  const compactEditor = chrome.header >= (viewportWidth <= 700 ? 96 : 72) && chrome.footer >= 72;
-  style['--dock-header'] = `${chrome.header}px`;
-  style['--dock-footer'] = `${chrome.footer}px`;
+  const compactFooter = footer >= 72;
+  style['--dock-header'] = viewportWidth <= 700 ? '52px' : '44px';
+  style['--dock-footer'] = `${footer}px`;
   for (const panel of panels) {
     const rect = geometry.panels[panel] ?? { x: 0, y: 0, width: 0, height: 0 };
     for (const [key, value] of Object.entries(rect)) style[`--dock-${panel}-${key}`] = `${value}px`;
   }
-  useLayoutMotion(root, tree, projectedTree, narrow, hiddenPanels, size, geometry,
+  const finishMotion = useLayoutMotion(root, tree, projectedTree, narrow, hiddenPanels, size, geometry,
     style['--dock-header'], style['--dock-footer'], motionRequested, resizing);
 
   function choose(value: LayoutPreset) {
@@ -114,12 +106,16 @@ export function useWorkspaceLayout(hidden: PanelId[], railMotion: RailMotion | n
     setTree(current => resizeSplit(current, id, ratio));
     setPreset('custom');
   }
+  function previewDock(panel: PanelId, target: PanelId, edge: DockEdge) {
+    const next = dockPanel(tree, panel, target, edge);
+    if (next === tree) return;
+    return arrange(next, size.width, size.height, viewportWidth, weights).geometry.panels[panel];
+  }
   function dock(panel: PanelId, target: PanelId, edge: DockEdge) {
     if (panel !== target) {
       setTree(current => dockPanel(current, panel, target, edge));
       customize();
     }
-    setDragging(null);
   }
   const beforeExpansion = useRef<LayoutNode | null>(null);
   function expandConsole(expand: boolean) {
@@ -133,8 +129,8 @@ export function useWorkspaceLayout(hidden: PanelId[], railMotion: RailMotion | n
     }
     customize();
   }
-  return { root, geometry, style: style as CSSProperties, compactEditor, ready: size.width > 0 && size.height > 0,
-    consoleExpanded: tree.kind === 'split' && tree.id === 'console-expanded', preset, focus, dragging, setDragging,
-    resizing, setResizing, tree, choose, restore, customize, resize, dock, expandConsole,
+  return { root, geometry, style: style as CSSProperties, compactFooter, ready: size.width > 0 && size.height > 0,
+    consoleExpanded: tree.kind === 'split' && tree.id === 'console-expanded', preset, focus, narrow, viewportWidth,
+    resizing, setResizing, tree, choose, restore, customize, resize, dock, previewDock, finishMotion, expandConsole,
     visible: (panel: PanelId) => Boolean(geometry.panels[panel]) };
 }

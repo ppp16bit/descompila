@@ -33,7 +33,7 @@ func createSnapshot(t *testing.T, store *challenges.SQLiteStore) challenges.Chal
 func TestSQLiteAttemptPersistsSnapshotResultsAndSurvivesReopen(t *testing.T) {
 	db, store, challengeStore, path := openAttemptStores(t)
 	snapshot := createSnapshot(t, challengeStore)
-	created, err := store.Create(t.Context(), snapshot, "exiba 10")
+	created, err := store.Create(t.Context(), snapshot.ID, "exiba 10")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestSQLiteInterruptRunningPreservesProgressAndMarksRemainder(t *testing.T) 
 	db, store, challengeStore, _ := openAttemptStores(t)
 	defer db.Close()
 	snapshot := createSnapshot(t, challengeStore)
-	created, err := store.Create(t.Context(), snapshot, "exiba 10")
+	created, err := store.Create(t.Context(), snapshot.ID, "exiba 10")
 	if err != nil {
 		t.Fatal(err)
 	}

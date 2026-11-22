@@ -16,7 +16,7 @@ export function ChallengePreview({ open, close, openList, challenge, position, t
         {position !== null && <div className="challenge-kicker"><span className="eyebrow">Desafio {String(position).padStart(2, '0')}</span></div>}
         <h1>{challenge.title}</h1>
         <p className="challenge-description challenge-api-description">{challenge.description}</p>
-        <ChallengeVisual key={`${challenge.id}:${challenge.updatedAt}`} title={challenge.title} cases={challenge.testCases}/>
+        <ChallengeVisual key={`${challenge.id}:${challenge.updatedAt}`} cases={challenge.testCases} examples={challenge.examples}/>
       </> : <div className="challenge-unselected">
         <p>Nenhum desafio selecionado.</p>
         <button className="secondary-button" onClick={openList}><Icon name="challenge"/>Escolher desafio</button>

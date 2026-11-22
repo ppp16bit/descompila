@@ -29,9 +29,17 @@ export function shapeExtent(shape:Shape){
  return {x,y,width:right-x,height:bottom-y};
 }
 export function eraseShape(shape:Shape,from:Point,to:Point,radius=10):Shape{
+ return eraseAlong(shape,[from,to],radius);
+}
+export function eraseAlong(shape:Shape,points:Point[],radius=10):Shape{
  const bounds=shapeExtent(shape),margin=radius+8;
- if(Math.max(from.x,to.x)<bounds.x-margin||Math.min(from.x,to.x)>bounds.x+bounds.width+margin||Math.max(from.y,to.y)<bounds.y-margin||Math.min(from.y,to.y)>bounds.y+bounds.height+margin)return shape;
- return {...shape,erasures:[...(shape.erasures??[]),{from:{...from},to:{...to},radius}]};
+ const cuts: Erasure[] = [];
+ for (let i=points.length===1?0:1;i<points.length;i++) {
+  const from=points[Math.max(0,i-1)],to=points[i];
+  if(Math.max(from.x,to.x)<bounds.x-margin||Math.min(from.x,to.x)>bounds.x+bounds.width+margin||Math.max(from.y,to.y)<bounds.y-margin||Math.min(from.y,to.y)>bounds.y+bounds.height+margin)continue;
+  cuts.push({from:{...from},to:{...to},radius});
+ }
+ return cuts.length ? {...shape,erasures:[...(shape.erasures??[]),...cuts]} : shape;
 }
 export function isErased(shape:Shape,p:Point){return shape.erasures?.some(erase=>segment(p,erase.from,erase.to)<=erase.radius)??false;}
 export function polygonPoints(shape:Shape):Point[]{const {x,y,width:w,height:h}=shapeBounds(shape);return shape.tool==='triangle'?[{x:x+w/2,y},{x:x+w,y:y+h},{x,y:y+h}]:[{x:x+w/2,y},{x:x+w,y:y+h/2},{x:x+w/2,y:y+h},{x,y:y+h/2}];}

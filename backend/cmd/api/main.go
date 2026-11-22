@@ -15,6 +15,7 @@ import (
 	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
 	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
 	"github.com/ppp16bit/tcc-project/backend/internal/database"
+	"github.com/ppp16bit/tcc-project/backend/internal/execution"
 	"github.com/ppp16bit/tcc-project/backend/internal/httpapi"
 	"github.com/ppp16bit/tcc-project/backend/internal/identity"
 	"github.com/ppp16bit/tcc-project/backend/internal/layouts"
@@ -33,11 +34,11 @@ func main() {
 	db, err := database.OpenSQLite(startupContext, *databasePath)
 	if err != nil {
 		startupCancel()
-		log.Fatalf("preparar banco de dados: %v", err)
+		log.Fatalf("Failed to initialize database: %v", err)
 	}
 	defer func() {
 		if err := db.Close(); err != nil {
-			log.Printf("fechar banco de dados: %v", err)
+			log.Printf("Failed to close database: %v", err)
 		}
 	}()
 
@@ -45,33 +46,35 @@ func main() {
 	defer cancelBase()
 	programStore := programs.NewSQLite(db)
 	challengeStore := challenges.NewSQLite(db)
+	if err := challengeStore.SeedDefaultCatalog(startupContext); err != nil {
+		startupCancel()
+		_ = db.Close()
+		log.Fatalf("Failed to seed challenge catalog: %v", err)
+	}
 	attemptStore := attempts.NewSQLite(db)
 	if recovered, err := attemptStore.InterruptRunning(startupContext, "server_restarted"); err != nil {
 		startupCancel()
 		_ = db.Close()
-		log.Fatalf("recuperar tentativas interrompidas: %v", err)
+		log.Fatalf("Failed to recover interrupted attempts: %v", err)
 	} else if recovered > 0 {
-		log.Printf("tentativas interrompidas recuperadas: %d", recovered)
-	}
-	roomHistory := rooms.NewSQLite(db)
-	if err := roomHistory.Recover(startupContext); err != nil {
-		startupCancel()
-		_ = db.Close()
-		log.Fatalf("recuperar histórico das salas: %v", err)
+		log.Printf("Recovered interrupted attempts: %d", recovered)
 	}
 	startupCancel()
-	roomManager := rooms.NewManagerWithHistory(roomHistory)
+	executionBudget := execution.NewBudget(execution.MaxConcurrentRuns)
+	roomManager := rooms.NewManagerWithExecutionBudget(executionBudget)
 	defer func() {
 		if err := roomManager.Shutdown(context.Background()); err != nil {
-			log.Printf("encerrar salas: %v", err)
+			log.Printf("Failed to shut down rooms: %v", err)
 		}
 	}()
-	identityService := identity.NewService(identity.NewSQLite(db))
-	identityOptions := httpapi.IdentityOptions{SecureCookies: *secureCookies}
+	identityStore := identity.NewSQLite(db)
+	identityService := identity.NewService(identityStore)
+	identityOptions := httpapi.IdentityOptions{SecureCookies: *secureCookies, OnSessionEnd: roomManager.LeaveSession}
 	mux := http.NewServeMux()
-	mux.Handle("/", httpapi.NewHandlerWithIdentity(programStore, challengeStore, attemptStore, identityService, identityOptions))
+	mux.Handle("/", httpapi.NewHandlerWithIdentity(programStore, challengeStore, attemptStore, identityService, identityOptions, executionBudget))
 	httpapi.RegisterRoomsWithIdentity(mux, roomManager, identityService, identityOptions)
 	httpapi.RegisterIdentity(mux, identityService, identityOptions)
+	httpapi.RegisterProfile(mux, identityStore, identityService, identityOptions)
 	httpapi.RegisterProgress(mux, progress.NewSQLite(db), identityService, identityOptions)
 	httpapi.RegisterLayouts(mux, layouts.NewSQLite(db), identityService, identityOptions)
 	handlers := &handlerGroup{next: mux, beforeShutdown: roomManager.Stop}
@@ -84,11 +87,10 @@ func main() {
 	serverErrors := make(chan error, 1)
 	listener, err := net.Listen("tcp", *address)
 	if err != nil {
-		log.Printf("abrir servidor HTTP: %v", err)
-		return
+		log.Fatalf("Failed to listen for HTTP requests: %v", err)
 	}
 	go func() {
-		log.Printf("Caminho API em http://%s (banco: %s)", listener.Addr(), *databasePath)
+		log.Printf("Caminho API listening on http://%s (database: %s)", listener.Addr(), *databasePath)
 		serverErrors <- server.Serve(listener)
 	}()
 
@@ -97,7 +99,7 @@ func main() {
 	select {
 	case err := <-serverErrors:
 		if !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("servidor HTTP: %v", err)
+			log.Printf("HTTP server failed: %v", err)
 			_ = shutdown(context.Background(), server, handlers, cancelBase)
 			return
 		}
@@ -105,7 +107,7 @@ func main() {
 		shutdownContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := shutdown(shutdownContext, server, handlers, cancelBase); err != nil {
-			log.Printf("encerrar servidor HTTP: %v", err)
+			log.Printf("Failed to shut down HTTP server: %v", err)
 		}
 	}
 }

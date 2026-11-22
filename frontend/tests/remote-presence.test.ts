@@ -29,7 +29,7 @@ test('nome fica no espaço após o código, com etiquetas sucessivas independent
  expect(first.top).toBe(second.top);expect(second.left+second.maxWidth).toBeLessThanOrEqual(viewport.right-6);
 });
 
-test('sem espaço após o texto, etiqueta usa hover junto ao cursor sem sair do editor',()=>{
+test('sem espaço após o texto, etiqueta fica perto da linha sem sair do editor',()=>{
  const viewport={left:50,top:40,right:300,bottom:400};
  const caret={left:250,top:80,right:252,bottom:98};
  const result=remoteLabelPosition(caret,{width:80,height:22},viewport,290);

@@ -27,7 +27,7 @@ func TestInitializationFailsBeforeServing(t *testing.T) {
 	if ctx.Err() != nil {
 		t.Fatal(ctx.Err())
 	}
-	if err == nil || !strings.Contains(string(output), "preparar banco de dados:") || strings.Contains(string(output), "Caminho API em") {
+	if err == nil || !strings.Contains(string(output), "Failed to initialize database:") || strings.Contains(string(output), "Caminho API listening on") {
 		t.Fatalf("err=%v output=%s", err, output)
 	}
 }

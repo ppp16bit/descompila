@@ -17,6 +17,7 @@ import (
 	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
 	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
 	"github.com/ppp16bit/tcc-project/backend/internal/database"
+	"github.com/ppp16bit/tcc-project/backend/internal/execution"
 	"github.com/ppp16bit/tcc-project/backend/internal/identity"
 	"github.com/ppp16bit/tcc-project/backend/internal/layouts"
 	"github.com/ppp16bit/tcc-project/backend/internal/programs"
@@ -38,16 +39,14 @@ func newAuthorshipAPI(t *testing.T, path string) *authorshipAPI {
 	if err != nil {
 		t.Fatal(err)
 	}
-	history := rooms.NewSQLite(db)
-	if err := history.Recover(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	h := &authorshipAPI{db: db, accounts: identity.NewService(identity.NewSQLite(db)), rooms: rooms.NewManagerWithHistory(history)}
+	budget := execution.NewBudget(execution.MaxConcurrentRuns)
+	h := &authorshipAPI{db: db, accounts: identity.NewService(identity.NewSQLite(db)), rooms: rooms.NewManagerWithExecutionBudget(budget)}
 	mux := http.NewServeMux()
-	options := IdentityOptions{}
-	mux.Handle("/", NewHandlerWithIdentity(programs.NewSQLite(db), challenges.NewSQLite(db), attempts.NewSQLite(db), h.accounts, options))
+	options := IdentityOptions{OnSessionEnd: h.rooms.LeaveSession}
+	mux.Handle("/", NewHandlerWithIdentity(programs.NewSQLite(db), challenges.NewSQLite(db), attempts.NewSQLite(db), h.accounts, options, budget))
 	RegisterIdentity(mux, h.accounts, options)
 	RegisterRoomsWithIdentity(mux, h.rooms, h.accounts, options)
+	RegisterProfile(mux, identity.NewSQLite(db), h.accounts, options)
 	RegisterProgress(mux, progress.NewSQLite(db), h.accounts, options)
 	RegisterLayouts(mux, layouts.NewSQLite(db), h.accounts, options)
 	h.server = httptest.NewServer(mux)
@@ -149,7 +148,30 @@ func decodeAuthorship[T any](t *testing.T, data []byte) T {
 	return value
 }
 
-func TestAuthorshipHTTPAccountsGuestsAndHistory(t *testing.T) {
+func TestCatalogIsReadOnlyForStudentsAndTeachers(t *testing.T) {
+	h := newAuthorshipAPI(t, filepath.Join(t.TempDir(), "catalog.db"))
+	exercise := h.challenge(t)
+	path := "/api/challenges/" + exercise.ID
+	changes := map[string]any{
+		"title": "Outro exercício", "description": "Some os números.", "initialSource": "",
+		"testCases": []map[string]any{{"inputs": []string{}, "expectedOutput": "0\n"}},
+	}
+	for _, role := range []identity.Role{identity.RoleStudent, identity.RoleTeacher} {
+		t.Run(string(role), func(t *testing.T) {
+			_, client := h.account(t, string(role), role)
+			h.call(t, client, http.MethodPost, "/api/challenges", "", changes, http.StatusMethodNotAllowed)
+			h.call(t, client, http.MethodPut, path, "", changes, http.StatusMethodNotAllowed)
+			h.call(t, client, http.MethodDelete, path, "", nil, http.StatusMethodNotAllowed)
+			h.call(t, client, http.MethodPatch, path+"/status", "", map[string]string{"status": "archived"}, http.StatusNotFound)
+			got := decodeAuthorship[challengeDTO](t, h.call(t, client, http.MethodGet, path, "", nil, http.StatusOK))
+			if got.Title != exercise.Title || got.Status != challenges.StatusActive {
+				t.Fatalf("alteração no catálogo: %+v", got)
+			}
+		})
+	}
+}
+
+func TestAttemptHistoryIsPrivateToItsAuthor(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "authorship.db")
 	h := newAuthorshipAPI(t, path)
 	ana, a := h.account(t, "Ana", identity.RoleStudent)
@@ -176,19 +198,29 @@ func TestAuthorshipHTTPAccountsGuestsAndHistory(t *testing.T) {
 		}
 		ids = append(ids, attempt.ID)
 	}
-	for _, client := range []*http.Client{b, guest} {
-		list := decodeAuthorship[attemptListDTO](t, h.call(t, client, "GET", target, "", nil, 200))
-		if len(list.Items) != 3 {
-			t.Fatal("shared list compatibility changed", list)
+	for _, entry := range []struct {
+		client     *http.Client
+		own, other int
+		userID     string
+	}{{a, 0, 1, ana.ID}, {b, 1, 0, bia.ID}} {
+		list := decodeAuthorship[attemptListDTO](t, h.call(t, entry.client, "GET", target, "", nil, 200))
+		if len(list.Items) != 1 || list.Items[0].ID != ids[entry.own] || list.Items[0].Author == nil || list.Items[0].Author.UserID != entry.userID {
+			t.Fatal("attempt history mixed accounts", list)
 		}
-		for _, item := range list.Items {
-			if item.ID == ids[0] && (item.Author == nil || item.Author.UserID != ana.ID) {
-				t.Fatal(item)
-			}
-			if item.ID == ids[2] && item.Author != nil {
-				t.Fatal("list claimed guest history", item)
+		prefix := "/api/attempts/"
+		h.call(t, entry.client, "GET", prefix+ids[entry.own], "", nil, 200)
+		missing := h.call(t, entry.client, "GET", prefix+"missing", "", nil, 404)
+		for _, id := range []string{ids[entry.other], ids[2]} {
+			got := h.call(t, entry.client, "GET", prefix+id, "", nil, 404)
+			if string(got) != string(missing) {
+				t.Fatal("private attempt differs from a missing attempt", string(got))
 			}
 		}
+	}
+	h.call(t, b, "GET", target+"?userId="+ana.ID, "", nil, 400)
+	h.call(t, b, "GET", "/api/attempts/"+ids[0], "", nil, 404, map[string]string{"X-User-ID": ana.ID})
+	for _, path := range []string{target, "/api/attempts/" + ids[0], "/api/attempts/" + ids[2]} {
+		h.call(t, guest, "GET", path, "", nil, 401)
 	}
 	reviewPath := "/api/attempts/" + ids[0] + "/review"
 	created := decodeAuthorship[reviewDTO](t, h.call(t, a, "PUT", reviewPath, "", map[string]string{"reviewerName": "Bia", "comment": "Primeira versão", "verdict": "approved"}, 201))
@@ -199,28 +231,27 @@ func TestAuthorshipHTTPAccountsGuestsAndHistory(t *testing.T) {
 	if updated.CreatedAt != created.CreatedAt || updated.ReviewerUserID == nil || *updated.ReviewerUserID != ana.ID {
 		t.Fatal(updated)
 	}
-	for _, client := range []*http.Client{b, guest} {
-		h.call(t, client, "PUT", reviewPath, "", map[string]string{"reviewerName": "Ana", "comment": "Tentativa de sobrescrita", "verdict": "approved"}, 403)
-	}
+	spoofed := map[string]string{"reviewerName": "Ana", "comment": "Tentativa de sobrescrita", "verdict": "approved"}
+	h.call(t, b, "GET", reviewPath, "", nil, 404)
+	h.call(t, b, "PUT", reviewPath, "", spoofed, 404)
+	h.call(t, guest, "GET", reviewPath, "", nil, 401)
+	h.call(t, guest, "PUT", reviewPath, "", spoofed, 401)
 	guestReviewPath := "/api/attempts/" + ids[2] + "/review"
-	guestReview := decodeAuthorship[reviewDTO](t, h.call(t, guest, "PUT", guestReviewPath, "", map[string]string{"reviewerName": "Ana", "comment": "Parecer sem conta", "verdict": "approved"}, 201))
-	if guestReview.ReviewerUserID != nil {
-		t.Fatal("display name established identity")
+	legacy, _, err := attempts.NewSQLite(h.db).PutReview(t.Context(), ids[2], attempts.ReviewValues{
+		ReviewerName: ana.Name, Comment: "Parecer sem conta", Verdict: attempts.VerdictApproved,
+	})
+	if err != nil || legacy.ReviewerUserID != "" {
+		t.Fatal("legacy review fixture", legacy, err)
 	}
-	read := decodeAuthorship[reviewDTO](t, h.call(t, a, "GET", guestReviewPath, "", nil, 200))
-	if read.ReviewerUserID != nil {
-		t.Fatal("reading guest review claimed history")
-	}
+	h.call(t, a, "GET", guestReviewPath, "", nil, 404)
+	h.call(t, a, "PUT", guestReviewPath, "", spoofed, 404)
 	h.close(t)
 	reopened := newAuthorshipAPI(t, path)
 	got := decodeAuthorship[attemptDTO](t, reopened.call(t, a, "GET", "/api/attempts/"+ids[0], "", nil, 200))
 	if got.Author == nil || got.Author.UserID != ana.ID || got.Review == nil || !reflect.DeepEqual(*got.Review, updated) || got.Results[0].Output != "10\n" {
 		t.Fatal(got)
 	}
-	old := decodeAuthorship[reviewDTO](t, reopened.call(t, a, "GET", guestReviewPath, "", nil, 200))
-	if !reflect.DeepEqual(old, guestReview) {
-		t.Fatal("restart claimed old review", old)
-	}
+	reopened.call(t, a, "GET", guestReviewPath, "", nil, 404)
 }
 
 func TestAuthorshipHTTPRejectsIdentitySpoofingAndInvalidSessions(t *testing.T) {
@@ -249,6 +280,9 @@ func TestAuthorshipHTTPRejectsIdentitySpoofingAndInvalidSessions(t *testing.T) {
 		body         any
 	}{
 		{"POST", target, map[string]string{"source": "exiba 10"}},
+		{"GET", target, nil},
+		{"GET", "/api/attempts/" + accepted.ID, nil},
+		{"GET", reviewPath, nil},
 		{"PUT", reviewPath, map[string]string{"comment": "Invalid session", "verdict": "approved"}},
 		{"POST", "/api/rooms/join", map[string]string{"accessCode": "none", "name": "Ana"}},
 	} {
@@ -336,7 +370,9 @@ func TestAccountBoundRoomHTTPAndGuestIndependence(t *testing.T) {
 	h.call(t, b, "POST", "/api/auth/logout", "", nil, 204)
 	h.call(t, b, "GET", base, mb.ResumeToken, nil, 401)
 	h.login(t, b, "Bia")
-	h.call(t, b, "GET", base, mb.ResumeToken, nil, 200)
+	h.call(t, b, "GET", base, mb.ResumeToken, nil, 401)
+	rejoined := joinChatRoom(t, h, b, room.AccessCode, "Bia")
+	h.call(t, b, "GET", base, rejoined.ResumeToken, nil, 200)
 }
 
 func TestAuthorshipStorageFailureDoesNotDowngradeToGuest(t *testing.T) {

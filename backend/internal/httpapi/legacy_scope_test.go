@@ -8,7 +8,6 @@ import (
 	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
 	"github.com/ppp16bit/tcc-project/backend/internal/identity"
 	"github.com/ppp16bit/tcc-project/backend/internal/progress"
-	"github.com/ppp16bit/tcc-project/backend/internal/rooms"
 )
 
 func TestLegacyClassResourcesStayPrivate(t *testing.T) {
@@ -20,7 +19,7 @@ func TestLegacyClassResourcesStayPrivate(t *testing.T) {
 	review := map[string]string{"comment": "Parecer privado", "verdict": "approved"}
 	h.call(t, client, "PUT", attemptPath+"/review", "", review, 201)
 	store := attempts.NewSQLite(h.db)
-	active, err := store.Create(t.Context(), private, "exiba 10")
+	active, err := store.Create(t.Context(), private.ID, "exiba 10")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,10 +64,7 @@ func TestLegacyClassResourcesStayPrivate(t *testing.T) {
 	h.call(t, client, "GET", attemptPath+"/review", "", nil, 404)
 	h.call(t, client, "PUT", attemptPath+"/review", "", review, 404)
 
-	owned := decodeAuthorship[struct{ Items []roomRecordDTO }](t, h.call(t, client, "GET", "/api/rooms/owned", "", nil, 200))
-	if len(owned.Items) != 0 {
-		t.Fatal("private room in history", owned.Items)
-	}
+	h.call(t, client, "GET", "/api/rooms/owned", "", nil, 404)
 	roomPath := "/api/rooms/" + roomID
 	for _, path := range []string{"/history", "/executions/legacy-run", "/messages"} {
 		h.call(t, client, "GET", roomPath+path, "", nil, 404)
@@ -77,9 +73,6 @@ func TestLegacyClassResourcesStayPrivate(t *testing.T) {
 
 	if n, err := store.InterruptRunning(t.Context(), "server_restarted"); err != nil || n != 0 {
 		t.Fatal("private attempt entered recovery", n, err)
-	}
-	if err := rooms.NewSQLite(h.db).Recover(t.Context()); err != nil {
-		t.Fatal(err)
 	}
 	var attemptState, roomState, executionState string
 	if err := h.db.SQL().QueryRowContext(t.Context(), `SELECT a.state,r.state,e.state

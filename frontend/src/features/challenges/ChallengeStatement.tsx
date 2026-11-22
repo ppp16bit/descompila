@@ -4,7 +4,7 @@ export function ChallengeStatement({ challenge, close, openList }: { challenge: 
   return <aside className="challenge-statement" aria-label="Enunciado do desafio">
     <header><h2>Desafios</h2><button onClick={close} aria-label="Fechar enunciado">×</button></header>
     <div className="challenge-statement-body"><h3>{challenge.title}</h3>{challenge.status === 'archived' && <p className="ws-help">Desafio arquivado.</p>}<h4>Enunciado</h4><p className="challenge-description">{challenge.description}</p>
-      <ChallengeVisual key={`${challenge.id}:${challenge.updatedAt}`} title={challenge.title} cases={challenge.testCases}/>
+      <ChallengeVisual key={`${challenge.id}:${challenge.updatedAt}`} cases={challenge.testCases} examples={challenge.examples}/>
       <button className="challenge-all" onClick={openList}>Todos os desafios</button>
     </div>
   </aside>;

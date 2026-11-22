@@ -66,6 +66,10 @@ func serveCollaborationSocket(w http.ResponseWriter, r *http.Request, doc *rooms
 			defer sessionTicker.Stop()
 			sessionChecks = sessionTicker.C
 		}
+		write := func(b []byte) error {
+			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			return conn.WriteMessage(websocket.BinaryMessage, b)
+		}
 		for {
 			select {
 			case <-peer.Done:
@@ -76,12 +80,14 @@ func serveCollaborationSocket(w http.ResponseWriter, r *http.Request, doc *rooms
 					return
 				}
 			case b := <-peer.Out:
-				if len(b) > rooms.MaxMessageBytes {
+				if write(b) != nil {
 					return
 				}
-				_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-				if err := conn.WriteMessage(websocket.BinaryMessage, b); err != nil {
-					return
+			case <-peer.BoardReady:
+				for _, message := range doc.BoardFrames(peer) {
+					if write(message) != nil {
+						return
+					}
 				}
 			case <-ticker.C:
 				if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(time.Second)); err != nil {

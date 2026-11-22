@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ppp16bit/tcc-project/backend/internal/execution"
 	"github.com/ppp16bit/tcc-project/backend/internal/httpapi"
 	"github.com/ppp16bit/tcc-project/backend/internal/programs"
 )
@@ -17,7 +18,7 @@ import (
 func TestConcurrentHTTPInputsAreIsolated(t *testing.T) {
 	handler := httpapi.NewHandler(nil)
 	start := make(chan struct{})
-	results := make(chan error, 32)
+	results := make(chan error, execution.MaxConcurrentRuns)
 	for i := 0; i < cap(results); i++ {
 		go func(i int) {
 			value := fmt.Sprintf("entrada %d", i)

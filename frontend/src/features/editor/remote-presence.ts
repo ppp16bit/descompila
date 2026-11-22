@@ -3,7 +3,7 @@ import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
 type Bounds = {left:number;top:number;right:number;bottom:number};
 type Size = {width:number;height:number};
 
-/** Prefer unused space after the code; otherwise keep a hover label by the caret. */
+/** Place the name after the code when it fits, and beside the line otherwise. */
 export function remoteLabelPosition(caret:Bounds, label:Size, viewport:Bounds, codeEnd?:number) {
   const inset=6;
   const width=Math.min(label.width,180,Math.max(0,viewport.right-viewport.left-inset*2));

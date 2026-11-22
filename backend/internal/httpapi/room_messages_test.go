@@ -110,10 +110,7 @@ func TestRoomMessagesHTTPIdentityOrderingDeduplicationAndHistory(t *testing.T) {
 	}
 	h.close(t)
 	h = newAuthorshipAPI(t, databasePath)
-	restored := decodeAuthorship[chatHTTPPage](t, h.call(t, a, "GET", path, "", nil, 200))
-	if !reflect.DeepEqual(restored, closedPage) {
-		t.Fatal("messages or authorship changed on reopen", restored, closedPage)
-	}
+	h.call(t, a, "GET", path, "", nil, 404)
 	h.call(t, b, "GET", path, "", nil, 404)
 	h.call(t, b, "GET", path, mb.ResumeToken, nil, 404)
 	h.call(t, a, "GET", path, ma.ResumeToken, nil, 404)
@@ -353,6 +350,7 @@ func TestRoomMessagesHTTPLongPollingRevalidatesSession(t *testing.T) {
 	_, a := h.account(t, "Responsável", identity.RoleStudent)
 	_, b := h.account(t, "Aluno", identity.RoleTeacher)
 	r := decodeAuthorship[roomIdentityDTO](t, h.call(t, a, "POST", "/api/rooms", "", nil, 201))
+	joinChatRoom(t, h, a, r.AccessCode, "Responsável")
 	mb := joinChatRoom(t, h, b, r.AccessCode, "Falso")
 	path := "/api/rooms/" + r.RoomID + "/messages"
 	done, cancel := pendingChatHTTP(t, h, b, path+"?wait=20", mb.ResumeToken)
@@ -361,6 +359,8 @@ func TestRoomMessagesHTTPLongPollingRevalidatesSession(t *testing.T) {
 	h.call(t, b, "POST", "/api/auth/logout", "", nil, 204)
 	receiveChatPending(t, done, 401)
 	h.login(t, b, "Aluno")
-	h.call(t, b, "GET", path, mb.ResumeToken, nil, 200)
+	h.call(t, b, "GET", path, mb.ResumeToken, nil, 401)
+	rejoined := joinChatRoom(t, h, b, r.AccessCode, "Aluno")
+	h.call(t, b, "GET", path, rejoined.ResumeToken, nil, 200)
 	h.call(t, a, "GET", path, "", nil, 200)
 }

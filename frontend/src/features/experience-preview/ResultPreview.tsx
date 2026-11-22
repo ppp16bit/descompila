@@ -40,8 +40,7 @@ export function TestsPreview({ tests, onAdd }: { tests: TestCase[]; onAdd?: (tes
 
 export function ResultPreview({ evaluation }: { evaluation: Evaluation }) {
   const [selected, setSelected] = useState<number | null>(null);
-  const { outcomes, total, phase, message, submitting } = evaluation;
-  const passed = outcomes.filter(item => item.status === 'passed').length;
+  const { outcomes, total, passed, phase, message, submitting } = evaluation;
   const complete = phase === 'finished' && passed === total;
   return <div className="results-preview">
     {phase === 'running' && <p className="quiet-note" role="status">{submitting ? 'Enviando e avaliando solução…' : 'Executando casos de teste…'}</p>}

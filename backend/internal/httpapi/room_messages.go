@@ -177,7 +177,7 @@ func readRoomMessages(w http.ResponseWriter, r *http.Request, manager *rooms.Man
 			return
 		}
 		if len(page.Items) > 0 || wait == 0 || timedOut {
-			// A session or class membership may have changed during the SQL read.
+			// A session or participation can end while this request is waiting.
 			if _, _, ok := roomHistoryReader(w, r, accounts, manager); !ok {
 				return
 			}

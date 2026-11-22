@@ -15,7 +15,9 @@ import (
 	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
 	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
 	"github.com/ppp16bit/tcc-project/backend/internal/database"
+	"github.com/ppp16bit/tcc-project/backend/internal/execution"
 	"github.com/ppp16bit/tcc-project/backend/internal/httpapi"
+	"github.com/ppp16bit/tcc-project/backend/internal/identity"
 	"github.com/ppp16bit/tcc-project/backend/internal/programs"
 )
 
@@ -61,8 +63,35 @@ func newAttemptsHandler(t *testing.T, path string) (http.Handler, *database.SQLi
 		t.Fatal(err)
 	}
 	challengeStore := challenges.NewSQLite(db)
-	handler := httpapi.NewHandlerWithAttempts(programs.NewSQLite(db), challengeStore, attempts.NewSQLite(db))
+	handler := attemptHandlerWithIdentity(db, challengeStore, attempts.NewSQLite(db))
 	return handler, db, challengeStore
+}
+
+func attemptHandlerWithIdentity(db *database.SQLite, catalog challenges.Store, store attempts.Store) http.Handler {
+	accounts := identity.NewService(identity.NewSQLite(db))
+	return httpapi.NewHandlerWithIdentity(programs.NewSQLite(db), catalog, store, accounts, httpapi.IdentityOptions{}, execution.NewBudget(execution.MaxConcurrentRuns))
+}
+
+func attemptTestSession(t *testing.T, db *database.SQLite) (identity.User, *http.Cookie) {
+	t.Helper()
+	service := identity.NewService(identity.NewSQLite(db))
+	const password = "senha de teste do Caminho"
+	account, err := service.Register(t.Context(), "Ana", password, identity.RoleStudent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, token, err := service.Login(t.Context(), account.Name, password, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return account, &http.Cookie{Name: httpapi.SessionCookieName, Value: token}
+}
+
+func withAttemptSession(handler http.Handler, cookie *http.Cookie) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.AddCookie(cookie)
+		handler.ServeHTTP(w, r)
+	})
 }
 
 func createEvaluationChallenge(t *testing.T, store *challenges.SQLiteStore) challenges.Challenge {
@@ -84,10 +113,54 @@ func decodeAttempt(t *testing.T, body string) savedAttempt {
 	return result
 }
 
+func TestTestSolutionUsesOfficialEvaluatorWithoutCreatingAttempt(t *testing.T) {
+	handler, db, store := newAttemptsHandler(t, filepath.Join(t.TempDir(), "caminho.db"))
+	defer db.Close()
+	challenge := createEvaluationChallenge(t, store)
+	base := "/api/challenges/" + challenge.ID
+	source := "var valor: numero\nleia valor\nexiba valor * 2"
+	payload := map[string]any{"source": source, "customCases": []map[string]any{
+		{"inputs": []string{"8"}, "expectedOutput": "16"},
+	}}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := serve(t, handler, http.MethodPost, base+"/evaluate", string(encoded))
+	if w.Code != http.StatusOK || w.Header().Get("Location") != "" {
+		t.Fatalf("preview status=%d body=%s", w.Code, w.Body.String())
+	}
+	preview := decodeAttempt(t, w.Body.String())
+	if preview.ID != "" || preview.ChallengeID != challenge.ID || preview.Source != source ||
+		preview.State != "completed" || preview.PassedCount != 2 || preview.TotalCount != 3 ||
+		len(preview.Snapshot.TestCases) != 2 || len(preview.Results) != 3 ||
+		preview.Results[2].Status != "wrong_output" || preview.Results[2].Output != "16\n" {
+		t.Fatalf("preview=%+v", preview)
+	}
+	saved, err := attempts.NewSQLite(db).List(t.Context(), challenge.ID, 20, 0)
+	if err != nil || len(saved) != 0 {
+		t.Fatalf("preview wrote a submission: %v %v", saved, err)
+	}
+	w = serve(t, handler, http.MethodPost, base+"/attempts", string(encoded))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("submission accepted client-supplied cases: %d %s", w.Code, w.Body.String())
+	}
+	encoded, _ = json.Marshal(map[string]string{"source": source})
+	w = serve(t, handler, http.MethodPost, base+"/attempts", string(encoded))
+	if w.Code != http.StatusCreated {
+		t.Fatalf("submission status=%d body=%s", w.Code, w.Body.String())
+	}
+	attempt := decodeAttempt(t, w.Body.String())
+	if attempt.ID == "" || attempt.PassedCount != preview.PassedCount || !reflect.DeepEqual(attempt.Results, preview.Results[:2]) {
+		t.Fatalf("submission differs from official preview cases: %+v %+v", attempt, preview)
+	}
+}
+
 func TestAttemptsHTTPRealFlowAndRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "caminho.db")
 	handler, db, challengeStore := newAttemptsHandler(t, path)
-	server := httptest.NewServer(handler)
+	_, cookie := attemptTestSession(t, db)
+	server := httptest.NewServer(withAttemptSession(handler, cookie))
 	challenge := createEvaluationChallenge(t, challengeStore)
 	source := "var valor: numero\nleia valor\nexiba valor * 2"
 	body, _ := json.Marshal(map[string]string{"source": source})
@@ -116,6 +189,7 @@ func TestAttemptsHTTPRealFlowAndRestart(t *testing.T) {
 
 	restartedHandler, restartedDB, restartedChallenges := newAttemptsHandler(t, path)
 	defer restartedDB.Close()
+	restartedHandler = withAttemptSession(restartedHandler, cookie)
 	restarted := httptest.NewServer(restartedHandler)
 	defer restarted.Close()
 	get, err := http.Get(restarted.URL + "/api/attempts/" + created.ID)
@@ -173,6 +247,8 @@ func TestAttemptsHTTPRealFlowAndRestart(t *testing.T) {
 func TestAttemptsHTTPArchivedMissingAndValidation(t *testing.T) {
 	handler, db, challengeStore := newAttemptsHandler(t, filepath.Join(t.TempDir(), "caminho.db"))
 	defer db.Close()
+	_, cookie := attemptTestSession(t, db)
+	handler = withAttemptSession(handler, cookie)
 	challenge := createEvaluationChallenge(t, challengeStore)
 	if _, err := challengeStore.SetStatus(t.Context(), challenge.ID, challenges.StatusArchived); err != nil {
 		t.Fatal(err)
@@ -198,10 +274,15 @@ func TestAttemptsHTTPArchivedMissingAndValidation(t *testing.T) {
 }
 
 type failingAttemptStore struct {
-	created attempts.Attempt
+	challenge challenges.Challenge
+	created   attempts.Attempt
 }
 
-func (s *failingAttemptStore) Create(_ context.Context, snapshot challenges.Challenge, source string, _ ...attempts.Author) (attempts.Attempt, error) {
+func (s *failingAttemptStore) Create(_ context.Context, challengeID string, source string, _ ...attempts.Author) (attempts.Attempt, error) {
+	snapshot := s.challenge
+	if challengeID != snapshot.ID {
+		return attempts.Attempt{}, challenges.ErrNotFound
+	}
 	s.created = attempts.Attempt{ID: "kept-id", ChallengeID: snapshot.ID, Source: source, Snapshot: snapshot, State: attempts.StateRunning, TotalCount: len(snapshot.TestCases)}
 	return s.created, nil
 }
@@ -211,20 +292,20 @@ func (*failingAttemptStore) SaveProgress(context.Context, string, []attempts.Cas
 func (*failingAttemptStore) Complete(context.Context, string, attempts.Completion) (attempts.Attempt, error) {
 	return attempts.Attempt{}, errors.New("SQL /private/path secret")
 }
-func (s *failingAttemptStore) Get(_ context.Context, id string) (attempts.Attempt, error) {
+func (s *failingAttemptStore) GetForAuthor(_ context.Context, id, _ string) (attempts.Attempt, error) {
 	if s.created.ID == id {
 		return s.created, nil
 	}
 	return attempts.Attempt{}, attempts.ErrNotFound
 }
-func (*failingAttemptStore) List(context.Context, string, int, int) ([]attempts.Summary, error) {
+func (*failingAttemptStore) ListForAuthor(context.Context, string, string, int, int) ([]attempts.Summary, error) {
 	return nil, errors.New("unused")
 }
 func (*failingAttemptStore) InterruptRunning(context.Context, string) (int, error) { return 0, nil }
-func (*failingAttemptStore) PutReview(context.Context, string, attempts.ReviewValues) (attempts.Review, bool, error) {
+func (*failingAttemptStore) PutReviewForAuthor(context.Context, string, attempts.ReviewValues) (attempts.Review, bool, error) {
 	return attempts.Review{}, false, errors.New("SQL /private/path secret")
 }
-func (*failingAttemptStore) GetReview(context.Context, string) (attempts.Review, error) {
+func (*failingAttemptStore) GetReviewForAuthor(context.Context, string, string) (attempts.Review, error) {
 	return attempts.Review{}, errors.New("SQL /private/path secret")
 }
 
@@ -236,7 +317,7 @@ func TestAttemptPersistenceFailureKeepsIDAndHidesInternalDetails(t *testing.T) {
 	defer db.Close()
 	challengeStore := challenges.NewSQLite(db)
 	challenge := createEvaluationChallenge(t, challengeStore)
-	store := &failingAttemptStore{}
+	store := &failingAttemptStore{challenge: challenge}
 	handler := httpapi.NewHandlerWithAttempts(programs.NewSQLite(db), challengeStore, store)
 	response := serve(t, handler, http.MethodPost, "/api/challenges/"+challenge.ID+"/attempts", `{"source":"exiba 0"}`)
 	if response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), `"attemptId":"kept-id"`) || strings.Contains(response.Body.String(), "SQL") || strings.Contains(response.Body.String(), "/private") {

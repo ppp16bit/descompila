@@ -1,0 +1,187 @@
+.room-execution-console {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  container: room-console / inline-size;
+}
+
+.room-execution-console .console-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.workspace-app .room-execution-console .console-heading h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.workspace-app .room-execution-console .console-heading > .console-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--ws-muted);
+  font-size: 12px;
+}
+
+.room-execution-console .console-status::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.workspace-app .room-execution-console .console-heading > .console-status:is([data-phase="running"], [data-phase="waiting"]) {
+  color: var(--ws-gold);
+}
+
+.workspace-app .room-execution-console .console-heading > .console-status[data-phase="finished"] {
+  color: var(--ws-accent);
+}
+
+.workspace-app .room-execution-console .console-heading > .console-status[data-phase="interrupted"] {
+  color: var(--ws-danger);
+}
+
+.room-execution-console .console-transcript {
+  min-block-size: 0;
+  max-block-size: 11rem;
+  overflow: auto;
+  border: 1px solid var(--ws-border);
+  border-radius: var(--ws-radius);
+  background: var(--ws-active-line);
+}
+
+.workspace-app .room-execution-console .console-transcript > .ws-output {
+  min-block-size: 60px;
+  margin: 0;
+  padding: 11px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ws-text);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.workspace-app .room-execution-console .console-transcript > .ws-output[data-empty="true"] {
+  color: var(--ws-muted);
+}
+
+.room-execution-console .console-input-history {
+  border-top: 1px solid var(--ws-border);
+  padding-top: 4px;
+}
+
+.room-execution-console .console-input-history summary {
+  min-block-size: 28px;
+  padding: 4px 0;
+  color: var(--ws-muted);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.room-execution-console .console-input-history summary:hover {
+  color: var(--ws-text);
+}
+
+.room-execution-console .console-input-history ol {
+  margin: 4px 0;
+  padding-inline-start: 24px;
+}
+
+.workspace-app .room-execution-console .console-input-history pre {
+  margin: 0;
+  padding: 4px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.room-execution-console .console-entry {
+  display: grid;
+  gap: 7px;
+}
+
+.workspace-app .room-execution-console .console-entry label {
+  display: block;
+  margin: 0;
+  color: var(--ws-text);
+  font-size: 12px;
+}
+
+.workspace-app .room-execution-console .console-entry > .console-waiting {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ws-gold);
+  font-size: 12px;
+}
+
+.room-execution-console .console-entry-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+
+.workspace-app .room-execution-console .console-entry-controls textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  max-height: 9rem;
+  padding: 11px 12px;
+  border-color: var(--ws-border);
+  border-radius: var(--ws-radius);
+  background: var(--ws-raised);
+  color: var(--ws-text);
+  font: 13px/1.5 var(--ws-mono);
+}
+
+.workspace-app .room-execution-console .console-entry-controls .console-entry-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--ws-border);
+  border-radius: var(--ws-radius);
+  background: var(--ws-raised);
+  color: var(--ws-accent);
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.workspace-app .room-execution-console .console-entry-action[data-waiting="true"] {
+  border-color: var(--ws-primary);
+  background: var(--ws-primary);
+  color: var(--ws-primary-ink);
+}
+
+.workspace-app .room-execution-console .console-entry-action:hover:not(:disabled) {
+  border-color: var(--ws-accent);
+}
+
+.room-execution-console .console-entry-action svg {
+  width: 15px;
+  height: 15px;
+}
+
+@container room-console (max-width: 26rem) {
+  .room-execution-console .console-entry-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .room-execution-console .console-input-history summary {
+    min-block-size: 44px;
+    padding-block: 12px;
+  }
+}

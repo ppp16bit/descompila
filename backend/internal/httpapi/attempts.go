@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
-	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
 	"github.com/ppp16bit/tcc-project/backend/internal/execution"
 )
 
@@ -18,21 +17,25 @@ type attemptRequest struct {
 	Source *string `json:"source"`
 }
 
+type evaluationDTO struct {
+	ChallengeID        string          `json:"challengeId"`
+	Source             string          `json:"source"`
+	Snapshot           challengeDTO    `json:"snapshot"`
+	State              attempts.State  `json:"state"`
+	Results            []caseResultDTO `json:"results"`
+	PassedCount        int             `json:"passedCount"`
+	TotalCount         int             `json:"totalCount"`
+	InterruptionReason string          `json:"interruptionReason,omitempty"`
+	Error              *apiError       `json:"error,omitempty"`
+}
+
 type attemptDTO struct {
-	ID                 string            `json:"id"`
-	Author             *attemptAuthorDTO `json:"author"`
-	ChallengeID        string            `json:"challengeId"`
-	Source             string            `json:"source"`
-	Snapshot           challengeDTO      `json:"snapshot"`
-	State              attempts.State    `json:"state"`
-	Results            []caseResultDTO   `json:"results"`
-	PassedCount        int               `json:"passedCount"`
-	TotalCount         int               `json:"totalCount"`
-	InterruptionReason string            `json:"interruptionReason,omitempty"`
-	CreatedAt          string            `json:"createdAt"`
-	CompletedAt        *string           `json:"completedAt"`
-	Review             *reviewDTO        `json:"review"`
-	Error              *apiError         `json:"error,omitempty"`
+	evaluationDTO
+	ID          string            `json:"id"`
+	Author      *attemptAuthorDTO `json:"author"`
+	CreatedAt   string            `json:"createdAt"`
+	CompletedAt *string           `json:"completedAt"`
+	Review      *reviewDTO        `json:"review"`
 }
 
 type caseResultDTO struct {
@@ -96,7 +99,11 @@ func (s *Server) attemptByID(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodGet)
 		return
 	}
-	attempt, err := s.attempts.Get(r.Context(), r.PathValue("id"))
+	user, ok := s.identity.requiredUser(w, r)
+	if !ok {
+		return
+	}
+	attempt, err := s.attempts.GetForAuthor(r.Context(), r.PathValue("id"), user.ID)
 	if err != nil {
 		writeAttemptStoreError(w, err)
 		return
@@ -119,33 +126,29 @@ func (s *Server) createAttempt(w http.ResponseWriter, r *http.Request, challenge
 		writeDecodeError(w, err)
 		return
 	}
-	if request.Source == nil {
-		writeError(w, http.StatusBadRequest, "missing_source", "O campo 'source' é obrigatório e deve ser texto; ele pode ser vazio.")
+	if !validEvaluationSource(w, request.Source) {
 		return
 	}
-	if len(*request.Source) > execution.MaxSourceBytes {
-		writeError(w, http.StatusRequestEntityTooLarge, "source_too_large", "O código excede o limite de 65536 bytes.")
+	release := s.budget.TryAcquire()
+	if release == nil {
+		writeExecutionBusy(w)
 		return
 	}
-	snapshot, err := s.challenges.Get(r.Context(), challengeID)
-	if err != nil {
-		writeChallengeStoreError(w, err)
-		return
-	}
-	if snapshot.Status == challenges.StatusArchived {
-		writeError(w, http.StatusConflict, "challenge_archived", "O desafio está arquivado e não aceita novas tentativas.")
-		return
-	}
+	defer release()
 	var authors []attempts.Author
 	if user != nil {
 		authors = append(authors, attempts.Author{UserID: user.ID, Name: user.Name})
 	}
-	attempt, err := s.attempts.Create(r.Context(), snapshot, *request.Source, authors...)
+	attempt, err := s.attempts.Create(r.Context(), challengeID, *request.Source, authors...)
 	if err != nil {
-		writeInternalError(w)
+		if errors.Is(err, attempts.ErrChallengeArchived) {
+			writeError(w, http.StatusConflict, "challenge_archived", "O desafio está arquivado e não aceita novas tentativas.")
+		} else {
+			writeChallengeStoreError(w, err)
+		}
 		return
 	}
-	completion, evaluationErr := s.evaluator.Evaluate(r.Context(), attempt, func(results []attempts.CaseResult, passed int) error {
+	completion, evaluationErr := s.evaluator.Evaluate(r.Context(), attempt.Source, attempt.Snapshot.TestCases, func(results []attempts.CaseResult, passed int) error {
 		progressContext, cancelProgress := context.WithTimeout(context.Background(), attemptCleanupTimeout)
 		defer cancelProgress()
 		return s.attempts.SaveProgress(progressContext, attempt.ID, results, passed)
@@ -172,18 +175,17 @@ func (s *Server) createAttempt(w http.ResponseWriter, r *http.Request, challenge
 	}
 	w.Header().Set("Location", "/api/attempts/"+url.PathEscape(completed.ID))
 	if completed.State == attempts.StateInterrupted {
-		code := completed.InterruptionReason
-		message := "A avaliação foi cancelada."
-		if code == "evaluation_timeout" {
-			message = "A avaliação excedeu o prazo cooperativo total de 10 segundos."
-		}
-		writeJSON(w, http.StatusRequestTimeout, mapAttempt(completed, &apiError{Code: code, Message: message}))
+		writeJSON(w, http.StatusRequestTimeout, mapAttempt(completed, evaluationInterruption(completed.InterruptionReason)))
 		return
 	}
 	writeJSON(w, http.StatusCreated, mapAttempt(completed, nil))
 }
 
 func (s *Server) listAttempts(w http.ResponseWriter, r *http.Request, challengeID string) {
+	user, ok := s.identity.requiredUser(w, r)
+	if !ok {
+		return
+	}
 	if _, err := s.challenges.Get(r.Context(), challengeID); err != nil {
 		writeChallengeStoreError(w, err)
 		return
@@ -193,7 +195,7 @@ func (s *Server) listAttempts(w http.ResponseWriter, r *http.Request, challengeI
 		writeError(w, validationError.status, validationError.code, validationError.message)
 		return
 	}
-	items, err := s.attempts.List(r.Context(), challengeID, limit, offset)
+	items, err := s.attempts.ListForAuthor(r.Context(), challengeID, user.ID, limit, offset)
 	if err != nil {
 		writeInternalError(w)
 		return
@@ -206,19 +208,46 @@ func (s *Server) listAttempts(w http.ResponseWriter, r *http.Request, challengeI
 }
 
 func mapAttempt(source attempts.Attempt, responseError *apiError) attemptDTO {
-	results := make([]caseResultDTO, 0, len(source.Results))
-	for _, result := range source.Results {
+	return attemptDTO{
+		evaluationDTO: evaluationDTO{ChallengeID: source.ChallengeID, Source: source.Source,
+			Snapshot: mapChallenge(source.Snapshot), State: source.State, Results: mapCaseResults(source.Results),
+			PassedCount: source.PassedCount, TotalCount: source.TotalCount, InterruptionReason: source.InterruptionReason, Error: responseError},
+		ID: source.ID, Author: mapAttemptAuthor(source.Author),
+		CreatedAt: formatResponseTime(source.CreatedAt), CompletedAt: formatOptionalResponseTime(source.CompletedAt),
+		Review: mapOptionalReview(source.Review),
+	}
+}
+
+func mapCaseResults(source []attempts.CaseResult) []caseResultDTO {
+	results := make([]caseResultDTO, 0, len(source))
+	for _, result := range source {
 		results = append(results, caseResultDTO{Index: result.Index, Status: result.Status, Output: result.Output,
 			LexicalDiagnostics: result.LexicalDiagnostics, SyntacticDiagnostics: result.SyntacticDiagnostics,
 			SemanticDiagnostics: result.SemanticDiagnostics, RuntimeDiagnostics: result.RuntimeDiagnostics,
 			Started: result.Started, Succeeded: result.Succeeded, Cancelled: result.Cancelled,
 			InputsConsumed: result.InputsConsumed, InputsRemaining: result.InputsRemaining, Error: result.Error})
 	}
-	return attemptDTO{ID: source.ID, Author: mapAttemptAuthor(source.Author), ChallengeID: source.ChallengeID, Source: source.Source,
-		Snapshot: mapChallenge(source.Snapshot), State: source.State, Results: results,
-		PassedCount: source.PassedCount, TotalCount: source.TotalCount, InterruptionReason: source.InterruptionReason,
-		CreatedAt: formatResponseTime(source.CreatedAt), CompletedAt: formatOptionalResponseTime(source.CompletedAt),
-		Review: mapOptionalReview(source.Review), Error: responseError}
+	return results
+}
+
+func validEvaluationSource(w http.ResponseWriter, source *string) bool {
+	if source == nil {
+		writeError(w, http.StatusBadRequest, "missing_source", "O campo 'source' é obrigatório e deve ser texto; ele pode ser vazio.")
+		return false
+	}
+	if len(*source) > execution.MaxSourceBytes {
+		writeError(w, http.StatusRequestEntityTooLarge, "source_too_large", "O código excede o limite de 65536 bytes.")
+		return false
+	}
+	return true
+}
+
+func evaluationInterruption(code string) *apiError {
+	message := "A avaliação foi cancelada."
+	if code == "evaluation_timeout" {
+		message = "A avaliação excedeu o prazo cooperativo total de 10 segundos."
+	}
+	return &apiError{Code: code, Message: message}
 }
 
 func mapAttemptSummary(source attempts.Summary) attemptSummaryDTO {

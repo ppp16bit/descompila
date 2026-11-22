@@ -152,7 +152,7 @@ try {
   assert((await evaluate('window.getSelection().anchorNode?.textContent??""')).includes('acentuação'), 'participant cursor targets the correct source line');
   await until(() => evaluate('Boolean(Array.from(document.querySelectorAll(".cm-ySelectionInfo")).find(label=>label.textContent==="Ana"))'), 'remote participant label');
   assert.equal(await lineGeometry(), linesBeforePresence, 'remote caret and label never change line height or indentation');
-  assert.equal(await evaluate('Array.from(document.querySelectorAll(".cm-ySelectionCaret")).every(caret=>caret.getBoundingClientRect().width<=2.1)'), true, 'remote caret is a thin marker');
+  assert.equal(await evaluate('Array.from(document.querySelectorAll(".cm-ySelectionCaret")).every(caret=>caret.getBoundingClientRect().width===0&&getComputedStyle(caret.querySelector(".cm-ySelectionCaretDot")).display==="none")'), true, 'remote caret stays invisible');
   await until(async()=>{const value=await remoteMetrics('Ana');return value?.placement==='line-end'&&value.opacity==='1'&&value.visibility==='visible'&&value.label.left>=value.codeRight+8;}, 'participant badge occupies free space after the code');
   // A selection across several lines must not introduce the binding default's
   // margins. Keeping its head on the first line also exercises label placement.
@@ -186,22 +186,17 @@ try {
   await send('browsingContext.close',{context:c});context=a;
   await until(async()=>!(await remoteMetrics('Bia')),'departed participant badge is removed');
 
-  // On a narrow editor the third source line has no free space after its text.
-  // Keep the caret visible and reveal its bounded tooltip only on direct hover.
+  // The name still fits on a narrow editor even if the code fills the line.
   await send('browsingContext.setViewport',{context,viewport:{width:390,height:900},devicePixelRatio:1});
   await until(()=>evaluate('document.querySelector(".learn-layout")?.dataset.layoutAnimating!=="true"&&document.getAnimations().every(animation=>animation.effect?.getTiming().iterations===Infinity||animation.playState!=="running")'),'narrow editor settles');
   context=b;await moveCursorToFirstLine();
   await send('input.performActions',{context,actions:[{type:'key',id:'presence-third-line',actions:[{type:'keyDown',value:'\uE015'},{type:'keyUp',value:'\uE015'},{type:'keyDown',value:'\uE015'},{type:'keyUp',value:'\uE015'},{type:'keyDown',value:'\uE011'},{type:'keyUp',value:'\uE011'}]}]});
   context=a;await send('input.performActions',{context,actions:[{type:'pointer',id:'presence-hover',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',x:10,y:10}]}]});
-  await until(async()=>{const value=await remoteMetrics('Ana');return value?.placement==='cursor'&&value.visibility==='visible'&&value.opacity==='0';},'tight line uses hover fallback');
-  const fallback=await remoteMetrics('Ana');assert.ok(fallback.caret.width<=2.1);assert.ok(fallback.caret.left>=fallback.viewport.left&&fallback.caret.right<=fallback.viewport.right);
-  const hover={x:Math.round(fallback.caret.left+fallback.caret.width/2),y:Math.round(fallback.caret.top+fallback.caret.height/2)};
-  await send('input.performActions',{context,actions:[{type:'pointer',id:'presence-hover',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',...hover}]}]});
-  await until(async()=>(await remoteMetrics('Ana'))?.opacity==='1','direct caret hover reveals fallback name');
-  const revealed=await remoteMetrics('Ana');assert.ok(revealed.label.left>=revealed.viewport.left+5&&revealed.label.right<=revealed.viewport.right-5&&revealed.label.top>=revealed.viewport.top+5&&revealed.label.bottom<=revealed.viewport.bottom-5);
+  await until(async()=>{const value=await remoteMetrics('Ana');return value?.placement==='cursor'&&value.visibility==='visible'&&value.opacity==='1';},'tight line displays the name without hovering');
+  const fallback=await remoteMetrics('Ana');
+  assert.equal(fallback.caret.width,0);
+  assert.ok(fallback.label.left>=fallback.viewport.left+5&&fallback.label.right<=fallback.viewport.right-5&&fallback.label.top>=fallback.viewport.top+5&&fallback.label.bottom<=fallback.viewport.bottom-5);
   assert.equal(await editorText(),program,'fallback presence never edits source');await screenshot('remote-cursor-fallback-390');
-  await send('input.performActions',{context,actions:[{type:'pointer',id:'presence-hover',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',x:10,y:10}]}]});
-  await until(async()=>(await remoteMetrics('Ana'))?.opacity==='0','fallback label hides after leaving the caret');
   await send('browsingContext.setViewport',{context,viewport:{width:1280,height:900},devicePixelRatio:1});
   await until(()=>evaluate('document.querySelector(".learn-layout")?.dataset.layoutAnimating!=="true"&&document.getAnimations().every(animation=>animation.effect?.getTiming().iterations===Infinity||animation.playState!=="running")'),'desktop editor restored');
   context = b;

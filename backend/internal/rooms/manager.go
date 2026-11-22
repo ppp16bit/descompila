@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/ppp16bit/tcc-project/backend/internal/execution"
 	"golang.org/x/time/rate"
 )
 
@@ -62,6 +63,7 @@ type member struct {
 	id, name, color string
 	userID          string
 	token           [32]byte
+	session         [32]byte
 	disconnectedAt  time.Time
 	current         *Connection
 	messageRate     *rate.Limiter
@@ -78,7 +80,12 @@ type room struct {
 	inputs          []string
 	inputsRevision  uint64
 	execution       *roomExecution
+	pastExecutions  []RoomExecution
+	messages        []Message
+	messageIDs      map[messageKey]int
+	messageBytes    int
 	messagesChanged chan struct{}
+	board           Board
 }
 
 type Connection struct {
@@ -101,21 +108,18 @@ type Manager struct {
 	connections      int
 	workers          sync.WaitGroup
 	activeExecutions int
+	executionBudget  *execution.Budget
 	executionTimeout time.Duration
-	history          HistoryStore
-	messages         MessageStore
 	messageWaits     int
-	storageErr       error
 }
 
 func NewManager() *Manager {
-	return NewManagerWithHistory(nil)
+	return NewManagerWithExecutionBudget(execution.NewBudget(execution.MaxConcurrentRuns))
 }
 
-func NewManagerWithHistory(history HistoryStore) *Manager {
+func NewManagerWithExecutionBudget(budget *execution.Budget) *Manager {
 	m := newManager(time.Now)
-	m.history = history
-	m.messages, _ = history.(MessageStore)
+	m.executionBudget = budget
 	go func() {
 		defer close(m.done)
 		ticker := time.NewTicker(10 * time.Second)
@@ -160,8 +164,8 @@ func (m *Manager) CreateRoom(ctx context.Context, ownerID string, options Create
 	if m.stopped {
 		return Identity{}, ErrUnavailable
 	}
-	if m.storageErr != nil {
-		return Identity{}, ErrStorage
+	if err := ctx.Err(); err != nil {
+		return Identity{}, err
 	}
 	if len(m.rooms) >= MaxRooms {
 		return Identity{}, ErrLimit
@@ -185,11 +189,6 @@ func (m *Manager) CreateRoom(ctx context.Context, ownerID string, options Create
 		}
 		identity := Identity{id, code, instance}
 		record.ID, record.InstanceID, record.CreatedAt = id, instance, m.now().UTC()
-		if m.history != nil {
-			if err := m.history.CreateRoom(ctx, record); err != nil {
-				return Identity{}, errors.Join(ErrStorage, err)
-			}
-		}
 		m.rooms[id] = &room{identity: identity, record: record, doc: NewDocument(), members: map[string]*member{}, emptyAt: m.now(), messagesChanged: make(chan struct{})}
 		m.codes[code] = id
 		return identity, nil
@@ -198,19 +197,19 @@ func (m *Manager) CreateRoom(ctx context.Context, ownerID string, options Create
 }
 
 func (m *Manager) Join(code, name string) (Membership, error) {
-	return m.join(code, name, "")
+	return m.join(code, name, "", "", nil)
 }
 
 // JoinAccount receives an identity established by server infrastructure. Guest
 // memberships never acquire an account by a matching display name.
-func (m *Manager) JoinAccount(code, userID, name string) (Membership, error) {
+func (m *Manager) JoinAccount(code, userID, name, sessionToken string, checkSession func() error) (Membership, error) {
 	if userID == "" {
 		return Membership{}, ErrAccount
 	}
-	return m.join(code, name, userID)
+	return m.join(code, name, userID, sessionToken, checkSession)
 }
 
-func (m *Manager) join(code, name, userID string) (Membership, error) {
+func (m *Manager) join(code, name, userID, sessionToken string, checkSession func() error) (Membership, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 100 {
 		return Membership{}, ErrName
@@ -228,7 +227,16 @@ func (m *Manager) join(code, name, userID string) (Membership, error) {
 	if r.record.State != "open" {
 		return Membership{}, ErrClosed
 	}
-	if len(r.members) >= MaxParticipants {
+	var previous *member
+	if userID != "" {
+		for _, existing := range r.members {
+			if existing.userID == userID {
+				previous = existing
+				break
+			}
+		}
+	}
+	if previous == nil && len(r.members) >= MaxParticipants {
 		return Membership{}, ErrLimit
 	}
 	id, err := randomID(16)
@@ -243,6 +251,31 @@ func (m *Manager) join(code, name, userID string) (Membership, error) {
 	if r.members[id] != nil {
 		return Membership{}, ErrUnavailable
 	}
+	// Serialize admission with LeaveSession so a revoked session cannot
+	// replace a valid member or reappear after logout.
+	if checkSession != nil {
+		if err := checkSession(); err != nil {
+			return Membership{}, err
+		}
+	}
+	color := nextColor(r)
+	if previous != nil {
+		color = previous.color
+		removeMember(r, previous)
+	}
+	entry := &member{id: id, name: name, color: color, userID: userID, token: sha256.Sum256([]byte(token)), disconnectedAt: m.now()}
+	if sessionToken != "" {
+		entry.session = sha256.Sum256([]byte(sessionToken))
+	}
+	r.members[id] = entry
+	if !r.emptyAt.IsZero() {
+		r.emptyAt = m.now()
+	}
+	return Membership{RoomID: r.identity.RoomID, InstanceID: r.identity.InstanceID, ParticipantID: id,
+		ResumeToken: token, Name: name, Color: color, UserID: userID}, nil
+}
+
+func nextColor(r *room) string {
 	colors := []string{"#0672c8", "#bd2763", "#267a42", "#8054ae", "#ae5b00", "#007b7b", "#784d37", "#555555"}
 	color := colors[0]
 	for _, candidate := range colors {
@@ -258,12 +291,7 @@ func (m *Manager) join(code, name, userID string) (Membership, error) {
 			break
 		}
 	}
-	r.members[id] = &member{id: id, name: name, color: color, userID: userID, token: sha256.Sum256([]byte(token)), disconnectedAt: m.now()}
-	if !r.emptyAt.IsZero() {
-		r.emptyAt = m.now()
-	}
-	return Membership{RoomID: r.identity.RoomID, InstanceID: r.identity.InstanceID, ParticipantID: id,
-		ResumeToken: token, Name: name, Color: color, UserID: userID}, nil
+	return color
 }
 
 // CheckAccount validates the immutable account binding, in addition to the
@@ -272,14 +300,22 @@ func (m *Manager) CheckAccount(id, token, userID string) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepLocked(m.now())
-	_, member, err := m.credentialLocked(id, token)
+	_, member, err := m.accountMemberLocked(id, token, userID)
 	if err != nil {
 		return false, err
 	}
-	if member.userID != "" && member.userID != userID {
-		return false, ErrAccount
-	}
 	return member.userID != "", nil
+}
+
+func (m *Manager) accountMemberLocked(id, token, userID string) (*room, *member, error) {
+	r, p, err := m.credentialLocked(id, token)
+	if err != nil {
+		return nil, nil, err
+	}
+	if p.userID != "" && p.userID != userID {
+		return nil, nil, ErrAccount
+	}
+	return r, p, nil
 }
 
 func (m *Manager) authorizedLocked(id, token string) (*room, *member, error) {
@@ -409,41 +445,65 @@ func (m *Manager) Leave(id, token string) error {
 	if err != nil {
 		return err
 	}
+	m.leaveLocked(r, p)
+	return nil
+}
+
+// LeaveSession retires only memberships created by the session that ended.
+func (m *Manager) LeaveSession(token string) {
+	if token == "" {
+		return
+	}
+	hash := sha256.Sum256([]byte(token))
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, r := range m.rooms {
+		for _, p := range r.members {
+			if p.session == hash {
+				m.leaveLocked(r, p)
+				break
+			}
+		}
+	}
+}
+
+func removeMember(r *room, p *member) {
 	if p.current != nil {
 		r.doc.Remove(p.current.Peer)
 	}
 	delete(r.members, p.id)
 	notifyMessagesLocked(r)
+}
+
+func (m *Manager) leaveLocked(r *room, p *member) {
+	removeMember(r, p)
+	if len(r.members) == 0 {
+		m.discardLocked(r, "room_empty")
+		return
+	}
 	m.markEmpty(r)
-	return nil
+}
+
+func (m *Manager) discardLocked(r *room, reason string) {
+	notifyMessagesLocked(r)
+	cancelExecution(r, reason)
+	r.doc.Close()
+	delete(m.codes, r.identity.AccessCode)
+	delete(m.rooms, r.identity.RoomID)
 }
 
 func (m *Manager) sweep() { m.mu.Lock(); defer m.mu.Unlock(); m.sweepLocked(m.now()) }
 
 func (m *Manager) sweepLocked(now time.Time) {
-	for id, r := range m.rooms {
+	for _, r := range m.rooms {
 		if !r.emptyAt.IsZero() && now.Sub(r.emptyAt) >= EmptyTTL {
-			if r.record.State == "open" {
-				m.persistEndLocked(r, "expired", "room_expired", now)
-			}
-			cancelExecution(r, "room_expired")
-			r.doc.Close()
-			delete(m.codes, r.identity.AccessCode)
-			delete(m.rooms, id)
+			m.discardLocked(r, "room_expired")
 			continue
 		}
-		disconnected := 0
-		for id, p := range r.members {
-			if p.current == nil {
-				disconnected++
-				if now.Sub(p.disconnectedAt) >= ResumeTTL {
-					delete(r.members, id)
-				}
+		for _, p := range r.members {
+			if p.current == nil && now.Sub(p.disconnectedAt) >= ResumeTTL {
+				m.leaveLocked(r, p)
 			}
-		}
-		// Total memberships are capped too; never accumulate unbounded offline IDs.
-		if disconnected > MaxDisconnected {
-			panic("disconnected membership invariant")
 		}
 	}
 }
@@ -457,11 +517,7 @@ func (m *Manager) Stop() {
 	m.stopped = true
 	close(m.stop)
 	for _, r := range m.rooms {
-		if r.record.State == "open" {
-			m.persistEndLocked(r, "interrupted", "server_shutdown", m.now().UTC())
-		}
-		cancelExecution(r, "server_shutdown")
-		r.doc.Close()
+		m.discardLocked(r, "server_shutdown")
 	}
 }
 
@@ -476,26 +532,10 @@ func (m *Manager) Shutdown(ctx context.Context) error {
 	go func() { m.sockets.Wait(); m.workers.Wait(); close(finished) }()
 	select {
 	case <-finished:
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		return m.storageErr
+		return nil
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-}
-
-// Shutdown/expiry must still stop sockets and workers if storage fails. The
-// error is retained for Shutdown; startup recovery handles unfinished records.
-func (m *Manager) persistEndLocked(r *room, state, reason string, at time.Time) {
-	if m.history != nil {
-		ctx, cancel := storageContext()
-		err := m.history.EndRoom(ctx, r.record.ID, state, reason, at)
-		cancel()
-		if err != nil {
-			m.storageErr = errors.Join(m.storageErr, ErrStorage, err)
-		}
-	}
-	m.endRoomLocked(r, state, reason, at)
 }
 
 // CheckLiveAccess is used before every socket message and on the periodic idle

@@ -70,9 +70,9 @@ func TestSQLiteListUpdateAndStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, err := store.List(t.Context(), StatusActive, 1, 1)
-	if err != nil || len(items) != 1 || items[0].TestCaseCount != 2 {
-		t.Fatalf("items=%+v err=%v", items, err)
+	page, err := store.List(t.Context(), StatusActive, 1, 1)
+	if err != nil || page.Total != 2 || len(page.Items) != 1 || page.Items[0].TestCaseCount != 2 {
+		t.Fatalf("page=%+v err=%v", page, err)
 	}
 	updatedAt := base.Add(time.Minute)
 	store.now = func() time.Time { return updatedAt }
@@ -92,10 +92,10 @@ func TestSQLiteListUpdateAndStatus(t *testing.T) {
 	if err != nil || !repeated.UpdatedAt.Equal(archivedAt) {
 		t.Fatalf("repeated=%+v err=%v", repeated, err)
 	}
-	archivedItems, _ := store.List(t.Context(), StatusArchived, 20, 0)
-	allItems, _ := store.List(t.Context(), "", 20, 0)
-	if len(archivedItems) != 1 || archivedItems[0].ID != first.ID || len(allItems) != 2 {
-		t.Fatalf("archived=%+v all=%+v second=%s", archivedItems, allItems, second.ID)
+	archivedPage, _ := store.List(t.Context(), StatusArchived, 20, 0)
+	allPage, _ := store.List(t.Context(), "", 20, 0)
+	if archivedPage.Total != 1 || len(archivedPage.Items) != 1 || archivedPage.Items[0].ID != first.ID || allPage.Total != 2 || len(allPage.Items) != 2 {
+		t.Fatalf("archived=%+v all=%+v second=%s", archivedPage, allPage, second.ID)
 	}
 	store.now = func() time.Time { return archivedAt.Add(time.Minute) }
 	reactivated, err := store.SetStatus(t.Context(), first.ID, StatusActive)
@@ -127,6 +127,44 @@ func TestSQLiteUpdateRollsBackChallengeAndCases(t *testing.T) {
 	}
 }
 
+func TestCatalogOrderAndIllustrationsSurviveRename(t *testing.T) {
+	_, store, _ := openTestStore(t)
+	sumValues := Values{Title: "Somando dois números", Description: "Exiba a soma.",
+		TestCases: []TestCase{{Inputs: []string{"2", "3"}, ExpectedOutput: "5\n"}}}
+	sum, err := store.Create(t.Context(), sumValues)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := store.Create(t.Context(), sampleValues())
+	if err != nil {
+		t.Fatal(err)
+	}
+	hello, err := store.Create(t.Context(), Values{Title: "Olá, mundo", Description: "Exiba a mensagem.",
+		TestCases: []TestCase{{ExpectedOutput: "Olá, mundo\n"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sumValues.Title = "Soma de duas entradas"
+	renamed, err := store.Update(t.Context(), sum.ID, sumValues)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := renamed.Examples[0].Expression; !reflect.DeepEqual(got, []string{"2", "+", "3", "=", "5"}) {
+		t.Fatalf("renamed illustration: %v", got)
+	}
+	for offset, want := range []string{hello.ID, sum.ID, other.ID} {
+		page, err := store.List(t.Context(), StatusActive, 1, offset)
+		if err != nil || page.Total != 3 || len(page.Items) != 1 || page.Items[0].ID != want {
+			t.Fatalf("offset=%d page=%+v err=%v", offset, page, err)
+		}
+	}
+	sumValues.TestCases[0].ExpectedOutput = "7\n"
+	changed, err := store.Update(t.Context(), sum.ID, sumValues)
+	if err != nil || changed.Examples[0].Expression != nil {
+		t.Fatalf("changed cases kept outdated illustration: %+v %v", changed.Examples, err)
+	}
+}
+
 func TestSQLiteMissingChallenge(t *testing.T) {
 	_, store, _ := openTestStore(t)
 	for name, operation := range map[string]func() error{
@@ -139,6 +177,29 @@ func TestSQLiteMissingChallenge(t *testing.T) {
 				t.Fatalf("err=%v", err)
 			}
 		})
+	}
+}
+
+func TestSeedDefaultCatalogPreservesExistingCatalog(t *testing.T) {
+	_, store, _ := openTestStore(t)
+	created, err := store.Create(t.Context(), sampleValues())
+	if err != nil {
+		t.Fatal(err)
+	}
+	archived, err := store.SetStatus(t.Context(), created.ID, StatusArchived)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SeedDefaultCatalog(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	page, err := store.List(t.Context(), "", 20, 0)
+	if err != nil || page.Total != 1 {
+		t.Fatalf("catálogo=%+v, erro=%v", page, err)
+	}
+	got, err := store.Get(t.Context(), created.ID)
+	if err != nil || !reflect.DeepEqual(got, archived) {
+		t.Fatalf("desafio=%+v, erro=%v", got, err)
 	}
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { computeLayout, defaultLayout, dockPanel, presetLayout, resizeSplit, visibleTree, type LayoutNode, type LayoutPreset, type PanelId } from '../src/features/workspace-layout/model';
+import { computeLayout, defaultLayout, dockPanel, dockTargetAt, fitLayout, presetLayout, resizeSplit, visibleTree, type LayoutNode, type LayoutPreset, type PanelId } from '../src/features/workspace-layout/model';
+import { visibilityWeights, workspaceHeight } from '../src/features/workspace-layout/motion';
 
 const allPanels: PanelId[] = ['board', 'chat', 'console', 'context', 'diagnostics', 'editor', 'tests'];
 function panelIds(tree: LayoutNode | null): PanelId[] {
@@ -53,9 +54,51 @@ describe('geometria do workspace', () => {
     expect(resizeSplit(tree, 'missing', .2)).toBe(tree);
     expect(resizeSplit(tree, 'context-width', NaN)).toBe(tree);
   });
+
+  test('limites de cada divisão preservam editor, diagnóstico e console em proporções antigas extremas', () => {
+    const tree = resizeSplit(resizeSplit(defaultLayout(), 'diagnostics-width', .1), 'editor-height', .9);
+    const weights = visibilityWeights(['context', 'tests', 'board', 'chat']);
+    const { panels, dividers } = computeLayout(tree, 720, 550, weights);
+    expect(panels.editor!.width).toBe(400);
+    expect(panels.diagnostics!.width).toBeGreaterThanOrEqual(224);
+    expect(panels.console!.height).toBe(192);
+    const horizontal = dividers.find(item => item.id === 'diagnostics-width')!;
+    const vertical = dividers.find(item => item.id === 'editor-height')!;
+    expect(horizontal.min).toBe(400);
+    expect(horizontal.max).toBe(horizontal.available - 224);
+    expect(vertical.min).toBe(280);
+    expect(vertical.max).toBe(vertical.available - 192);
+  });
+
+  test('espaço apertado empilha as divisões necessárias e amplia a área rolável', () => {
+    const tree = defaultLayout();
+    const weights = visibilityWeights(['context', 'tests', 'board', 'chat']);
+    const narrow = fitLayout(tree, 550, weights, false);
+    const height = workspaceHeight(narrow, weights, 420, false);
+    const { panels } = computeLayout(narrow, 550, height, weights);
+    expect(panels.editor!.width).toBe(550);
+    expect(panels.editor!.height).toBeGreaterThanOrEqual(280);
+    expect(panels.diagnostics!.y).toBeGreaterThanOrEqual(panels.editor!.height);
+    expect(panels.console!.height).toBeGreaterThanOrEqual(192);
+    expect(height).toBeGreaterThan(420);
+    expect(fitLayout(tree, 1000, weights, false)).toBe(tree);
+  });
 });
 
 describe('reposicionamento dos painéis', () => {
+  test('o ponteiro escolhe uma única borda de outro painel e usa encaixe vertical em telas estreitas', () => {
+    const panels = {
+      editor: { x: 0, y: 0, width: 400, height: 500 },
+      diagnostics: { x: 406, y: 0, width: 260, height: 500 },
+    };
+    expect(dockTargetAt(panels, 'diagnostics', 5, 240, false)).toEqual({ target: 'editor', edge: 'left' });
+    expect(dockTargetAt(panels, 'diagnostics', 5, 240, true)).toEqual({ target: 'editor', edge: 'top' });
+    expect(dockTargetAt(panels, 'diagnostics', 250, 499, false)).toEqual({ target: 'editor', edge: 'bottom' });
+    expect(dockTargetAt(panels, 'diagnostics', 250, 0, false)).toEqual({ target: 'editor', edge: 'top' });
+    expect(dockTargetAt(panels, 'diagnostics', 391, 249, false)).toEqual({ target: 'editor', edge: 'right' });
+    expect(dockTargetAt(panels, 'diagnostics', 403, 499, false)).toBeUndefined();
+    expect(dockTargetAt(panels, 'diagnostics', 430, 240, false)).toBeUndefined();
+  });
   test('dock mantém conteúdo e editor, sem duplicar folhas nem mutar a árvore original', () => {
     const original = defaultLayout();
     const snapshot = structuredClone(original);

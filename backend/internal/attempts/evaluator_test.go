@@ -26,7 +26,7 @@ func TestEvaluatorCorrectWrongAndIsolatedCases(t *testing.T) {
 		challenges.TestCase{Inputs: []string{"5"}, ExpectedOutput: "10\n"},
 		challenges.TestCase{Inputs: []string{"8"}, ExpectedOutput: "16\n"},
 	)
-	completion, err := evaluator.Evaluate(t.Context(), correct, nil)
+	completion, err := evaluator.Evaluate(t.Context(), correct.Source, correct.Snapshot.TestCases, nil)
 	if err != nil || completion.State != StateCompleted || completion.PassedCount != 2 || len(completion.Results) != 2 {
 		t.Fatalf("completion=%+v err=%v", completion, err)
 	}
@@ -38,7 +38,7 @@ func TestEvaluatorCorrectWrongAndIsolatedCases(t *testing.T) {
 
 	wrong := correct
 	wrong.Source = "var valor: numero\nleia valor\nexiba valor * 3"
-	completion, err = evaluator.Evaluate(t.Context(), wrong, nil)
+	completion, err = evaluator.Evaluate(t.Context(), wrong.Source, wrong.Snapshot.TestCases, nil)
 	if err != nil || completion.PassedCount != 0 {
 		t.Fatalf("completion=%+v err=%v", completion, err)
 	}
@@ -65,7 +65,7 @@ func TestEvaluatorAnalysisRuntimeInputAndLimits(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			completion, err := evaluator.Evaluate(t.Context(), attemptFor(test.source, test.cases...), nil)
+			completion, err := evaluator.Evaluate(t.Context(), test.source, test.cases, nil)
 			if err != nil || len(completion.Results) != len(test.cases) || completion.Results[0].Status != test.first {
 				t.Fatalf("completion=%+v err=%v", completion, err)
 			}
@@ -84,7 +84,7 @@ func TestEvaluatorCancellationAndIndependentCaseTimeout(t *testing.T) {
 	infinite := attemptFor("enquanto verdadeiro:\n    var valor = 1", challenges.TestCase{}, challenges.TestCase{})
 	evaluator.caseTimeout = time.Nanosecond
 	evaluator.evaluationLimit = time.Second
-	completion, err := evaluator.Evaluate(t.Context(), infinite, nil)
+	completion, err := evaluator.Evaluate(t.Context(), infinite.Source, infinite.Snapshot.TestCases, nil)
 	if err != nil || completion.State != StateCompleted || len(completion.Results) != 2 {
 		t.Fatalf("completion=%+v err=%v", completion, err)
 	}
@@ -96,7 +96,7 @@ func TestEvaluatorCancellationAndIndependentCaseTimeout(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	completion, err = evaluator.Evaluate(ctx, infinite, nil)
+	completion, err = evaluator.Evaluate(ctx, infinite.Source, infinite.Snapshot.TestCases, nil)
 	if err != nil || completion.State != StateInterrupted || completion.InterruptionReason != "cancelled" {
 		t.Fatalf("completion=%+v err=%v", completion, err)
 	}
@@ -108,7 +108,7 @@ func TestEvaluatorCancellationAndIndependentCaseTimeout(t *testing.T) {
 
 	evaluator = NewEvaluator(testExecutionService())
 	evaluator.evaluationLimit = time.Nanosecond
-	completion, err = evaluator.Evaluate(t.Context(), infinite, nil)
+	completion, err = evaluator.Evaluate(t.Context(), infinite.Source, infinite.Snapshot.TestCases, nil)
 	if err != nil || completion.State != StateInterrupted || completion.InterruptionReason != "evaluation_timeout" {
 		t.Fatalf("total timeout completion=%+v err=%v", completion, err)
 	}
@@ -124,7 +124,7 @@ func TestEvaluatorCancellationDuringLastProgress(t *testing.T) {
 	defer cancel()
 	evaluator := NewEvaluator(testExecutionService())
 	attempt := attemptFor("exiba 1", challenges.TestCase{ExpectedOutput: "1\n"})
-	completion, err := evaluator.Evaluate(ctx, attempt, func(results []CaseResult, passed int) error {
+	completion, err := evaluator.Evaluate(ctx, attempt.Source, attempt.Snapshot.TestCases, func(results []CaseResult, passed int) error {
 		cancel()
 		return nil
 	})
@@ -146,7 +146,7 @@ func TestEvaluatorLimitAndCancellationPreserveBothCauses(t *testing.T) {
 	})
 	attempt := attemptFor("enquanto verdadeiro:\n    exiba 1", challenges.TestCase{}, challenges.TestCase{})
 	var saved []CaseResult
-	completion, err := NewEvaluator(service).Evaluate(ctx, attempt, func(results []CaseResult, passed int) error { saved = results; return nil })
+	completion, err := NewEvaluator(service).Evaluate(ctx, attempt.Source, attempt.Snapshot.TestCases, func(results []CaseResult, passed int) error { saved = results; return nil })
 	if err != nil || completion.State != StateInterrupted || completion.InterruptionReason != "cancelled" || len(saved) != 2 || saved[0].Status != CaseLimitExceeded || saved[0].Error == nil || saved[0].Error.Code != "event_limit_exceeded" || saved[0].Output == "" || saved[1].Status != CaseNotRun {
 		t.Fatalf("count=%d completion=%+v saved=%+v err=%v", count, completion, saved, err)
 	}
@@ -176,11 +176,11 @@ func TestEvaluatorLimitAndRequestDeadline(t *testing.T) {
 	db, store, challengeStore, _ := openAttemptStores(t)
 	defer db.Close()
 	snapshot := createSnapshot(t, challengeStore)
-	attempt, err := store.Create(t.Context(), snapshot, "enquanto verdadeiro:\n    exiba 1")
+	attempt, err := store.Create(t.Context(), snapshot.ID, "enquanto verdadeiro:\n    exiba 1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	completion, err := NewEvaluator(service).Evaluate(ctx, attempt, func(results []CaseResult, passed int) error {
+	completion, err := NewEvaluator(service).Evaluate(ctx, attempt.Source, attempt.Snapshot.TestCases, func(results []CaseResult, passed int) error {
 		return store.SaveProgress(t.Context(), attempt.ID, results, passed)
 	})
 	if err != nil {

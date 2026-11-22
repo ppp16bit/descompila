@@ -10,13 +10,7 @@ export function RoomWorkspaceExecution({ session, source, tab, setTab, locate, c
 }) {
   const state = session.getSnapshot();
   const changes = snapshotChanges(state.execution.snapshot, source, state.draft.items.map(item => item.value));
-  async function provideInput(value: string) {
-    const current = session.getSnapshot();
-    const restart = current.execution.result?.error?.code === 'input_exhausted';
-    session.editInputs([...current.draft.items, {id:session.nextInputID(), value}]);
-    await session.saveInputs();
-    if (restart && session.canExecute()) void session.execute();
-  }
+  const waitingFor = state.execution.result?.error?.code === 'input_exhausted' ? state.status?.id : undefined;
   return <div className="room-workspace-execution">
     <div className="room-execution-caption">{tools}<span role="status">{state.status ?
       `${state.status.state === 'cancelling' ? 'Cancelando…' : state.status.state === 'running' ? 'Executando…' : 'Última execução'} · ${state.status.participantName}` : 'Execução da sala'}</span></div>
@@ -24,7 +18,7 @@ export function RoomWorkspaceExecution({ session, source, tab, setTab, locate, c
     {changes.inputs && <p className="execution-stale">As entradas foram alteradas após esta execução.</p>}
     <ExecutionPanel shared state={state.execution} inputs={state.draft.items} onInputs={session.editInputs}
       nextID={session.nextInputID} tab={tab} setTab={setTab} locate={locate} close={close}
-      cancel={() => void session.cancel()} positionsAvailable={!changes.source} provideInput={value => void provideInput(value)}
+      cancel={() => void session.cancel()} positionsAvailable={!changes.source} provideInput={value => session.provideInput(value, waitingFor)}
       controls={<div className="shared-input-controls">
         <span>{state.draft.conflict ? 'Outra pessoa alterou as entradas. Seu rascunho foi preservado.' : state.draft.dirty ? 'Alterações ainda não compartilhadas' : 'Entradas compartilhadas'}</span>
         <button disabled={state.busy || !state.draft.dirty || state.closed} onClick={() => void session.saveInputs()}>Compartilhar entradas</button>

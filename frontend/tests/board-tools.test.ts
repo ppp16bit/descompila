@@ -35,7 +35,7 @@ test('links são referências externas http(s), nunca execução de scripts ou c
 });
 
 test('barra permanece compacta com seletor de formas e anexos, sem cabeçalho externo',()=>{
- const html=renderToStaticMarkup(createElement(LocalBoard,{close:()=>{}}));
+ const html=renderToStaticMarkup(createElement(LocalBoard));
  expect(html).toContain('aria-label="Mais formas"');expect(html).toContain('aria-label="Adicionar à lousa"');
  expect(html.match(/data-tool=/g)).toHaveLength(6);
  expect(html).toContain('aria-label="Escolher imagem ou PDF"');
@@ -65,5 +65,5 @@ test('cores são por objeto e incluem texto, forma e ponta da seta; máscaras pr
   if(tool==='text')expect(html).toContain('fill:#c9a554');
   if(tool==='arrow'){expect(html).toContain('marker-end="url(#test-arrow-8)"');expect(html).toContain('fill:#c9a554;stroke:none');}
  }
- const html=renderToStaticMarkup(createElement(LocalBoard,{close:()=>{}}));expect(html).toContain('aria-label="Cor do desenho"');
+ const html=renderToStaticMarkup(createElement(LocalBoard));expect(html).toContain('aria-label="Cor do desenho"');
 });

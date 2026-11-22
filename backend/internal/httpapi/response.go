@@ -117,7 +117,7 @@ func invalidInputsError() *requestValidationError {
 func writeDecodeError(w http.ResponseWriter, err error) {
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		writeError(w, http.StatusRequestEntityTooLarge, "request_too_large", fmt.Sprintf("A requisição excede o limite de %d bytes.", MaxRequestBytes))
+		writeError(w, http.StatusRequestEntityTooLarge, "request_too_large", fmt.Sprintf("A requisição excede o limite de %d bytes.", tooLarge.Limit))
 		return
 	}
 	writeError(w, http.StatusBadRequest, "invalid_json", "Envie um objeto JSON válido com os campos esperados.")

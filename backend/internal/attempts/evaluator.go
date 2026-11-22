@@ -6,6 +6,7 @@ import (
 	"time"
 
 	caminho "github.com/ppp16bit/tcc-project"
+	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
 	"github.com/ppp16bit/tcc-project/backend/internal/execution"
 )
 
@@ -26,23 +27,23 @@ func NewEvaluator(service *execution.Service) *Evaluator {
 
 type ProgressFunc func([]CaseResult, int) error
 
-func (e *Evaluator) Evaluate(ctx context.Context, attempt Attempt, save ProgressFunc) (Completion, error) {
+func (e *Evaluator) Evaluate(ctx context.Context, source string, cases []challenges.TestCase, save ProgressFunc) (Completion, error) {
 	totalContext, cancelTotal := context.WithTimeout(ctx, e.evaluationLimit)
 	defer cancelTotal()
-	results := make([]CaseResult, 0, attempt.TotalCount)
+	results := make([]CaseResult, 0, len(cases))
 	passed := 0
 	stopReason := ""
-	for index, testCase := range attempt.Snapshot.TestCases {
+	for index, testCase := range cases {
 		if err := totalContext.Err(); err != nil {
 			stopReason = interruptionReason(ctx, err)
-			appendNotRun(&results, index, attempt.TotalCount, stopReason)
+			appendNotRun(&results, index, len(cases), stopReason)
 			if err := saveProgress(save, results, passed); err != nil {
 				return Completion{State: StateInterrupted, Results: results, PassedCount: passed, InterruptionReason: "persistence_error"}, err
 			}
 			break
 		}
 		caseContext, cancelCase := context.WithTimeout(totalContext, e.caseTimeout)
-		executionResult := e.execution.Execute(caseContext, attempt.Source, testCase.Inputs)
+		executionResult := e.execution.Execute(caseContext, source, testCase.Inputs)
 		caseErr := caseContext.Err()
 		cancelCase()
 		result := mapCaseResult(index, executionResult)
@@ -56,7 +57,7 @@ func (e *Evaluator) Evaluate(ctx context.Context, attempt Attempt, save Progress
 			}
 			results = append(results, result)
 			stopReason = interruptionReason(ctx, totalContext.Err())
-			appendNotRun(&results, index+1, attempt.TotalCount, stopReason)
+			appendNotRun(&results, index+1, len(cases), stopReason)
 			if err := saveProgress(save, results, passed); err != nil {
 				return Completion{State: StateInterrupted, Results: results, PassedCount: passed, InterruptionReason: "persistence_error"}, err
 			}
@@ -70,7 +71,7 @@ func (e *Evaluator) Evaluate(ctx context.Context, attempt Attempt, save Progress
 			result.Status = CaseExecutionError
 			result.Error = &PublicError{Code: "analysis_error", Message: "O código possui diagnóstico de análise; os casos seguintes não foram executados."}
 			results = append(results, result)
-			appendNotRun(&results, index+1, attempt.TotalCount, "analysis_error")
+			appendNotRun(&results, index+1, len(cases), "analysis_error")
 			if err := saveProgress(save, results, passed); err != nil {
 				return Completion{State: StateInterrupted, Results: results, PassedCount: passed, InterruptionReason: "persistence_error"}, err
 			}

@@ -99,13 +99,8 @@
   border-radius:0;
   backdrop-filter:none;
 }
-.workspace-app.learn-app .room-preview-content > h2 { font-size:16px; font-weight:500; }
-.workspace-app.learn-app .room-entry-intro { margin-top:8px; color:var(--learn-muted); font-size:12px; line-height:1.6; }
-.workspace-app.learn-app .room-entry-preview { margin-top:18px; }
-.workspace-app.learn-app .room-preview-content > .quiet-note { margin-top:16px; font-size:10px; }
 
 /* Small glass accents on controls; the reading surfaces remain solid. */
-.workspace-app.learn-app .segmented,
 .workspace-app.learn-app .actions-popover,
 .workspace-app.learn-app .run-menu > .icon-button,
 .workspace-app.learn-app .secondary-button {
@@ -113,13 +108,8 @@
   border:1px solid rgba(194,194,176,.14);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.035);
 }
-.workspace-app.learn-app .segmented button[aria-pressed=true] {
-  background:rgba(156,168,110,.10);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.045);
-}
 .workspace-app.learn-app .actions-popover { background:var(--learn-surface); }
 @supports (backdrop-filter:blur(8px)) {
-  .workspace-app.learn-app .segmented,
   .workspace-app.learn-app .run-menu > .icon-button,
   .workspace-app.learn-app .secondary-button { backdrop-filter:blur(8px); }
   .workspace-app.learn-app .actions-popover {

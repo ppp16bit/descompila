@@ -1,7 +1,8 @@
 .learn-app .room-workspace-execution { display:flex; flex-direction:column; min-height:0; flex:1; overflow:hidden; }
 .learn-app .room-execution-caption { display:flex; align-items:center; gap:8px; padding:4px 12px; min-height:28px; color:var(--ws-muted); font-size:11px; }
+.learn-app .room-execution-caption > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .learn-app .room-workspace-execution .ws-execution-header { display:flex; flex:none; align-items:center; border-bottom:1px solid var(--ws-border); padding:0 6px; }
-.learn-app .room-workspace-execution .ws-tabs { flex:1; min-width:0; display:flex; overflow:auto; scrollbar-width:thin; }
+.learn-app .room-workspace-execution .ws-tabs { flex:1; min-width:0; display:flex; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; }
 .learn-app .room-workspace-execution .ws-tabs button { flex:none; border-radius:0; padding:8px 10px; font-size:12px; border-bottom:2px solid transparent; white-space:nowrap; }
 .learn-app .room-workspace-execution .ws-tabs button[aria-selected=true] { border-color:var(--ws-accent); color:var(--ws-accent); }
 .learn-app .room-workspace-execution .ws-panel-close { flex:none; min-width:32px; padding:4px; font-size:22px; }

@@ -37,7 +37,7 @@ test('cliente lista só ativos com paginação, preserva exemplos e não vaza er
   try {
     globalThis.fetch = (async (url: unknown, init: RequestInit) => {
       expect(url).toBe('/api/challenges?status=active&limit=20&offset=20'); expect(init.signal).toBeInstanceOf(AbortSignal);
-      return new Response(JSON.stringify({ items: [{ ...challenge('A'), testCaseCount: 1 }], limit: 20, offset: 20 }));
+      return Response.json({ items: [{ ...challenge('A'), testCaseCount: 1 }], limit: 20, offset: 20, total: 21 });
     }) as typeof fetch;
     expect((await challengesAPI.list(20, new AbortController().signal)).items[0].title).toBe('A');
     globalThis.fetch = (async (url: unknown) => { expect(url).toBe('/api/challenges/a%2Fb'); return new Response(JSON.stringify(challenge('a/b'))); }) as typeof fetch;
@@ -118,31 +118,19 @@ test('fechar catálogo cancela consulta pendente sem perder o desafio já carreg
   } finally { globalThis.fetch = original; }
 });
 
-test('cancelar catálogo durante consulta não entrega lista parcial nem solicita outra página', async () => {
-  const { loadOrderedChallenges } = await import('../src/features/challenges/order');
-  const page = deferred<{ items: ReturnType<typeof challenge>[]; limit: number; offset: number }>();
-  const controller = new AbortController(), offsets: number[] = [];
-  const request = loadOrderedChallenges(controller.signal, async (offset, signal) => {
-    offsets.push(offset); expect(signal).toBe(controller.signal);
-    const value = await page.promise;
-    return { ...value, items: value.items.map(item => ({ ...item, testCaseCount: item.testCases.length })) };
-  });
-  controller.abort();
-  page.resolve({ items: Array.from({ length: 20 }, (_, index) => challenge(String(index))), limit: 20, offset: 0 });
-  await expect(request).rejects.toBe(controller.signal.reason);
-  expect(offsets).toEqual([0]);
-});
-
-// Includes multiple API pages: sorting each page separately is insufficient.
-test('ordem de produto dos 16 desafios, seguida dos desconhecidos em ordem recebida', async () => {
-  const { challengeTitles, orderChallenges, loadOrderedChallenges } = await import('../src/features/challenges/order');
-  const titles = ['Olá, mundo', 'Somando dois números', 'Variáveis e tipos', 'Troca de valores', 'Par ou ímpar', 'Maior de dois números', 'Pode participar?', 'Tabuada', 'Nota e conceito', 'Soma até N', 'Número primo', 'Fatorial', 'Sequência de Fibonacci', 'Média de notas', 'Contagem regressiva', 'Soma dos pares'];
-  expect([...challengeTitles]).toEqual(titles);
-  const source = ['Triplo de um número', ...titles.toReversed(), 'Extra A', 'Extra C', 'Extra D', 'Extra E'].map((title, i) => ({ ...challenge(String(i)), title, testCaseCount: 1 }));
-  const before = source.map(c => c.title);
-  expect(orderChallenges(source).map(c => c.title)).toEqual([...titles, 'Triplo de um número', 'Extra A', 'Extra C', 'Extra D', 'Extra E']);
-  expect(source.map(c => c.title)).toEqual(before);
-  const offsets: number[] = [];
-  const sorted = await loadOrderedChallenges(new AbortController().signal, async offset => { offsets.push(offset); return { items: source.slice(offset, offset + 20), limit: 20, offset }; });
-  expect(offsets).toEqual([0, 20]); expect(sorted.map(c => c.title)).toEqual([...titles, 'Triplo de um número', 'Extra A', 'Extra C', 'Extra D', 'Extra E']);
+test('catálogo mantém a ordem recebida e solicita uma única página', async () => {
+  const original = globalThis.fetch;
+  const calls: unknown[] = [];
+  const items = ['Extra', 'Soma até N', 'Olá, mundo', ...Array.from({ length: 17 }, (_, i) => String(i))]
+    .map(title => ({ ...challenge(title), testCaseCount: 1 }));
+  try {
+    globalThis.fetch = (async url => {
+      calls.push(url);
+      return Response.json({ items, limit: 20, offset: 0, total: 21 });
+    }) as typeof fetch;
+    const page = await challengesAPI.list(0, new AbortController().signal);
+    expect(page.items).toEqual(items);
+    expect(page.total).toBe(21);
+    expect(calls).toEqual(['/api/challenges?status=active&limit=20&offset=0']);
+  } finally { globalThis.fetch = original; }
 });

@@ -1,39 +1,52 @@
-import { useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
 
-export function Divider({ label, dividerId, axis, value, style, onChange, onResizing }: {
+export function Divider({ label, dividerId, axis, value, min, max, style, onChange, onResizing }: {
   dividerId?: string;
-  label: string; axis: 'horizontal' | 'vertical'; value: number; style?: CSSProperties;
-  onChange: (delta: number, startValue: number) => void; onResizing: (active: boolean) => void;
+  label: string; axis: 'horizontal' | 'vertical'; value: number; min: number; max: number; style?: CSSProperties;
+  onChange: (value: number) => void; onResizing: (active: boolean) => void;
 }) {
-  const start = useRef<{ pointer: number; value: number } | null>(null);
-  return <div className={`workspace-divider divider-${axis}`} role="separator" tabIndex={0}
+  const start = useRef<{ id: number; position: number; value: number } | null>(null);
+  const disabled = max - min < 1;
+  const position = (event: PointerEvent) => axis === 'horizontal' ? event.clientX : event.clientY;
+  function change(next: number) {
+    const bounded = Math.max(min, Math.min(max, next));
+    if (Math.abs(bounded - value) >= .25) onChange(bounded);
+  }
+  function finish(event: PointerEvent<HTMLDivElement>) {
+    if (start.current?.id !== event.pointerId) return;
+    start.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    onResizing(false);
+  }
+  useEffect(() => () => { if (start.current) onResizing(false); }, [onResizing]);
+  return <div className={`workspace-divider divider-${axis}`} role="separator" tabIndex={disabled ? -1 : 0}
     data-layout-divider={dividerId}
+    data-at-limit={!disabled && (value - min < 1 || max - value < 1)}
     aria-label={label} aria-orientation={axis === 'horizontal' ? 'vertical' : 'horizontal'}
-    aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)} style={style}
+    aria-disabled={disabled} aria-valuemin={Math.round(min)} aria-valuemax={Math.round(max)}
+    aria-valuenow={Math.round(value)} aria-valuetext={`${Math.round(value)} pixels`} style={style}
     onPointerDown={event => {
-      if (event.button !== 0) return;
+      if (disabled || !event.isPrimary || event.button !== 0 || start.current) return;
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
-      start.current = { pointer: axis === 'horizontal' ? event.clientX : event.clientY, value };
+      start.current = { id: event.pointerId, position: position(event), value };
       onResizing(true);
     }}
     onPointerMove={event => {
-      if (!start.current) return;
-      const pointer = axis === 'horizontal' ? event.clientX : event.clientY;
-      onChange(pointer - start.current.pointer, start.current.value);
+      if (start.current?.id !== event.pointerId) return;
+      change(start.current.value + position(event) - start.current.position);
     }}
-    onPointerUp={event => {
-      start.current = null;
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-      onResizing(false);
-    }}
-    onPointerCancel={() => { start.current = null; onResizing(false); }}
-    onLostPointerCapture={() => { start.current = null; onResizing(false); }}
+    onPointerUp={finish}
+    onPointerCancel={finish}
+    onLostPointerCapture={finish}
     onKeyDown={event => {
+      if (disabled) return;
       const negative = axis === 'horizontal' ? 'ArrowLeft' : 'ArrowUp';
       const positive = axis === 'horizontal' ? 'ArrowRight' : 'ArrowDown';
-      if (event.key !== negative && event.key !== positive) return;
+      const step = event.shiftKey ? 32 : 12;
+      const next = { [negative]: value - step, [positive]: value + step, Home: min, End: max }[event.key];
+      if (next === undefined) return;
       event.preventDefault();
-      onChange((event.key === negative ? -1 : 1) * (event.shiftKey ? 32 : 12), value);
+      change(next);
     }}/>;
 }

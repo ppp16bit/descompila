@@ -1,20 +1,12 @@
-import { accountResource, pageQuery, type ResourcePage } from '../../lib/api/accountResources';
+import { pageQuery, type ResourcePage } from '../../lib/api/accountResources';
 import { roomRequest } from '../../room-client';
 import { roomExecutionDetails, type RoomExecutionStatus } from '../../room-execution-client';
 
-export type RoomRecord = {
-  roomId: string; title: string; state: 'open' | 'closed' | 'expired' | 'interrupted';
-  createdAt: string; closedAt: string | null;
-};
-export type RoomTarget = { roomId: string; title?: string; token?: string };
-
-export function ownedRooms(offset: number, signal: AbortSignal) {
-  return accountResource<ResourcePage<RoomRecord>>('/api/rooms/owned?' + pageQuery(offset), signal);
-}
+export type RoomTarget = { roomId: string; title?: string; token: string };
 
 function request<T>(target: RoomTarget, suffix: string, signal: AbortSignal) {
   return roomRequest<T>(`/api/rooms/${encodeURIComponent(target.roomId)}${suffix}`, {
-    headers: target.token ? { Authorization: `Bearer ${target.token}` } : undefined, signal, cache: 'no-store',
+    headers: { Authorization: `Bearer ${target.token}` }, signal, cache: 'no-store',
   });
 }
 

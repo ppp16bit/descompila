@@ -86,11 +86,9 @@ func TestExpirationAndResumeDeadline(t *testing.T) {
 	m.Release(c)
 	*now = now.Add(ResumeTTL)
 	m.sweep()
-	if _, err := m.Get(r.RoomID, p.ResumeToken); !errors.Is(err, ErrCredential) {
-		t.Fatalf("expired resume=%v", err)
+	if _, err := m.Get(r.RoomID, p.ResumeToken); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("last participation expired but room remained: %v", err)
 	}
-	*now = now.Add(EmptyTTL)
-	m.sweep()
 	if _, err := m.Join(r.AccessCode, "Bia"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expired code=%v", err)
 	}

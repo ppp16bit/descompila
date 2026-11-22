@@ -87,7 +87,7 @@ func TestMigration006PreservesHistoryWithoutInventingAuthors(t *testing.T) {
 			}
 		}
 		var count int
-		if err := db.SQL().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&count); err != nil || count != 10 {
+		if err := db.SQL().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&count); err != nil || count != 12 {
 			t.Fatal(count, err)
 		}
 		if err := db.Close(); err != nil {

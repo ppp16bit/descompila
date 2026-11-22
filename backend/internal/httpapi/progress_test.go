@@ -21,30 +21,43 @@ func submitForProgress(t *testing.T, h *authorshipAPI, client *http.Client, chal
 func TestPersonalProgressUsesSnapshotsAndSeparatesReviews(t *testing.T) {
 	h := newAuthorshipAPI(t, filepath.Join(t.TempDir(), "progress.db"))
 	ana, a := h.account(t, "Ana", identity.RoleStudent)
-	_, b := h.account(t, "Bia", identity.RoleTeacher)
+	bia, b := h.account(t, "Bia", identity.RoleTeacher)
 	guest := &http.Client{Timeout: 10 * time.Second}
 	solved, unsolved, untouched := h.challenge(t), h.challenge(t), h.challenge(t)
+	store := attempts.NewSQLite(h.db)
 
 	first := submitForProgress(t, h, a, solved.ID, "exiba 10")
 	submitForProgress(t, h, a, solved.ID, "exiba 10")
-	h.call(t, b, "PUT", "/api/attempts/"+first.ID+"/review", "", map[string]string{"comment": "Revise a solução.", "verdict": "needs_revision"}, 201)
-
-	changed := map[string]any{
-		"title": "Caso atualizado", "description": solved.Description, "initialSource": "",
-		"testCases": []map[string]any{{"inputs": []string{}, "expectedOutput": "20\n"}},
+	if _, _, err := store.PutReview(t.Context(), first.ID, attempts.ReviewValues{
+		ReviewerUserID: bia.ID, ReviewerName: bia.Name, Comment: "Revise a solução.", Verdict: attempts.VerdictNeedsRevision,
+	}); err != nil {
+		t.Fatal(err)
 	}
-	h.call(t, a, "PUT", "/api/challenges/"+solved.ID, "", changed, 200)
+
+	catalog := challenges.NewSQLite(h.db)
+	changed := challenges.Values{
+		Title: "Caso atualizado", Description: solved.Description,
+		TestCases: []challenges.TestCase{{Inputs: []string{}, ExpectedOutput: "20\n"}},
+	}
+	if _, err := catalog.Update(t.Context(), solved.ID, changed); err != nil {
+		t.Fatal(err)
+	}
 	submitForProgress(t, h, a, solved.ID, "exiba 10")
-	h.call(t, a, "PATCH", "/api/challenges/"+solved.ID+"/status", "", map[string]string{"status": "archived"}, 200)
+	if _, err := catalog.SetStatus(t.Context(), solved.ID, challenges.StatusArchived); err != nil {
+		t.Fatal(err)
+	}
 
 	wrong := submitForProgress(t, h, a, unsolved.ID, "exiba 7")
-	h.call(t, b, "PUT", "/api/attempts/"+wrong.ID+"/review", "", map[string]string{"comment": "Parecer manual.", "verdict": "approved"}, 201)
+	if _, _, err := store.PutReview(t.Context(), wrong.ID, attempts.ReviewValues{
+		ReviewerUserID: bia.ID, ReviewerName: bia.Name, Comment: "Parecer manual.", Verdict: attempts.VerdictApproved,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	submitForProgress(t, h, b, unsolved.ID, "exiba 10")
 	submitForProgress(t, h, guest, unsolved.ID, "exiba 10")
 
 	// Only the store can produce partial states directly. Cover saved progress
 	// with all cases passed before completion, and older empty snapshots.
-	store := attempts.NewSQLite(h.db)
 	author := attempts.Author{UserID: ana.ID, Name: ana.Name}
 	for _, state := range []attempts.State{attempts.StateRunning, attempts.StateInterrupted, attempts.StateFailed, attempts.StateCompleted} {
 		snapshot := unsolved
@@ -53,7 +66,7 @@ func TestPersonalProgressUsesSnapshotsAndSeparatesReviews(t *testing.T) {
 			snapshot.TestCases = nil
 			results = []attempts.CaseResult{}
 		}
-		value, err := store.Create(t.Context(), snapshot, "exiba 10", author)
+		value, err := store.Create(t.Context(), snapshot.ID, "exiba 10", author)
 		if err != nil {
 			t.Fatal(err)
 		}

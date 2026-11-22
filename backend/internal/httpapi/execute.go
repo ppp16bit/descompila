@@ -45,6 +45,12 @@ func (s *Server) execute(w http.ResponseWriter, r *http.Request) {
 		writeError(w, validationError.status, validationError.code, validationError.message)
 		return
 	}
+	release := s.budget.TryAcquire()
+	if release == nil {
+		writeExecutionBusy(w)
+		return
+	}
+	defer release()
 	ctx, cancel := context.WithTimeout(r.Context(), executionTimeout)
 	defer cancel()
 	result := s.execution.Execute(ctx, *request.Source, inputs)
@@ -61,6 +67,11 @@ func (s *Server) execute(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, status, response)
+}
+
+func writeExecutionBusy(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "1")
+	writeError(w, http.StatusServiceUnavailable, "execution_busy", "Todas as vagas de execução estão ocupadas. Tente novamente em instantes.")
 }
 
 func acceptsJSON(r *http.Request) bool {

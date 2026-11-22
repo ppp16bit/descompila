@@ -21,7 +21,7 @@ export function ChallengeWorkbench({ challenge, source, tab, onTab, runExample }
   function evaluate(submitting: boolean) {
     if (busy) return;
     onTab('Resultado');
-    void runEvaluation(challenge.id, source, cases, submitting);
+    void runEvaluation(challenge.id, source, custom, submitting);
   }
 
   const current = cases[selected];

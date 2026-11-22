@@ -1,0 +1,48 @@
+SHELL := /bin/bash
+.DEFAULT_GOAL := build
+
+ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+BACKEND := $(ROOT)/backend
+FRONTEND := $(ROOT)/frontend
+API := $(ROOT)/bin/caminho-api
+
+GO ?= go
+BUN ?= bun
+NODE ?= node
+DB ?= $(BACKEND)/data/caminho.db
+
+# Os valores do terminal e da linha de comando têm prioridade sobre o .env.
+API_PORT_OVERRIDE := $(API_PORT)
+FRONTEND_PORT_OVERRIDE := $(FRONTEND_PORT)
+-include $(ROOT)/.env
+API_PORT := $(or $(API_PORT_OVERRIDE),$(API_PORT),8080)
+FRONTEND_PORT := $(or $(FRONTEND_PORT_OVERRIDE),$(FRONTEND_PORT),5173)
+
+.PHONY: build build-backend build-frontend frontend-deps dev
+
+build: build-backend build-frontend
+
+build-backend:
+	mkdir -p "$(dir $(API))"
+	cd "$(BACKEND)" && $(GO) build -o "$(API)" ./cmd/api
+
+frontend-deps:
+	cd "$(FRONTEND)" && $(BUN) install --frozen-lockfile
+
+build-frontend: frontend-deps
+	cd "$(FRONTEND)" && $(BUN) run build
+
+dev: build-backend frontend-deps
+	@set -eu; \
+		cleanup() { \
+			if [[ -n "$${frontend_pid:-}" ]]; then kill "$$frontend_pid" 2>/dev/null || true; fi; \
+			if [[ -n "$${api_pid:-}" ]]; then kill "$$api_pid" 2>/dev/null || true; fi; \
+			wait || true; \
+		}; \
+		trap cleanup EXIT; \
+		trap 'exit 130' INT; \
+		trap 'exit 143' TERM; \
+		"$(API)" -addr "127.0.0.1:$(API_PORT)" -db "$(DB)" & api_pid=$$!; \
+		(cd "$(FRONTEND)" && export CAMINHO_API_TARGET="http://127.0.0.1:$(API_PORT)" && \
+			exec $(NODE) node_modules/vite/bin/vite.js --host 127.0.0.1 --port "$(FRONTEND_PORT)" --strictPort) & frontend_pid=$$!; \
+		wait -n "$$api_pid" "$$frontend_pid"

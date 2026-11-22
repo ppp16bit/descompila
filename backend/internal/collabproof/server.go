@@ -1,5 +1,3 @@
-// Package collabproof retains the original unauthenticated, local regression
-// harness. Its document and transport are shared with the managed rooms.
 package collabproof
 
 import (

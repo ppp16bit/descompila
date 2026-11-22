@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom';
 import {Icon} from '../../components/ui/Icon';
 import { useAccount } from '../access/AccountProvider';
 import type { Account } from '../access/api';
+import { resourceMessage } from '../../lib/api/accountResources';
 import type {Role} from '../rooms/session';
 import { emptyProfile, photoIssue, type ProfileDetails } from './model';
 import { ProfileDialog } from './ProfileDialog';
+import { loadAccountProfile, updateAccountProfile, uploadProfilePhoto } from './api';
 import './profile.css';
 export type LocalProfileValue={name:string;role:Role};
 export function LocalProfile({expanded=false}:{expanded?:boolean}){
@@ -18,17 +20,58 @@ export function LocalProfile({expanded=false}:{expanded?:boolean}){
 function ProfileControl({expanded,account,dialogHost,setDialogHost}:{
  expanded:boolean;account?:Account;dialogHost:HTMLElement|null;setDialogHost:(host:HTMLElement|null)=>void;
 }){
- const [profile,setProfile]=useState<ProfileDetails>(()=>({...emptyProfile}));
+ const [profile,setProfile]=useState<ProfileDetails>(()=>account ? {...emptyProfile,name:account.name,role:account.role} : {...emptyProfile});
+ const [loading, setLoading] = useState(!!account);
+ const [loadError, setLoadError] = useState('');
+ const [retry, setRetry] = useState(0);
+ const [uploading, setUploading] = useState(false);
  const [photoError,setPhotoError]=useState('');
+ const request = useRef<AbortController | null>(null);
  const button=useRef<HTMLButtonElement>(null),reader=useRef<FileReader|null>(null),version=useRef(0),id=useId();
- const visibleProfile = account ? { ...profile, name: account.name, role: account.role } : profile;
- useEffect(()=>()=>{version.current++;reader.current?.abort();},[]);
- function choosePhoto(file:File){
-  const request=++version.current;reader.current?.abort();
+ useEffect(() => {
+  const controller = new AbortController();
+  const { signal } = controller;
+  request.current = controller;
+  if (account) {
+   setLoading(true);
+   setLoadError('');
+   void loadAccountProfile(account.id, signal).then(value => {
+    if (!signal.aborted) setProfile(current => ({ ...current, ...value }));
+   }).catch(error => {
+    if (!signal.aborted) setLoadError(resourceMessage(error));
+   }).finally(() => {
+    if (!signal.aborted) setLoading(false);
+   });
+  }
+  return () => { controller.abort(); version.current++; reader.current?.abort(); };
+ }, [account?.id, retry]);
+
+ async function save(draft: ProfileDetails) {
+  if (!account) { setProfile(draft); return; }
+  const signal = request.current!.signal;
+  const saved = await updateAccountProfile(account.id, draft, signal);
+  if (!signal.aborted) setProfile(current => ({ ...current, name: saved.name, description: saved.description }));
+ }
+ async function choosePhoto(file:File){
   const issue=photoIssue(file);setPhotoError(issue??'');if(issue)return;
+  if (account) {
+   if (loading || loadError || uploading) return;
+   const signal = request.current!.signal;
+   setUploading(true);
+   try {
+    const photo = await uploadProfilePhoto(account.id, file, signal);
+    if (!signal.aborted) setProfile(current => ({ ...current, photo }));
+   } catch (error) {
+    if (!signal.aborted) setPhotoError(resourceMessage(error));
+   } finally {
+    if (!signal.aborted) setUploading(false);
+   }
+   return;
+  }
+  const readVersion=++version.current;reader.current?.abort();
   const next=new FileReader();reader.current=next;
-  next.onload=()=>{if(version.current===request&&typeof next.result==='string')setProfile(current=>({...current,photo:next.result as string}));};
-  next.onerror=()=>{if(version.current===request)setPhotoError('Não foi possível abrir essa imagem. Tente outra.');};
+  next.onload=()=>{if(version.current===readVersion&&typeof next.result==='string')setProfile(current=>({...current,photo:next.result as string}));};
+  next.onerror=()=>{if(version.current===readVersion)setPhotoError('Não foi possível abrir essa imagem. Tente outra.');};
   next.readAsDataURL(file);
  }
  return <>
@@ -37,7 +80,8 @@ function ProfileControl({expanded,account,dialogHost,setDialogHost}:{
    <span className="profile-trigger-label" aria-hidden="true">Perfil</span>
   </button>
   {dialogHost&&createPortal(
-   <ProfileDialog id={id} profile={visibleProfile} save={setProfile} choosePhoto={choosePhoto} photoError={photoError}
+   <ProfileDialog id={id} profile={profile} save={save} choosePhoto={choosePhoto} photoError={photoError}
+     loading={loading} loadError={loadError} retry={() => setRetry(value => value + 1)} uploading={uploading}
      close={()=>setDialogHost(null)} restoreFocus={()=>button.current?.focus({preventScroll:true})}/>,
    dialogHost,
   )}

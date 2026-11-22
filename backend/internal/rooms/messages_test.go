@@ -11,7 +11,7 @@ import (
 )
 
 func TestMessagesManagerCanonicalIdentityNotificationsAndRate(t *testing.T) {
-	m, _, _ := persistentManager(t)
+	m, _ := testManager(t)
 	r, a, b := ownedRoom(t, m)
 	empty, changed, err := m.ReadMessages(t.Context(), r.RoomID, b.ResumeToken, "", 0, 20, true)
 	if err != nil || len(empty.Items) != 0 || changed == nil {
@@ -74,7 +74,7 @@ func TestMessagesManagerCanonicalIdentityNotificationsAndRate(t *testing.T) {
 }
 
 func TestMessagesManagerWaitQuotaReleaseAndRoomLifecycle(t *testing.T) {
-	m, _, _ := persistentManager(t)
+	m, _ := testManager(t)
 	r, a, b := ownedRoom(t, m)
 	first, err := m.AcquireMessageWait(r.RoomID, a.ResumeToken, "owner")
 	if err != nil {
@@ -134,23 +134,17 @@ func TestMessagesManagerWaitQuotaReleaseAndRoomLifecycle(t *testing.T) {
 	}
 }
 
-type failingMessageStore struct{ MessageStore }
-
-func (f failingMessageStore) AppendMessage(context.Context, string, Message) (Message, bool, error) {
-	return Message{}, false, ErrStorage
-}
-
-func TestMessageFailureHasNoAckOrWakeAndTextValidation(t *testing.T) {
-	m, _, _ := persistentManager(t)
+func TestMessageLimitHasNoAckOrWakeAndTextValidation(t *testing.T) {
+	m, _ := testManager(t)
 	r, _, p := ownedRoom(t, m)
 	_, changed, err := m.ReadMessages(t.Context(), r.RoomID, p.ResumeToken, "", 0, 20, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	m.mu.Lock()
-	m.messages = failingMessageStore{m.messages}
+	m.rooms[r.RoomID].messageBytes = MaxRoomMessageBytes
 	m.mu.Unlock()
-	if value, _, err := m.SendMessage(t.Context(), r.RoomID, p.ResumeToken, "", "message-client-01", "Não gravada"); !errors.Is(err, ErrStorage) || value.ID != "" {
+	if value, _, err := m.SendMessage(t.Context(), r.RoomID, p.ResumeToken, "", "message-client-01", "Não gravada"); !errors.Is(err, ErrMessageLimit) || value.ID != "" {
 		t.Fatal("failed write was acknowledged", value, err)
 	}
 	select {

@@ -34,6 +34,9 @@ func RegisterProgress(mux *http.ServeMux, store *progress.SQLiteStore, accounts 
 			writeInternalError(w)
 			return
 		}
-		writeJSON(w, http.StatusOK, page)
+		writeJSON(w, http.StatusOK, struct {
+			UserID string `json:"userId"`
+			progress.PersonalPage
+		}{user.ID, page})
 	})
 }

@@ -184,23 +184,37 @@ func TestAccountRoomWebSocketSharedExecutionRevocationAndReconnect(t *testing.T)
 	_ = ca.WriteMessage(websocket.BinaryMessage, socketSourceUpdate(local))
 	assertSessionSocketClosed(t, ca)
 	state := decodeAuthorship[struct {
-		Source string `json:"source"`
+		Source       string           `json:"source"`
+		Participants []participantDTO `json:"participants"`
 	}](t, h.call(t, b, "GET", base, mb.ResumeToken, nil, 200))
-	if state.Source != source {
-		t.Fatal("revoked connection changed code")
+	if state.Source != source || len(state.Participants) != 2 {
+		t.Fatal("logout changed code or retained participation", state)
 	}
 	assertRoomSocketAlive(t, cb)
 	assertRoomSocketAlive(t, cg)
 	dialAccountRoom(t, h, a, room.RoomID, ma.ResumeToken, 101, 401)
 	h.login(t, a, "Ana")
-	reconnected := dialAccountRoom(t, h, a, room.RoomID, ma.ResumeToken, 101, 101)
-	h.call(t, a, "GET", base, ma.ResumeToken, nil, 200)
+	dialAccountRoom(t, h, a, room.RoomID, ma.ResumeToken, 101, 401)
+	rejoined := joinChatRoom(t, h, a, room.AccessCode, "Ana")
+	connection := dialAccountRoom(t, h, a, room.RoomID, rejoined.ResumeToken, 105, 101)
+	replacement := joinChatRoom(t, h, a, room.AccessCode, "Ana")
+	assertSessionSocketClosed(t, connection)
+	h.call(t, a, "GET", base, rejoined.ResumeToken, nil, 401)
+	reconnected := dialAccountRoom(t, h, a, room.RoomID, replacement.ResumeToken, 106, 101)
+	state = decodeAuthorship[struct {
+		Source       string           `json:"source"`
+		Participants []participantDTO `json:"participants"`
+	}](t, h.call(t, b, "GET", base, mb.ResumeToken, nil, 200))
+	if len(state.Participants) != 3 {
+		t.Fatal("rejoining duplicated a participation", state.Participants)
+	}
+	h.call(t, a, "GET", base, replacement.ResumeToken, nil, 200)
 	// An idle socket also closes when the database session expires.
 	if _, err := h.db.SQL().Exec("UPDATE user_sessions SET created_at=1,expires_at=2 WHERE user_id=?", ana.ID); err != nil {
 		t.Fatal(err)
 	}
 	assertSessionSocketClosed(t, reconnected)
-	h.call(t, a, "GET", base, ma.ResumeToken, nil, 401)
+	h.call(t, a, "GET", base, replacement.ResumeToken, nil, 401)
 	assertRoomSocketAlive(t, cb)
 	assertRoomSocketAlive(t, cg)
 }

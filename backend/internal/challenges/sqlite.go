@@ -32,22 +32,28 @@ func (s *SQLiteStore) Create(ctx context.Context, values Values) (Challenge, err
 		return Challenge{}, fmt.Errorf("iniciar criação do desafio: %w", err)
 	}
 	defer tx.Rollback()
-	now := s.now().UTC()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO challenges
-        (id, title, description, initial_source, status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`, id, values.Title, values.Description,
-		values.InitialSource, StatusActive, formatTime(now), formatTime(now)); err != nil {
-		return Challenge{}, fmt.Errorf("criar desafio: %w", err)
+	if err := insertChallenge(ctx, tx, id, values, s.now()); err != nil {
+		return Challenge{}, err
 	}
-	if err := insertTestCases(ctx, tx, id, values.TestCases); err != nil {
+	challenge, err := ReadSnapshot(ctx, tx, id)
+	if err != nil {
 		return Challenge{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return Challenge{}, fmt.Errorf("confirmar criação do desafio: %w", err)
 	}
-	return Challenge{ID: id, Title: values.Title, Description: values.Description,
-		InitialSource: values.InitialSource, Status: StatusActive,
-		TestCases: cloneTestCases(values.TestCases), CreatedAt: now, UpdatedAt: now}, nil
+	return challenge, nil
+}
+
+func insertChallenge(ctx context.Context, tx *sql.Tx, id string, values Values, now time.Time) error {
+	timestamp := formatTime(now)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO challenges
+        (id, title, description, initial_source, status, created_at, updated_at, catalog_key)
+        VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT key FROM challenge_catalog_templates WHERE seed_title = ?))`,
+		id, values.Title, values.Description, values.InitialSource, StatusActive, timestamp, timestamp, values.Title); err != nil {
+		return fmt.Errorf("insert challenge: %w", err)
+	}
+	return insertTestCases(ctx, tx, id, values.TestCases)
 }
 
 func (s *SQLiteStore) Get(ctx context.Context, id string) (Challenge, error) {
@@ -56,7 +62,7 @@ func (s *SQLiteStore) Get(ctx context.Context, id string) (Challenge, error) {
 		return Challenge{}, fmt.Errorf("iniciar leitura do desafio: %w", err)
 	}
 	defer tx.Rollback()
-	challenge, err := getChallenge(ctx, tx, id)
+	challenge, err := ReadSnapshot(ctx, tx, id)
 	if err != nil {
 		return Challenge{}, err
 	}
@@ -67,44 +73,57 @@ func (s *SQLiteStore) Get(ctx context.Context, id string) (Challenge, error) {
 }
 
 // Existing private records stay outside the catalog after their feature is retired.
-func (s *SQLiteStore) List(ctx context.Context, status Status, limit, offset int) ([]Summary, error) {
-	query := `SELECT c.id, c.title, c.status, COUNT(tc.position), c.created_at, c.updated_at
-        FROM challenges c LEFT JOIN challenge_test_cases tc ON tc.challenge_id = c.id
-        WHERE c.class_id IS NULL`
+func (s *SQLiteStore) List(ctx context.Context, status Status, limit, offset int) (Page, error) {
+	where := " WHERE c.class_id IS NULL"
 	args := make([]any, 0, 3)
 	if status != "" {
-		query += " AND c.status = ?"
+		where += " AND c.status = ?"
 		args = append(args, status)
 	}
-	query += ` GROUP BY c.id, c.title, c.status, c.created_at, c.updated_at
-        ORDER BY c.updated_at DESC, c.id ASC LIMIT ? OFFSET ?`
-	args = append(args, limit, offset)
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return nil, fmt.Errorf("listar desafios: %w", err)
+		return Page{}, fmt.Errorf("iniciar leitura do catálogo: %w", err)
+	}
+	defer tx.Rollback()
+	var page Page
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM challenges c"+where, args...).Scan(&page.Total); err != nil {
+		return Page{}, fmt.Errorf("contar desafios do catálogo: %w", err)
+	}
+	query := `SELECT c.id, c.title, c.status, COUNT(tc.position), c.created_at, c.updated_at
+        FROM challenges c LEFT JOIN challenge_test_cases tc ON tc.challenge_id = c.id
+        LEFT JOIN challenge_catalog_templates template ON template.key = c.catalog_key` + where +
+		` GROUP BY c.id, c.title, c.status, c.created_at, c.updated_at, template.position
+        ORDER BY template.position IS NULL, template.position ASC, c.updated_at DESC, c.id ASC LIMIT ? OFFSET ?`
+	args = append(args, limit, offset)
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return Page{}, fmt.Errorf("listar desafios: %w", err)
 	}
 	defer rows.Close()
-	items := make([]Summary, 0)
+	page.Items = make([]Summary, 0)
 	for rows.Next() {
 		var item Summary
 		var created, updated string
 		if err := rows.Scan(&item.ID, &item.Title, &item.Status, &item.TestCaseCount, &created, &updated); err != nil {
-			return nil, fmt.Errorf("ler desafio da lista: %w", err)
+			return Page{}, fmt.Errorf("ler desafio da lista: %w", err)
 		}
 		item.CreatedAt, err = parseTime(created)
 		if err != nil {
-			return nil, err
+			return Page{}, err
 		}
 		item.UpdatedAt, err = parseTime(updated)
 		if err != nil {
-			return nil, err
+			return Page{}, err
 		}
-		items = append(items, item)
+		page.Items = append(page.Items, item)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("percorrer desafios: %w", err)
+		return Page{}, fmt.Errorf("percorrer desafios: %w", err)
 	}
-	return items, nil
+	if err := tx.Commit(); err != nil {
+		return Page{}, fmt.Errorf("confirmar leitura do catálogo: %w", err)
+	}
+	return page, nil
 }
 
 func (s *SQLiteStore) Update(ctx context.Context, id string, values Values) (Challenge, error) {
@@ -133,7 +152,7 @@ func (s *SQLiteStore) Update(ctx context.Context, id string, values Values) (Cha
 	if err := insertTestCases(ctx, tx, id, values.TestCases); err != nil {
 		return Challenge{}, err
 	}
-	challenge, err := getChallenge(ctx, tx, id)
+	challenge, err := ReadSnapshot(ctx, tx, id)
 	if err != nil {
 		return Challenge{}, err
 	}
@@ -162,7 +181,7 @@ func (s *SQLiteStore) SetStatus(ctx context.Context, id string, status Status) (
 			return Challenge{}, fmt.Errorf("alterar status do desafio: %w", err)
 		}
 	}
-	challenge, err := getChallenge(ctx, tx, id)
+	challenge, err := ReadSnapshot(ctx, tx, id)
 	if err != nil {
 		return Challenge{}, err
 	}
@@ -172,17 +191,14 @@ func (s *SQLiteStore) SetStatus(ctx context.Context, id string, status Status) (
 	return challenge, nil
 }
 
-type queryer interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}
-
-func getChallenge(ctx context.Context, db queryer, id string) (Challenge, error) {
+// ReadSnapshot uses the caller's transaction so admission and the test cases
+// can be read together with any write that depends on this version.
+func ReadSnapshot(ctx context.Context, tx *sql.Tx, id string) (Challenge, error) {
 	var challenge Challenge
-	var created, updated string
-	err := db.QueryRowContext(ctx, `SELECT id, title, description, initial_source, status, created_at, updated_at
+	var created, updated, catalogKey string
+	err := tx.QueryRowContext(ctx, `SELECT id, title, description, initial_source, status, created_at, updated_at, COALESCE(catalog_key, '')
         FROM challenges WHERE id = ? AND class_id IS NULL`, id).Scan(&challenge.ID, &challenge.Title, &challenge.Description,
-		&challenge.InitialSource, &challenge.Status, &created, &updated)
+		&challenge.InitialSource, &challenge.Status, &created, &updated, &catalogKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Challenge{}, ErrNotFound
 	}
@@ -197,13 +213,14 @@ func getChallenge(ctx context.Context, db queryer, id string) (Challenge, error)
 	if err != nil {
 		return Challenge{}, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT inputs_json, expected_output FROM challenge_test_cases
+	rows, err := tx.QueryContext(ctx, `SELECT inputs_json, expected_output FROM challenge_test_cases
         WHERE challenge_id = ? ORDER BY position ASC`, id)
 	if err != nil {
 		return Challenge{}, fmt.Errorf("listar casos do desafio: %w", err)
 	}
 	defer rows.Close()
 	challenge.TestCases = make([]TestCase, 0)
+	challenge.Examples = make([]ExampleExplanation, 0)
 	for rows.Next() {
 		var item TestCase
 		var inputs string
@@ -214,6 +231,7 @@ func getChallenge(ctx context.Context, db queryer, id string) (Challenge, error)
 			return Challenge{}, fmt.Errorf("decodificar entradas do caso: %w", err)
 		}
 		challenge.TestCases = append(challenge.TestCases, item)
+		challenge.Examples = append(challenge.Examples, explainExample(catalogKey, item))
 	}
 	if err := rows.Err(); err != nil {
 		return Challenge{}, fmt.Errorf("percorrer casos do desafio: %w", err)
@@ -225,12 +243,12 @@ func insertTestCases(ctx context.Context, tx *sql.Tx, id string, cases []TestCas
 	for position, item := range cases {
 		inputs, err := json.Marshal(cloneInputs(item.Inputs))
 		if err != nil {
-			return fmt.Errorf("codificar entradas do caso: %w", err)
+			return fmt.Errorf("encode test case inputs: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO challenge_test_cases
             (challenge_id, position, inputs_json, expected_output) VALUES (?, ?, ?, ?)`,
 			id, position, string(inputs), item.ExpectedOutput); err != nil {
-			return fmt.Errorf("criar caso do desafio: %w", err)
+			return fmt.Errorf("insert challenge test case: %w", err)
 		}
 	}
 	return nil
@@ -239,17 +257,9 @@ func insertTestCases(ctx context.Context, tx *sql.Tx, id string, cases []TestCas
 func newID() (string, error) {
 	bytes := make([]byte, 16)
 	if _, err := rand.Read(bytes); err != nil {
-		return "", fmt.Errorf("gerar identificador do desafio: %w", err)
+		return "", fmt.Errorf("generate challenge ID: %w", err)
 	}
 	return hex.EncodeToString(bytes), nil
-}
-
-func cloneTestCases(cases []TestCase) []TestCase {
-	cloned := make([]TestCase, len(cases))
-	for index, item := range cases {
-		cloned[index] = TestCase{Inputs: cloneInputs(item.Inputs), ExpectedOutput: item.ExpectedOutput}
-	}
-	return cloned
 }
 
 func cloneInputs(inputs []string) []string {

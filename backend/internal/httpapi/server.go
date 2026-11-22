@@ -15,6 +15,7 @@ const MaxRequestBytes = 128 << 10
 
 type Server struct {
 	execution  *execution.Service
+	budget     *execution.Budget
 	programs   programs.Store
 	challenges challenges.Store
 	attempts   attempts.Store
@@ -27,20 +28,20 @@ func NewHandler(store programs.Store, challengeStores ...challenges.Store) http.
 	if len(challengeStores) > 0 {
 		challengeStore = challengeStores[0]
 	}
-	return newHandler(store, challengeStore, nil, nil)
+	return newHandler(store, challengeStore, nil, nil, execution.NewBudget(execution.MaxConcurrentRuns))
 }
 
 func NewHandlerWithAttempts(programStore programs.Store, challengeStore challenges.Store, attemptStore attempts.Store) http.Handler {
-	return newHandler(programStore, challengeStore, attemptStore, nil)
+	return newHandler(programStore, challengeStore, attemptStore, nil, execution.NewBudget(execution.MaxConcurrentRuns))
 }
 
-func NewHandlerWithIdentity(programStore programs.Store, challengeStore challenges.Store, attemptStore attempts.Store, accounts *identity.Service, options IdentityOptions) http.Handler {
-	return newHandler(programStore, challengeStore, attemptStore, &identityHTTP{service: accounts, options: options})
+func NewHandlerWithIdentity(programStore programs.Store, challengeStore challenges.Store, attemptStore attempts.Store, accounts *identity.Service, options IdentityOptions, budget *execution.Budget) http.Handler {
+	return newHandler(programStore, challengeStore, attemptStore, &identityHTTP{service: accounts, options: options}, budget)
 }
 
-func newHandler(programStore programs.Store, challengeStore challenges.Store, attemptStore attempts.Store, accounts *identityHTTP) http.Handler {
+func newHandler(programStore programs.Store, challengeStore challenges.Store, attemptStore attempts.Store, accounts *identityHTTP, budget *execution.Budget) http.Handler {
 	executionService := execution.NewService(func(event caminho.Event) (any, error) { return mapEvent(event), nil })
-	server := &Server{execution: executionService, programs: programStore, challenges: challengeStore,
+	server := &Server{execution: executionService, budget: budget, programs: programStore, challenges: challengeStore,
 		attempts: attemptStore, evaluator: attempts.NewEvaluator(executionService), identity: accounts}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/execute", server.executeRoute)
@@ -48,7 +49,7 @@ func newHandler(programStore programs.Store, challengeStore challenges.Store, at
 	mux.HandleFunc("/api/programs/{id}", server.programByID)
 	mux.HandleFunc("/api/challenges", server.challengesCollection)
 	mux.HandleFunc("/api/challenges/{id}", server.challengeByID)
-	mux.HandleFunc("/api/challenges/{id}/status", server.challengeStatus)
+	mux.HandleFunc("/api/challenges/{id}/evaluate", server.evaluateChallenge)
 	mux.HandleFunc("/api/challenges/{id}/attempts", server.challengeAttempts)
 	mux.HandleFunc("/api/attempts/{id}", server.attemptByID)
 	mux.HandleFunc("/api/attempts/{id}/review", server.attemptReview)

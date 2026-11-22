@@ -26,7 +26,7 @@ func TestMigration004RealConnectionPreservesData(t *testing.T) {
 	}
 	for _, statement := range []string{
 		`INSERT INTO programs VALUES ('p','Nome',' código ','["", "á"]','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
-		`INSERT INTO challenges VALUES ('c','Título','Descrição','var x =','active','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
+		`INSERT INTO challenges VALUES ('c','Somando dois números','Descrição','var x =','active','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
 		`INSERT INTO challenge_test_cases VALUES ('c',0,'["á", ""]','10\n')`,
 		`INSERT INTO attempts VALUES ('a','c','exiba 10','{"title":"Título","cases":["á"]}','completed','[{"status":"passed","output":"10\\n"}]',1,1,'','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
 	} {
@@ -61,6 +61,11 @@ func TestMigration004RealConnectionPreservesData(t *testing.T) {
 	if after := read(db.SQL()); !reflect.DeepEqual(before, after) {
 		t.Fatalf("before=%v after=%v", before, after)
 	}
+	var position int
+	if err := db.SQL().QueryRow(`SELECT template.position FROM challenges c
+        JOIN challenge_catalog_templates template ON template.key = c.catalog_key WHERE c.id = 'c'`).Scan(&position); err != nil || position != 2 {
+		t.Fatalf("catalog position=%d err=%v", position, err)
+	}
 	var enabled, indexCount, versionCount int
 	if err := db.SQL().QueryRow("PRAGMA foreign_keys").Scan(&enabled); err != nil || enabled != 1 {
 		t.Fatalf("foreign_keys=%d err=%v", enabled, err)
@@ -93,7 +98,7 @@ func TestMigration004RealConnectionPreservesData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := db.SQL().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&versionCount); err != nil || versionCount != 10 {
+	if err := db.SQL().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&versionCount); err != nil || versionCount != 12 {
 		t.Fatalf("versions=%d err=%v", versionCount, err)
 	}
 	if after := read(db.SQL()); !reflect.DeepEqual(before, after) {
@@ -142,7 +147,7 @@ func TestMigrationAddsChallengesWithoutChangingPrograms(t *testing.T) {
 		t.Fatalf("program was not preserved: name=%q err=%v", name, err)
 	}
 	var migrations int
-	if err := db.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 10 {
+	if err := db.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 12 {
 		t.Fatalf("migration count=%d err=%v", migrations, err)
 	}
 }

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"time"
 
@@ -94,12 +93,7 @@ func registerRoomExecution(mux *http.ServeMux, manager *rooms.Manager, service *
 			}
 			value, err := manager.UpdateInputs(r.PathValue("id"), bearer(r), *request.Revision, values)
 			if err != nil {
-				var limit *execution.InputLimitError
-				if errors.As(err, &limit) {
-					writeError(w, 413, limit.Code, limit.Message)
-				} else {
-					writeRoomError(w, err)
-				}
+				writeRoomError(w, err)
 				return
 			}
 			writeJSON(w, 200, roomInputsDTO{value.Revision, value.Values})
@@ -184,6 +178,37 @@ func registerRoomExecution(mux *http.ServeMux, manager *rooms.Manager, service *
 		writeJSON(w, 200, roomExecutionDTO{roomExecutionStatus(value.Status), roomExecutionSnapshotDTO{
 			value.Snapshot.Source, value.Snapshot.SourceHash, value.Snapshot.Inputs, value.Snapshot.InputsRevision,
 		}, result})
+	})
+	mux.HandleFunc("/api/rooms/{id}/executions/{executionId}/continue", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			methodNotAllowed(w, "POST")
+			return
+		}
+		var request struct {
+			Value *string `json:"value"`
+		}
+		if !readRoomJSON(w, r, &request) {
+			return
+		}
+		if request.Value == nil {
+			writeError(w, 400, "invalid_request", "Informe a entrada no campo value.")
+			return
+		}
+		token := bearer(r)
+		if _, _, ok := accounts.roomUser(w, r, manager, token); !ok {
+			return
+		}
+		id := r.PathValue("id")
+		status, inputs, err := manager.ContinueExecution(id, token, r.PathValue("executionId"), *request.Value, service.Execute)
+		if err != nil {
+			writeRoomError(w, err)
+			return
+		}
+		w.Header().Set("Location", "/api/rooms/"+id+"/executions/"+status.ID)
+		writeJSON(w, 202, struct {
+			Execution roomExecutionStatusDTO `json:"execution"`
+			Inputs    roomInputsDTO          `json:"inputs"`
+		}{roomExecutionStatus(status), roomInputsDTO{inputs.Revision, inputs.Values}})
 	})
 	mux.HandleFunc("/api/rooms/{id}/executions/{executionId}/cancel", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

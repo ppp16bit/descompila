@@ -13,7 +13,7 @@ import (
 
 func createAttemptWithState(t *testing.T, store *SQLiteStore, snapshot challenges.Challenge, state State) Attempt {
 	t.Helper()
-	created, err := store.Create(t.Context(), snapshot, "exiba 0")
+	created, err := store.Create(t.Context(), snapshot.ID, "exiba 0")
 	if err != nil {
 		t.Fatal(err)
 	}

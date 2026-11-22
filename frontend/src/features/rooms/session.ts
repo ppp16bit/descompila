@@ -4,7 +4,6 @@ import { inputsDraft, mergeInputs, roomExecutionDetails, type InputsDraft, type 
 import { validateExecutionPayload, type ProgramInput } from '../../execution';
 import type { ExecutionState } from '../execution/session';
 export type Role = 'professor' | 'aluno';
-export type RoomOptions = { title?: string };
 export const roleLabel = (role: Role) => role === 'professor' ? 'Professor' : 'Aluno';
 const emptyExecution = (): ExecutionState => ({ phase:'idle', result:null, snapshot:null, message:'' });
 type State = {
@@ -35,16 +34,23 @@ export class RoomSession {
     signal.throwIfAborted(); return result;
   }
   cancelEntry = () => { if(!this.state.membership){this.lifetime.abort();this.lifetime=new AbortController();this.patch({busy:false,message:''});} };
-  abandon = () => { if(this.state.closed)this.reset(); };
-  async enter(name: string, role: Role, accessCode?: string, options?: RoomOptions) {
+  abandon = () => {
+    if (!this.state.closed) return;
+    const membership = this.state.membership;
+    if (membership) {
+      void this.request('/api/rooms/' + encodeURIComponent(membership.roomId) + '/leave', {
+        method: 'POST', keepalive: true, headers: { Authorization: 'Bearer ' + membership.resumeToken },
+      }).catch(() => {});
+    }
+    this.reset();
+  };
+  async enter(name: string, role: Role, accessCode?: string) {
     if (this.state.busy || this.state.membership) return;
     const signal=this.lifetime.signal;
     this.patch({busy:true,message:'',closed:false});
     try {
       const creator=accessCode===undefined;
-      const created=creator?await this.request<{accessCode:string}>('/api/rooms',{
-        method:'POST',signal,...(options ? {headers:{'Content-Type':'application/json'},body:JSON.stringify(options)} : {}),
-      }):null;
+      const created=creator?await this.request<{accessCode:string}>('/api/rooms',{method:'POST',signal}):null;
       signal.throwIfAborted();
       const code=created?.accessCode ?? accessCode!;
       const joined=await this.request<Membership>('/api/rooms/join',{method:'POST',signal:this.lifetime.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({name,accessCode:code})});
@@ -98,8 +104,49 @@ export class RoomSession {
   async execute(){
     if(!this.canExecute())return;
     this.activity++;this.patch({busy:true,message:''});
-    try{const status=await this.api<RoomExecutionStatus>('/executions','POST',{expectedSource:this.doc!.getText('source').toString(),inputsRevision:this.state.draft.revision});this.receiveStatus(status);}
+    try{const status=await this.api<RoomExecutionStatus>('/executions','POST',{expectedSource:this.doc!.getText('source').toString(),inputsRevision:this.state.draft.revision});this.activity++;this.receiveStatus(status);}
     catch(e){this.error(e);}finally{this.patch({busy:false});}
+  }
+  async provideInput(value: string, waitingFor?: string) {
+    if (this.state.busy || this.state.closed || !this.state.membership) return false;
+    if (waitingFor === undefined) {
+      this.editInputs([...this.state.draft.items, { id: this.nextInputID(), value }]);
+      await this.saveInputs();
+      return true;
+    }
+
+    if (waitingFor !== this.state.status?.id) {
+      this.patch({ message: 'A execução da sala mudou. Confira o resultado mais recente.' });
+      return false;
+    }
+    if (!this.canExecute()) {
+      this.patch({ message: 'Sincronize a sala e confira as entradas compartilhadas antes de responder.' });
+      return false;
+    }
+
+    const signal = this.lifetime.signal;
+    this.activity++;
+    this.patch({ busy: true, message: '' });
+    try {
+      const result = await this.api<{ execution: RoomExecutionStatus; inputs: SharedInputs }>(
+        `/executions/${encodeURIComponent(waitingFor)}/continue`, 'POST', { value },
+      );
+      this.activity++;
+      this.receiveInputs(result.inputs);
+      this.receiveStatus(result.execution);
+      return true;
+    } catch (error) {
+      if (!signal.aborted) {
+        if (error instanceof RoomError && (error.code === 'source_conflict' || error.code === 'inputs_revision_conflict')) {
+          this.patch({ message: 'O código ou as entradas mudaram. Execute a versão atual antes de responder.' });
+        } else {
+          this.error(error);
+        }
+      }
+      return false;
+    } finally {
+      if (!signal.aborted) this.patch({ busy: false });
+    }
   }
   canExecute(){return !this.stopped&&!!this.doc&&!!this.state.membership&&!this.state.closed&&!this.state.blocked&&this.state.connection==='Conectado'&&!this.state.busy&&!this.state.draft.dirty&&!this.state.draft.conflict&&this.state.status?.state!=='running'&&this.state.status?.state!=='cancelling';}
   async cancel(){const id=this.state.status?.id;if(!id||this.state.status?.state==='finished')return;this.activity++;

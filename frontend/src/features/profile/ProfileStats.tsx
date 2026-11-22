@@ -2,9 +2,9 @@ import { useId } from 'react';
 import { useResource } from '../../lib/api/useResource';
 import { personalProgress } from '../progress/api';
 
-export function ProfileStats({ accountId }: { accountId?: string } = {}) {
+export function ProfileStats({ accountId }: { accountId: string }) {
   const id = useId();
-  const progress = useResource(accountId ?? null, signal => personalProgress(signal));
+  const progress = useResource(accountId, signal => personalProgress(accountId, signal));
   const summary = progress.value?.summary;
   const solved = summary?.solvedChallengeCount;
   const ratio = summary && summary.challengeCount > 0 ? solved! / summary.challengeCount : 0;
@@ -32,7 +32,6 @@ export function ProfileStats({ accountId }: { accountId?: string } = {}) {
       </div>
       {progress.loading && <p className="profile-stats-empty" role="status">Carregando progresso…</p>}
       {progress.error && <p className="profile-stats-empty" role="alert">{progress.error} <button onClick={progress.retry}>Tentar novamente</button></p>}
-      {!accountId && <p className="profile-stats-empty">Sem resultados disponíveis</p>}
     </section>
   </div>;
 }

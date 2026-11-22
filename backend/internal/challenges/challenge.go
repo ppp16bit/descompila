@@ -28,8 +28,14 @@ type Challenge struct {
 	InitialSource string
 	Status        Status
 	TestCases     []TestCase
+	Examples      []ExampleExplanation `json:",omitempty"`
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+}
+
+type Page struct {
+	Items []Summary
+	Total int
 }
 
 type Summary struct {

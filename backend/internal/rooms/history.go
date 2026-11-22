@@ -10,10 +10,8 @@ import (
 )
 
 var (
-	ErrClosed    = errors.New("room closed")
-	ErrForbidden = errors.New("room management not permitted")
-	ErrTitle     = errors.New("invalid room title")
-	ErrStorage   = errors.New("room history unavailable")
+	ErrClosed = errors.New("room closed")
+	ErrTitle  = errors.New("invalid room title")
 )
 
 type CreateOptions struct {
@@ -27,21 +25,6 @@ type Record struct {
 	ClosedAt                           *time.Time
 }
 
-type HistoryStore interface {
-	CreateRoom(context.Context, Record) error
-	EndRoom(context.Context, string, string, string, time.Time) error
-	GetRoom(context.Context, string) (Record, error)
-	ListOwned(context.Context, string, int, int) ([]Record, error)
-	CreateExecution(context.Context, string, RoomExecution) error
-	FinishExecution(context.Context, string, RoomExecution) error
-	GetExecution(context.Context, string, string) (RoomExecution, error)
-	ListExecutions(context.Context, string, int, int) ([]ExecutionStatus, error)
-}
-
-func storageContext() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), 5*time.Second)
-}
-
 func validateTitle(title string) (string, error) {
 	title = strings.TrimSpace(title)
 	if !utf8.ValidString(title) || utf8.RuneCountInString(title) > 100 || strings.ContainsFunc(title, unicode.IsControl) {
@@ -50,116 +33,76 @@ func validateTitle(title string) (string, error) {
 	return title, nil
 }
 
-// No CRDT state or participation token is restored from history. A restarted
-// server uses new rooms/instances; old records are accessible only by the owner.
-func (m *Manager) OwnedRooms(ctx context.Context, userID string, limit, offset int) ([]Record, error) {
-	if userID == "" {
-		return nil, ErrForbidden
+func (m *Manager) ownedRoomLocked(id, userID string) (*room, error) {
+	if m.stopped {
+		return nil, ErrUnavailable
 	}
-	if m.history == nil {
-		return nil, ErrStorage
+	r := m.rooms[id]
+	if r == nil || userID == "" || r.record.OwnerUserID != userID {
+		return nil, ErrNotFound
 	}
-	if err := m.checkPersistence("", ""); err != nil {
-		return nil, err
-	}
-	return m.history.ListOwned(ctx, userID, limit, offset)
+	return r, nil
 }
 
-func (m *Manager) ownedRecord(ctx context.Context, id, userID string) (Record, error) {
-	if m.history == nil || userID == "" {
-		return Record{}, ErrNotFound
+func (m *Manager) roomHistoryLocked(id, token, userID string) (*room, error) {
+	if token != "" {
+		r, _, err := m.accountMemberLocked(id, token, userID)
+		return r, err
 	}
-	value, err := m.history.GetRoom(ctx, id)
-	if err != nil {
-		return Record{}, err
-	}
-	if value.OwnerUserID != userID {
-		return Record{}, ErrNotFound
-	}
-	return value, nil
-}
-
-func (m *Manager) OwnedExecution(ctx context.Context, id, userID, executionID string) (RoomExecution, error) {
-	if _, err := m.ownedRecord(ctx, id, userID); err != nil {
-		return RoomExecution{}, err
-	}
-	if err := m.checkPersistence(id, executionID); err != nil {
-		return RoomExecution{}, err
-	}
-	return m.history.GetExecution(ctx, id, executionID)
+	return m.ownedRoomLocked(id, userID)
 }
 
 func (m *Manager) ExecutionHistory(ctx context.Context, id, token, userID string, limit, offset int) ([]ExecutionStatus, error) {
-	if m.history == nil {
-		return nil, ErrStorage
-	}
-	if token != "" {
-		if _, err := m.CheckAccount(id, token, userID); err != nil {
-			return nil, err
-		}
-	} else if _, err := m.ownedRecord(ctx, id, userID); err != nil {
-		return nil, err
-	}
-	if err := m.checkPersistence(id, ""); err != nil {
-		return nil, err
-	}
-	return m.history.ListExecutions(ctx, id, limit, offset)
-}
-
-func (m *Manager) checkPersistence(id, executionID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// A background write failure can outlive the runtime room. Keep history and
-	// new admissions unavailable until recovery, rather than expose an orphaned
-	// 'running' record as if it still had a worker after expiry.
-	if m.storageErr != nil {
-		return errors.Join(ErrStorage, m.storageErr)
+	m.sweepLocked(m.now())
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	if r := m.rooms[id]; r != nil && r.execution != nil && (executionID == "" || r.execution.Status.ID == executionID) {
-		return r.execution.storageErr
+	r, err := m.roomHistoryLocked(id, token, userID)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	items := make([]ExecutionStatus, 0)
+	if r.execution == nil || offset > len(r.pastExecutions) {
+		return items, nil
+	}
+	if offset == 0 {
+		items = append(items, copyStatus(r.execution.Status))
+	}
+	for index := len(r.pastExecutions) - max(1, offset); index >= 0 && len(items) < limit; index-- {
+		items = append(items, copyStatus(r.pastExecutions[index].Status))
+	}
+	return items, nil
 }
 
 func (m *Manager) CloseRoom(ctx context.Context, id, userID string) (Record, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.stopped {
-		return Record{}, ErrUnavailable
-	}
 	m.sweepLocked(m.now())
-	r := m.rooms[id]
-	if r == nil {
-		value, err := m.ownedRecord(ctx, id, userID)
-		if err != nil {
-			return Record{}, err
-		}
-		if value.State == "open" {
-			return Record{}, ErrUnavailable
-		}
-		return value, nil
+	if err := ctx.Err(); err != nil {
+		return Record{}, err
 	}
-	if userID == "" || r.record.OwnerUserID != userID {
-		return Record{}, ErrNotFound
+	r, err := m.ownedRoomLocked(id, userID)
+	if err != nil {
+		return Record{}, err
 	}
 	if r.record.State != "open" {
 		return copyRecord(r.record), nil
 	}
 	closed := m.now().UTC()
-	if m.history != nil {
-		if err := m.history.EndRoom(ctx, id, "closed", "owner_closed", closed); err != nil {
-			return Record{}, errors.Join(ErrStorage, err)
-		}
+	m.endRoomLocked(r, closed)
+	if len(r.members) == 0 {
+		m.discardLocked(r, "owner_closed")
 	}
-	m.endRoomLocked(r, "closed", "owner_closed", closed)
 	return copyRecord(r.record), nil
 }
 
-func (m *Manager) endRoomLocked(r *room, state, reason string, at time.Time) {
+func (m *Manager) endRoomLocked(r *room, at time.Time) {
 	notifyMessagesLocked(r)
 	r.lastSource, _ = r.doc.Source()
-	r.record.State, r.record.Reason, r.record.ClosedAt = state, reason, &at
-	cancelExecution(r, reason)
+	r.record.State, r.record.Reason, r.record.ClosedAt = "closed", "owner_closed", &at
+	cancelExecution(r, "owner_closed")
 	r.doc.Close()
 	r.emptyAt = at
 }

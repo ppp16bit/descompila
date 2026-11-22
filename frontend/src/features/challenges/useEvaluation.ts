@@ -9,8 +9,9 @@ export type Evaluation = {
   message: string;
   submitting: boolean;
   total: number;
+  passed: number;
 };
-const idle: Evaluation = { phase: 'idle', outcomes: [], attemptId: null, message: '', submitting: false, total: 0 };
+const idle: Evaluation = { phase: 'idle', outcomes: [], attemptId: null, message: '', submitting: false, total: 0, passed: 0 };
 
 export function useEvaluation() {
   const [state, setState] = useState(idle);
@@ -28,31 +29,27 @@ export function useEvaluation() {
     stop();
     setState(current => ({ ...current, phase: 'cancelled', message: current.submitting
       ? 'Consulta cancelada. O servidor pode ter registrado a tentativa.'
-      : 'Testes cancelados. Os resultados recebidos foram preservados.' }));
+      : 'Testes cancelados.' }));
   }
 
-  async function evaluate(challengeId: string, source: string, cases: TestCase[], submitting: boolean) {
+  async function evaluate(challengeId: string, source: string, customCases: TestCase[], submitting: boolean) {
     if (pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
     const { signal } = controller;
-    const snapshot = cases.map(item => ({ inputs: [...item.inputs], expectedOutput: item.expectedOutput }));
-    setState({ ...idle, phase: 'running', total: snapshot.length, submitting });
+    setState({ ...idle, phase: 'running', submitting });
     try {
-      if (submitting) {
-        const { attemptId, outcomes, interrupted } = await submitSolution(challengeId, source, signal);
-        signal.throwIfAborted();
-        setState({
-          ...idle, phase: interrupted ? 'error' : 'finished', submitting, total: outcomes.length, outcomes, attemptId,
-          message: interrupted ? 'A tentativa foi registrada com os resultados parciais disponíveis.' : 'Solução enviada e avaliada.',
-        });
-      } else {
-        await testSolution(source, snapshot, signal, item => {
-          setState(current => ({ ...current, outcomes: [...current.outcomes, item] }));
-        });
-        signal.throwIfAborted();
-        setState(current => ({ ...current, phase: 'finished' }));
-      }
+      const result = submitting
+        ? await submitSolution(challengeId, source, signal)
+        : await testSolution(challengeId, source, customCases, signal);
+      signal.throwIfAborted();
+      const message = result.interrupted
+        ? (submitting ? 'A tentativa foi registrada com os resultados parciais disponíveis.' : result.message || 'A avaliação foi interrompida.')
+        : (submitting ? 'Solução enviada e avaliada.' : '');
+      setState({
+        phase: result.interrupted ? 'error' : 'finished', submitting, total: result.totalCount, passed: result.passedCount,
+        outcomes: result.outcomes, attemptId: result.attemptId, message,
+      });
     } catch (failure) {
       if (!signal.aborted) setState(current => ({ ...current, phase: 'error', message:
         failure instanceof Error && !(failure instanceof TypeError)

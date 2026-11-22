@@ -111,6 +111,60 @@ func TestSharedInputsRevisionAndPreservation(t *testing.T) {
 	}
 }
 
+func TestReplyToRoomInputLeavesStateUntouchedAfterConflict(t *testing.T) {
+	for _, scenario := range []struct {
+		name string
+		want error
+	}{
+		{"source", ErrSourceConflict},
+		{"inputs", ErrInputsConflict},
+		{"busy", execution.ErrBusy},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			m, _ := testManager(t)
+			m.executionBudget = execution.NewBudget(1)
+			room, person := membership(t, m)
+			const source = "var nome: texto\nleia nome\nexiba nome"
+			setRoomSource(t, m, room.RoomID, source)
+			execute := service().Execute
+			waiting, err := m.StartExecution(room.RoomID, person.ResumeToken, source, 0, execute)
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitExecution(t, m, room.RoomID)
+			switch scenario.name {
+			case "source":
+				setRoomSource(t, m, room.RoomID, "exiba 0")
+			case "inputs":
+				if _, err := m.UpdateInputs(room.RoomID, person.ResumeToken, 0, []string{"alterada"}); err != nil {
+					t.Fatal(err)
+				}
+			case "busy":
+				release := m.executionBudget.TryAcquire()
+				if release == nil {
+					t.Fatal("finished execution kept its slot")
+				}
+				defer release()
+			}
+			before, err := m.GetInputs(room.RoomID, person.ResumeToken)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := m.ContinueExecution(room.RoomID, person.ResumeToken, waiting.ID, "resposta", execute); !errors.Is(err, scenario.want) {
+				t.Fatalf("want %v, got %v", scenario.want, err)
+			}
+			after, err := m.GetInputs(room.RoomID, person.ResumeToken)
+			if err != nil || !reflect.DeepEqual(before, after) {
+				t.Fatalf("rejected reply changed inputs: before=%+v after=%+v err=%v", before, after, err)
+			}
+			current, err := m.CurrentExecution(room.RoomID, person.ResumeToken)
+			if err != nil || current == nil || current.ID != waiting.ID || current.State != "finished" {
+				t.Fatalf("rejected reply changed execution: %+v, %v", current, err)
+			}
+		})
+	}
+}
+
 func TestSharedExecutionAdmissionSnapshotAndCancellation(t *testing.T) {
 	m, _ := testManager(t)
 	r, a := membership(t, m)

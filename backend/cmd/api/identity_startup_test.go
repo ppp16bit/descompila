@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/ppp16bit/tcc-project/backend/internal/database"
-	"github.com/ppp16bit/tcc-project/backend/internal/rooms"
 )
 
 func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
@@ -34,15 +33,15 @@ func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	history := rooms.NewSQLite(seed)
-	if err := history.CreateRoom(ctx, rooms.Record{ID: "orphan-room", InstanceID: "previous-instance", CreatedAt: time.Now().UTC()}); err != nil {
-		t.Fatal(err)
-	}
-	if err := history.CreateExecution(ctx, "orphan-room", rooms.RoomExecution{
-		Status:   rooms.ExecutionStatus{ID: "orphan-run", ParticipantID: "guest", ParticipantName: "Original", CreatedAt: time.Now().UTC()},
-		Snapshot: rooms.ExecutionSnapshot{Source: "# snapshot original", Inputs: []string{}},
-	}); err != nil {
-		t.Fatal(err)
+	for _, query := range []string{
+		`INSERT INTO room_records (id,instance_id,title,state,created_at)
+		 VALUES ('orphan-room','previous-instance','','open','2026-01-01T00:00:00Z')`,
+		`INSERT INTO room_executions (id,room_id,participant_id,participant_name,state,snapshot_json,created_at)
+		 VALUES ('orphan-run','orphan-room','guest','Original','running','{}','2026-01-01T00:00:00Z')`,
+	} {
+		if _, err := seed.SQL().ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := seed.Close(); err != nil {
 		t.Fatal(err)
@@ -67,7 +66,7 @@ func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
 		defer close(addresses)
 		scanner := bufio.NewScanner(logs)
 		for scanner.Scan() {
-			_, tail, found := strings.Cut(scanner.Text(), "Caminho API em ")
+			_, tail, found := strings.Cut(scanner.Text(), "Caminho API listening on ")
 			if found {
 				address, _, _ := strings.Cut(tail, " ")
 				addresses <- address
@@ -112,22 +111,26 @@ func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
 		t.Fatal("login was not composed in cmd/api", response.StatusCode)
 	}
 	cookie := response.Cookies()[0]
-	response, err = client.Post(address+"/api/challenges", "application/json", strings.NewReader(`{"title":"Dobro","description":"Mostre 10.","initialSource":"","testCases":[{"inputs":[],"expectedOutput":"10\n"}]}`))
+	response, err = client.Get(address + "/api/challenges")
 	if err != nil {
 		t.Fatal(err)
 	}
 	data, err = io.ReadAll(response.Body)
 	response.Body.Close()
-	if err != nil || response.StatusCode != 201 {
-		t.Fatal("challenge creation", response.StatusCode, string(data), err)
+	if err != nil || response.StatusCode != 200 {
+		t.Fatal("catalog list", response.StatusCode, string(data), err)
 	}
-	var challenge struct {
-		ID string `json:"id"`
+	var catalog struct {
+		Total int `json:"total"`
+		Items []struct {
+			ID    string `json:"id"`
+			Title string `json:"title"`
+		} `json:"items"`
 	}
-	if err := json.Unmarshal(data, &challenge); err != nil {
-		t.Fatal(err)
+	if err := json.Unmarshal(data, &catalog); err != nil || catalog.Total != 17 || len(catalog.Items) != 17 || catalog.Items[0].Title != "Olá, mundo" {
+		t.Fatal("startup catalog", string(data), err)
 	}
-	request, err := http.NewRequest("POST", address+"/api/challenges/"+challenge.ID+"/attempts", strings.NewReader(`{"source":"exiba 10"}`))
+	request, err := http.NewRequest("POST", address+"/api/challenges/"+catalog.Items[0].ID+"/attempts", strings.NewReader(`{"source":"exiba \"Olá, mundo\""}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +191,7 @@ func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
 		} `json:"summary"`
 	}
 	if err := json.Unmarshal(callAPI("GET", "/api/me/progress", "", "", 200), &progress); err != nil ||
-		progress.Summary.ChallengeCount != 1 || progress.Summary.SolvedChallengeCount != 1 || progress.Summary.Counts.PassedAttemptCount != 1 {
+		progress.Summary.ChallengeCount != catalog.Total || progress.Summary.SolvedChallengeCount != 1 || progress.Summary.Counts.PassedAttemptCount != 1 {
 		t.Fatal("cmd/api did not expose progress from the real attempt", progress, err)
 	}
 	var defaultLayout struct {
@@ -258,28 +261,26 @@ func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
 		t.Fatal("main did not finish shared execution")
 	}
 	callAPI("POST", base+"/close", "", "", 200)
-	// Inspect only this test's DB: proves cmd/api uses durable storage rather
-	// than an isolated test handler with an in-memory manager.
+	callAPI("POST", base+"/leave", membership.ResumeToken, "", 204)
+	callAPI("GET", base+"/messages", membership.ResumeToken, "", 404)
+	callAPI("GET", "/api/rooms/owned", "", "", 404)
+	callAPI("GET", "/api/rooms/orphan-room/history", "", "", 404)
+
+	// The real process leaves old room records alone and writes no new ones.
 	check, err := database.OpenSQLite(ctx, databasePath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer check.Close()
-	history = rooms.NewSQLite(check)
-	stored, err := history.GetExecution(ctx, room.RoomID, run.ID)
-	if err != nil || stored.Status.UserID != registered.User.ID || stored.Status.State != "finished" || stored.Result == nil {
-		t.Fatal("room persistence missing from main", stored, err)
-	}
-	closed, err := history.GetRoom(ctx, room.RoomID)
-	if err != nil || closed.State != "closed" || closed.OwnerUserID != registered.User.ID {
-		t.Fatal(closed, err)
-	}
-	messages, err := history.ListMessages(ctx, room.RoomID, 0, 20)
-	if err != nil || len(messages.Items) != 1 || messages.Items[0].ID != sent.Message.ID || messages.Items[0].Text != "Mensagem real da API" || messages.Items[0].UserID != registered.User.ID {
-		t.Fatal("main did not persist chat", messages, err)
-	}
-	orphan, err := history.GetExecution(ctx, "orphan-room", "orphan-run")
-	if err != nil || orphan.Status.State != "interrupted" || orphan.Status.CancellationReason != "server_restarted" || orphan.Result != nil || orphan.Snapshot.Source != "# snapshot original" {
-		t.Fatal("startup recovery missing from main", orphan, err)
+	var roomCount, runCount, messageCount int
+	var roomState, runState string
+	err = check.SQL().QueryRowContext(ctx, `SELECT
+		(SELECT count(*) FROM room_records),
+		(SELECT count(*) FROM room_executions),
+		(SELECT count(*) FROM room_messages),
+		(SELECT state FROM room_records WHERE id='orphan-room'),
+		(SELECT state FROM room_executions WHERE id='orphan-run')`).Scan(&roomCount, &runCount, &messageCount, &roomState, &runState)
+	if err != nil || roomCount != 1 || runCount != 1 || messageCount != 0 || roomState != "open" || runState != "running" {
+		t.Fatal("temporary rooms changed SQLite room data", roomCount, runCount, messageCount, roomState, runState, err)
 	}
 }

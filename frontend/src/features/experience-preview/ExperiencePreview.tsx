@@ -6,7 +6,7 @@ import { useExecution } from '../execution/useExecution';
 import { resultLabel, stages } from '../execution/results';
 import { LocalProfile } from '../profile/LocalProfile';
 import { useAccount } from '../access/AccountProvider';
-import { LocalBoard } from '../board/LocalBoard';
+import { BoardPanel } from '../board/BoardPanel';
 import { RoomChat } from '../chat/RoomChat';
 import { createExecutionPayload, inputValues, type ProgramInput } from '../../execution';
 import { ConsolePreview } from './ConsolePreview';
@@ -30,10 +30,10 @@ import { initialSource, type Mode } from './model';
 import './experience.css';
 import '../../styles/miasma-workspace.css';
 import { useWorkspaceLayout, type LayoutPreset, type RailMotion } from '../workspace-layout/useWorkspaceLayout';
-import { LayoutMenu } from '../workspace-layout/LayoutMenu';
+import { LayoutMenu, layoutsByContext } from '../workspace-layout/LayoutMenu';
 import { Divider } from '../workspace-layout/Divider';
-import { DockHandle, DockTargets } from '../workspace-layout/DockControls';
-import { defaultLayout, type PanelId } from '../workspace-layout/model';
+import { DockHandle, DockPreview, usePanelDrag } from '../workspace-layout/DockControls';
+import { defaultLayout, MAX_RAIL_WIDTH, MIN_RAIL_WIDTH, type DockEdge, type PanelId } from '../workspace-layout/model';
 import { useLayoutPreference } from '../workspace-layout/useLayoutPreference';
 import type { LayoutPreference } from '../workspace-layout/preferences';
 import { panelIds } from '../workspace-layout/motion';
@@ -41,7 +41,7 @@ import '../workspace-layout/workspace-layout.css';
 
 export default function ExperiencePreview() {
   const account = useAccount()?.session?.user;
-  const [collapsed, setCollapsed] = useState(true), [mode, setMode] = useState<Mode>('free');
+  const [mode, setMode] = useState<Mode>('free');
   const [contextOpen, setContextOpen] = useState(false), [list, setList] = useState(false);
   const [challengePosition, setChallengePosition] = useState<number | null>(null);
   const requestedChallenge = useRef<{id:string;position:number} | null>(null), activeChallenge = useRef<Challenge | null>(null);
@@ -54,29 +54,33 @@ export default function ExperiencePreview() {
   const [menu, setMenu] = useState(false), [boardOpen, setBoardOpen] = useState(false), [chatOpen, setChatOpen] = useState(false);
   const room = useRoom();
   const [entry, setEntry] = useState<'create' | 'join' | null>(null);
-  const [history, setHistory] = useState<'live' | 'owned' | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [endConfirm, setEndConfirm] = useState(false);
   const [roomSource, setRoomSource] = useState('');
   const [sharedTab, setSharedTab] = useState<ExecutionTab>('Saída');
   const liveRoom = mode === 'room' && !!room.state.membership;
+  const roomTools = liveRoom && !room.state.closed;
   const connected = liveRoom && room.state.connection === 'Conectado';
   const roomRunning = liveRoom && (room.state.status?.state === 'running' || room.state.status?.state === 'cancelling');
   const changes = snapshotChanges(run.snapshot, source, inputValues(inputs));
   const waiting = run.result?.error?.code === 'input_exhausted' && !changes.source && !changes.inputs;
   const previousRoomRun = useRef<string | null>(null);
-  const [railWidth, setRailWidth] = useState(56);
+  const [preferredRailWidth, setRailWidth] = useState(MIN_RAIL_WIDTH);
   const [railAnimated, setRailAnimated] = useState(false);
   const [railMotion, setRailMotion] = useState<RailMotion | null>(null);
   const railElement = useRef<HTMLElement>(null);
   const [testsOpen, setTestsOpen] = useState(false);
-  const hiddenPanels: PanelId[] = [];
-  if (!contextOpen) hiddenPanels.push('context');
-  if (!consoleOpen) hiddenPanels.push('console');
-  if (!testsOpen) hiddenPanels.push('tests');
-  if (!diagnosticsOpen) hiddenPanels.push('diagnostics');
-  if (!boardOpen) hiddenPanels.push('board');
-  if (!chatOpen || mode !== 'room') hiddenPanels.push('chat');
-  const layout = useWorkspaceLayout(hiddenPanels, railMotion);
+  const modeLayout = layoutsByContext[mode];
+  const unavailable: PanelId[] = mode === 'room' && !roomTools ? ['board', 'chat'] : [];
+  const availablePanels = modeLayout.panels.filter(panel => !unavailable.includes(panel));
+  const openPanels = { context: contextOpen, editor: true, console: consoleOpen, tests: testsOpen,
+    diagnostics: diagnosticsOpen, board: boardOpen, chat: chatOpen };
+  const hiddenPanels = panelIds.filter(panel => !openPanels[panel] || !modeLayout.panels.includes(panel));
+  const layout = useWorkspaceLayout(hiddenPanels, railMotion, unavailable);
+  const maxRailWidth = Math.max(MIN_RAIL_WIDTH, Math.min(MAX_RAIL_WIDTH, layout.viewportWidth - 96));
+  const railWidth = Math.min(preferredRailWidth, maxRailWidth);
+  const collapsed = railWidth < 120;
+  const panelDrag = usePanelDrag(layout, dock);
   const layoutStorage = useLayoutPreference(account?.id, mode, {
     version: 1, preset: layout.preset, tree: layout.tree, hiddenPanels, railWidth,
   }, applySavedLayout);
@@ -99,33 +103,36 @@ export default function ExperiencePreview() {
     : run.phase === 'running' ? 'Executando' : run.phase === 'local_cancelled' ? 'Consulta cancelada' : 'Execução interrompida';
   const tabs: ResultTab[] = mode === 'challenge' ? ['Console', 'Entradas', 'Testes', 'Resultado', 'Passo a passo'] : ['Console', 'Entradas', 'Passo a passo'];
   function togglePanel(panel: PanelId) {
+    if (!availablePanels.includes(panel)) return;
     const open = !layout.visible(panel);
     layout.customize();
     if (panel === 'context') setContextOpen(open);
     if (panel === 'console') setConsoleOpen(open);
     if (panel === 'tests') setTestsOpen(open);
-    if (panel === 'diagnostics') { if (liveRoom) { setSharedTab('Diagnósticos'); setConsoleOpen(true); } else setDiagnosticsOpen(open); }
+    if (panel === 'diagnostics') setDiagnosticsOpen(open);
     if (panel === 'board') setBoardOpen(open);
-    if (panel === 'chat' && mode === 'room') setChatOpen(open);
+    if (panel === 'chat') setChatOpen(open);
   }
   function applyVisibility(hidden: PanelId[]) {
-    setContextOpen(!hidden.includes('context'));
-    setConsoleOpen(!hidden.includes('console'));
-    setTestsOpen(!hidden.includes('tests'));
-    setDiagnosticsOpen(!hidden.includes('diagnostics'));
-    setBoardOpen(!hidden.includes('board'));
-    setChatOpen(!hidden.includes('chat') && mode === 'room');
+    const shown = (panel: PanelId) => modeLayout.panels.includes(panel) && !hidden.includes(panel);
+    setContextOpen(shown('context'));
+    setConsoleOpen(shown('console'));
+    setTestsOpen(shown('tests'));
+    setDiagnosticsOpen(shown('diagnostics'));
+    setBoardOpen(shown('board'));
+    setChatOpen(shown('chat'));
   }
   function applySavedLayout(saved: LayoutPreference | null) {
-    const hidden: PanelId[] = saved?.hiddenPanels ?? ['console', 'tests', 'diagnostics', 'board', 'chat'];
-    if (!saved && mode === 'free') hidden.push('context');
-    layout.restore(saved?.preset ?? 'default', saved?.tree ?? defaultLayout(), hidden);
+    const previousHidden: PanelId[] = saved?.hiddenPanels ?? ['console', 'tests', 'diagnostics', 'board', 'chat'];
+    const hidden = panelIds.filter(panel => previousHidden.includes(panel) || !modeLayout.panels.includes(panel));
+    const preset = saved && !modeLayout.presets.includes(saved.preset) ? 'custom' : saved?.preset ?? 'default';
+    layout.restore(preset, saved?.tree ?? defaultLayout(), hidden);
     applyVisibility(hidden);
-    const roomForEditor = window.innerWidth <= 700 ? 48 : 200;
-    const width = Math.max(56, Math.min(saved?.railWidth ?? 56, window.innerWidth - roomForEditor));
-    setRailMotion(null); setRailAnimated(false); setRailWidth(width); setCollapsed(width < 120);
+    const width = Math.min(saved?.railWidth ?? MIN_RAIL_WIDTH, MAX_RAIL_WIDTH);
+    setRailMotion(null); setRailAnimated(false); setRailWidth(width);
   }
   function chooseLayout(preset: LayoutPreset) {
+    if (!modeLayout.presets.includes(preset)) return;
     const customHidden = layout.choose(preset);
     if (customHidden) { applyVisibility(customHidden); return; }
     if (preset === 'focus') return;
@@ -135,30 +142,28 @@ export default function ExperiencePreview() {
     setTestsOpen(preset === 'tests' || preset === 'challenge');
     setDiagnosticsOpen(false);
     setBoardOpen(false);
-    setChatOpen(preset === 'room' && mode === 'room');
+    setChatOpen(preset === 'room');
   }
   function restoreLayout() {
     chooseLayout('default');
-    changeRailWidth(56);
+    changeRailWidth(MIN_RAIL_WIDTH);
   }
-  function dockHandle(panel: PanelId) { return <DockHandle panel={panel} onDrag={layout.setDragging}/>; }
+  function dockHandle(panel: PanelId) { return <DockHandle panel={panel} drag={panelDrag}/>; }
   function changeRailWidth(width: number) {
     const canvas = layout.root.current!, rail = railElement.current!;
     setRailMotion({ canvasWidth: canvas.clientWidth, startWidth: rail.getBoundingClientRect().width,
-      targetWidth: width, header: parseFloat(canvas.style.getPropertyValue('--dock-header')),
-      footer: parseFloat(canvas.style.getPropertyValue('--dock-footer')), viewportWidth: window.innerWidth });
+      targetWidth: width, footer: parseFloat(canvas.style.getPropertyValue('--dock-footer')),
+      viewportWidth: window.innerWidth });
     setRailAnimated(true);
-    setCollapsed(width < 120);
     setRailWidth(width);
   }
   function toggleRail() {
-    const reserved = window.innerWidth <= 700 ? 48 : 200;
-    changeRailWidth(collapsed ? Math.min(208, Math.max(120, window.innerWidth - reserved)) : 56);
+    changeRailWidth(collapsed ? Math.min(208, maxRailWidth) : MIN_RAIL_WIDTH);
   }
   useEffect(() => {
     if (collapsed) return;
     const outside = (event: PointerEvent) => {
-      if (window.innerWidth <= 700 && !railElement.current?.contains(event.target as Node)) changeRailWidth(56);
+      if (window.innerWidth <= 700 && !railElement.current?.contains(event.target as Node)) changeRailWidth(MIN_RAIL_WIDTH);
     };
     document.addEventListener('pointerdown', outside);
     return () => document.removeEventListener('pointerdown', outside);
@@ -167,6 +172,10 @@ export default function ExperiencePreview() {
     if (room.state.membership) { setEntry(null); setRoomSource(room.session.doc?.getText('source').toString() ?? ''); }
     else previousRoomRun.current = null;
   }, [room.state.membership?.participantId, room.state.generation]);
+  useEffect(() => {
+    setHistoryOpen(false);
+    setEndConfirm(false);
+  }, [room.state.membership?.participantId]);
   useEffect(() => {
     const text = room.session.doc?.getText('source');
     if (!text) return;
@@ -190,20 +199,20 @@ export default function ExperiencePreview() {
     const escape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
       if (menu) { setMenu(false); menuBox.current?.querySelector('button')?.focus(); }
-      else if (!collapsed && window.innerWidth <= 700) { changeRailWidth(56); railElement.current?.querySelector<HTMLButtonElement>('.rail-toggle')?.focus(); }
+      else if (!collapsed && window.innerWidth <= 700) { changeRailWidth(MIN_RAIL_WIDTH); railElement.current?.querySelector<HTMLButtonElement>('.rail-toggle')?.focus(); }
       else if (diagnosticsOpen) { setDiagnosticsOpen(false); editor.current?.focus(); }
-      else if (chatOpen) { setChatOpen(false); editor.current?.focus(); }
-      else if (boardOpen) { setBoardOpen(false); editor.current?.focus(); }
+      else if (roomTools && chatOpen) { setChatOpen(false); editor.current?.focus(); }
+      else if (roomTools && boardOpen) { setBoardOpen(false); editor.current?.focus(); }
       else if (consoleOpen) { setConsoleOpen(false); executeButton.current?.focus(); }
       else if (contextOpen && matchMedia('(max-width: 1000px)').matches) { setContextOpen(false); }
     };
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
-  }, [menu, diagnosticsOpen, chatOpen, boardOpen, consoleOpen, contextOpen, collapsed]);
-  function showBoard(open: boolean) { layout.customize(); setBoardOpen(open); if (!open) editor.current?.focus(); }
-  function showChat(open: boolean) { layout.customize(); setChatOpen(open); if (!open) editor.current?.focus(); }
+  }, [menu, diagnosticsOpen, chatOpen, boardOpen, consoleOpen, contextOpen, collapsed, roomTools]);
+  function showBoard(open: boolean) { if (open && !roomTools) return; layout.customize(); setBoardOpen(open); if (!open) editor.current?.focus(); }
+  function showChat(open: boolean) { if (open && !roomTools) return; layout.customize(); setChatOpen(open); if (!open) editor.current?.focus(); }
   function reset() { execution.invalidate(); evaluation.clear(); setDiagnosticsOpen(false); setLocation(null); }
-  function changeMode(value: Mode) { challenges.selection.cancel(); requestedChallenge.current=null; layout.customize(); setMode(value); setBoardOpen(false); setChatOpen(false); setContextOpen(value !== 'free'); setConsoleOpen(false); setList(false); setMenu(false); reset(); }
+  function changeMode(value: Mode) { panelDrag.cancel(); challenges.selection.cancel(); requestedChallenge.current=null; layout.customize(); setMode(value); setBoardOpen(false); setChatOpen(false); setTestsOpen(false); setTab('Console'); setContextOpen(value !== 'free'); setConsoleOpen(false); setList(false); setMenu(false); reset(); }
   function start(kind: 'run' | 'example' | 'test' | 'submit' = 'run') {
     if (isBusy || (mode === 'room' && !liveRoom)) return;
     const evaluating = kind === 'test' || kind === 'submit';
@@ -216,7 +225,7 @@ export default function ExperiencePreview() {
     if (liveRoom) { setSharedTab('Saída'); void room.session.execute(); return; }
     if (evaluating && challenge) {
       execution.invalidate();
-      void evaluation.evaluate(challenge.id, source, tests, kind === 'submit');
+      void evaluation.evaluate(challenge.id, source, customTests, kind === 'submit');
     } else {
       evaluation.clear();
       const next = kind === 'example' && challenge
@@ -261,7 +270,8 @@ export default function ExperiencePreview() {
     if (run.phase === 'running') execution.invalidate();
     evaluation.clear();
   }
-  function dock(panel: PanelId, target: PanelId, edge: 'left' | 'right' | 'top' | 'bottom') {
+  function dock(panel: PanelId, target: PanelId, edge: DockEdge) {
+    if (!availablePanels.includes(panel) || !availablePanels.includes(target)) return;
     layout.dock(panel, target, edge);
     for (const id of [panel, target]) {
       if (id === 'context') setContextOpen(true);
@@ -269,7 +279,7 @@ export default function ExperiencePreview() {
       if (id === 'tests') setTestsOpen(true);
       if (id === 'diagnostics') setDiagnosticsOpen(true);
       if (id === 'board') setBoardOpen(true);
-      if (id === 'chat' && mode === 'room') setChatOpen(true);
+      if (id === 'chat') setChatOpen(true);
     }
   }
   function openCatalog() { challenges.selection.cancel(); setList(true); }
@@ -292,35 +302,34 @@ export default function ExperiencePreview() {
     layout.customize(); setChallengePosition(position); setList(false); setContextOpen(true);
     // Selecting a statement never replaces the student's code.
   }
-  return <div className={`learn-app workspace-app workspace-personalizable ${collapsed ? 'rail-collapsed' : ''}`} data-resizing={layout.resizing} data-rail-animated={railAnimated} style={{ '--workspace-rail-width': `${railWidth}px` } as CSSProperties}>
+  return <div className={`learn-app workspace-app workspace-personalizable ${collapsed ? 'rail-collapsed' : ''}`} data-resizing={layout.resizing} data-docking={!!panelDrag.panel} data-rail-animated={railAnimated} style={{ '--workspace-rail-width': `${railWidth}px` } as CSSProperties}>
     <a className="learn-skip" href="#learning-editor">Ir para o editor</a>
     <aside ref={railElement} className="learn-rail" aria-label="Navegação principal">
       <div className="learn-rail-content">
       <a href="/" className="learn-brand" aria-label="Caminho, página inicial"><span className="brand-mark">.cam</span></a>
       <button className="rail-toggle" onClick={toggleRail} aria-label={collapsed ? 'Expandir navegação' : 'Recolher navegação'} aria-expanded={!collapsed} title={collapsed ? 'Expandir navegação' : 'Recolher navegação'}><Icon name="sidebar"/><span>Recolher</span></button>
-      <nav>{([{ id: 'free', label: 'Espaço livre', icon: 'code' }, { id: 'challenge', label: 'Desafios', icon: 'challenge' }, { id: 'room', label: 'Sala ao vivo', icon: 'people' }] as const).map(item => <button key={item.id} title={item.label} aria-label={item.label} aria-current={mode === item.id ? 'page' : undefined} onClick={() => item.id === 'challenge' ? openCatalog() : changeMode(item.id)}><Icon name={item.icon}/><span>{item.label}</span></button>)}
+      <nav>{([{ id: 'free', label: 'Espaço livre', icon: 'code' }, { id: 'challenge', label: 'Desafios', icon: 'challenge' }, { id: 'room', label: 'Sala', icon: 'people' }] as const).map(item => <button key={item.id} title={item.label} aria-label={item.label} aria-current={mode === item.id ? 'page' : undefined} onClick={() => item.id === 'challenge' ? openCatalog() : changeMode(item.id)}><Icon name={item.icon}/><span>{item.label}</span></button>)}
       </nav>
       </div>
       <div className="rail-bottom-controls">
         <a className="rail-home" href="/" aria-label="Home, página inicial" title="Home"><Icon name="home"/><span>Home</span></a>
-        <LayoutMenu placement="rail" icon={<Icon name="layout"/>} selected={layout.preset} choose={chooseLayout} reset={restoreLayout} shown={layout.visible} toggle={togglePanel} dock={dock} storage={layoutStorage} available={panelIds.filter(id => mode === 'room' || id !== 'chat')}/>
+        <LayoutMenu context={mode} placement="rail" icon={<Icon name="layout"/>} selected={layout.preset} choose={chooseLayout} reset={restoreLayout} shown={layout.visible} toggle={togglePanel} dock={dock} storage={layoutStorage} available={availablePanels}/>
         <div className="rail-profile"><LocalProfile expanded={!collapsed}/></div>
       </div>
-    <Divider label="Largura da navegação" axis="horizontal" value={railWidth / 320} style={{ right: -3, top: 0, bottom: 0, width: 6 }} onResizing={layout.setResizing} onChange={(delta, start) => {
-      const reserved = window.innerWidth <= 700 ? 48 : 200;
-      const width = Math.max(56, Math.min(320, window.innerWidth - reserved, start * 320 + delta));
-      setRailMotion(null); setRailAnimated(false); setRailWidth(width); setCollapsed(width < 120);
-    }}/>
+    <Divider label="Largura da navegação" axis="horizontal" value={railWidth} min={MIN_RAIL_WIDTH} max={maxRailWidth}
+      style={{ right: -3, top: 0, bottom: 0, width: 6 }} onResizing={layout.setResizing} onChange={width => {
+        setRailMotion(null); setRailAnimated(false); setRailWidth(width);
+      }}/>
     </aside>
     <main className="learn-main">
-      <div ref={layout.root} style={layout.style} data-layout={layout.preset} data-layout-ready={layout.ready} data-focus={layout.focus} data-compact-editor={layout.compactEditor} className={`learn-layout ${contextOpen ? 'context-is-open' : ''}`}>
-        {mode !== 'room' && <ChallengePreview open={layout.visible('context')} tools={dockHandle('context')} close={() => setContextOpen(false)} openList={openCatalog} challenge={challenges.state.selected} position={challengePosition}/>}
-        {mode === 'room' && <aside className={`learn-context glass ${layout.visible('context') ? 'is-open' : ''}`} aria-label="Sala ao vivo" inert={!layout.visible('context')}>
-          <header className="context-heading">{dockHandle('context')}<span><Icon name="people"/> Sala ao vivo</span>
+      <div ref={layout.root} style={layout.style} data-layout={layout.preset} data-layout-ready={layout.ready} data-focus={layout.focus} data-compact-footer={layout.compactFooter} className={`learn-layout ${contextOpen ? 'context-is-open' : ''}`}>
+        {mode === 'challenge' && <ChallengePreview open={layout.visible('context')} tools={dockHandle('context')} close={() => setContextOpen(false)} openList={openCatalog} challenge={challenges.state.selected} position={challengePosition}/>}
+        {mode === 'room' && <aside className={`learn-context glass ${layout.visible('context') ? 'is-open' : ''}`} aria-label="Sala" inert={!layout.visible('context')}>
+          <header className="context-heading">{dockHandle('context')}<span><Icon name="people"/> Sala</span>
             <button className="icon-button" onClick={() => setContextOpen(false)} aria-label="Recolher sala"><Icon name="sidebar"/></button>
           </header>
           <div className="context-scroll"><div className="room-live-context">{room.state.membership ? <>
-            <RoomHeader session={room.session} onLocate={locateParticipant} onHistory={() => setHistory('live')}
+            <RoomHeader session={room.session} onLocate={locateParticipant} onHistory={() => setHistoryOpen(true)}
               onEnd={account && room.state.room?.ownerUserId === account.id ? () => setEndConfirm(true) : undefined}/>
             <RoomNotice session={room.session}/>
             <button className="secondary-button" onClick={() => {setConsoleOpen(true);setSharedTab('Entradas');}}>Entradas e execução</button>
@@ -329,15 +338,14 @@ export default function ExperiencePreview() {
             <div className="room-entry-actions">
               <button className="primary-button" onClick={() => setEntry('create')}>Criar sala<Icon name="arrow"/></button>
               <button className="secondary-button" onClick={() => setEntry('join')}>Entrar com um código</button>
-              {account && <button className="secondary-button" onClick={() => setHistory('owned')}>Minhas salas</button>}
             </div>
           </>}</div></div>
         </aside>}
         <section className={`learning-stage ${expanded && consoleOpen ? 'console-expanded' : ''}`} aria-label="Ambiente de aprendizagem">
-          <header className="learn-editor-bar"><div className="file-identity">{dockHandle('editor')}{mode !== 'free' && <button className="icon-button" title="Abrir enunciado ou sala" aria-label="Alternar painel lateral" aria-expanded={layout.visible('context')} onClick={() => togglePanel('context')}><Icon name="sidebar"/></button>}<button className="file-tab is-active" onClick={() => showBoard(false)}><Icon name="code"/>main.cam</button>{(mode === 'room' || boardOpen) && <button className={`file-tab ${layout.visible('board') ? 'is-active' : ''}`} aria-expanded={layout.visible('board')} onClick={() => showBoard(!layout.visible('board'))}>Lousa</button>}</div><div className="learn-execute-actions">
+          <header className="learn-editor-bar"><div className="file-identity">{dockHandle('editor')}{mode !== 'free' && <button className="icon-button" title={mode === 'room' ? 'Informações da sala' : 'Enunciado'} aria-label="Alternar painel lateral" aria-expanded={layout.visible('context')} onClick={() => togglePanel('context')}><Icon name="sidebar"/></button>}<button className="file-tab file-tab-source is-active" aria-label="main.cam" title="main.cam" onClick={() => showBoard(false)}><Icon name="code"/><span>main.cam</span></button>{roomTools && <button className={`file-tab file-tab-board ${layout.visible('board') ? 'is-active' : ''}`} aria-label="Lousa" title="Lousa" aria-expanded={layout.visible('board')} onClick={() => showBoard(!layout.visible('board'))}><Icon name="board"/><span>Lousa</span></button>}</div><div className="learn-execute-actions">
             {diagnosticCount > 0 && <button className="diagnostic-trigger icon-button" aria-label="Abrir diagnóstico de execução" title="Abrir diagnósticos da execução" onClick={() => { if(liveRoom){setSharedTab('Diagnósticos');setConsoleOpen(true);}else{setDiagnosticsOpen(true);setContextOpen(false);} }}><Icon name="alert"/><span>{diagnosticCount}</span></button>}
-            {mode === 'room' && <button className="icon-button" aria-label="Abrir chat" title="Chat da sala" aria-expanded={layout.visible('chat')} onClick={() => showChat(!layout.visible('chat'))}><Icon name="chat"/></button>}
-            {isBusy ? <button className="primary-button run-button" onClick={cancel}><Icon name="stop"/>Cancelar</button> : <button className="primary-button run-button" ref={executeButton} disabled={mode === 'room' && (!liveRoom || !room.session.canExecute())} title={mode === 'room' && !connected ? 'Crie ou entre na sala para começar' : 'Executar código'} onClick={() => start()}><Icon name="play"/>Executar</button>}
+            {roomTools && <button className="icon-button" aria-label="Abrir chat" title="Chat da sala" aria-expanded={layout.visible('chat')} onClick={() => showChat(!layout.visible('chat'))}><Icon name="chat"/></button>}
+            {isBusy ? <button className="primary-button run-button" aria-label="Cancelar" title="Cancelar execução" onClick={cancel}><Icon name="stop"/><span>Cancelar</span></button> : <button className="primary-button run-button" aria-label="Executar" ref={executeButton} disabled={mode === 'room' && (!liveRoom || !room.session.canExecute())} title={mode === 'room' && !connected ? 'Crie ou entre na sala para começar' : 'Executar código'} onClick={() => start()}><Icon name="play"/><span>Executar</span></button>}
             <div className="run-menu" ref={menuBox}><button className="icon-button" aria-label="Mais ações" aria-expanded={menu} onClick={() => setMenu(v => !v)}><Icon name="dots"/></button>{menu && <div className="actions-popover glass"><span className="eyebrow">Ações da execução</span>{mode === 'room' ? <>
                 <button onClick={() => {setConsoleOpen(true);setSharedTab('Entradas');setMenu(false);}}>Entradas compartilhadas</button>
                 <button onClick={() => {setConsoleOpen(true);setSharedTab('Saída');setMenu(false);}}>Ver resultado</button>
@@ -356,7 +364,7 @@ export default function ExperiencePreview() {
           <div className="learn-editor-body"><div id="learning-editor" className="learn-code-area"><div className="editor-note"><span className="editor-language">Caminho</span><span>Um lugar para transformar ideias em código.</span></div><CodeEditor key={liveRoom ? `room-${room.state.membership!.participantId}-${room.state.generation}` : 'individual'} initialSource={source} emptyHint="# Bem-vindo! <3" onChange={editCode} location={location} viewRef={editor} collaboration={liveRoom && room.session.doc && room.session.provider ? {doc:room.session.doc,provider:room.session.provider} : undefined} readOnly={liveRoom && (room.state.blocked || room.state.closed)}/></div>{!liveRoom && run.phase!=='idle'&&<div className="editor-bottomline"><span><span className={`state-dot phase-${phase}`}/>{phaseLabel}</span></div>}</div>
           <section className={`bottom-console glass ${layout.visible('console') ? 'is-open' : ''}`} aria-label="Painel de execução" aria-hidden={!layout.visible('console')} inert={!layout.visible('console')}>
             {liveRoom ? <RoomWorkspaceExecution session={room.session} source={roomSource} tab={sharedTab} setTab={setSharedTab} tools={dockHandle('console')} close={() => setConsoleOpen(false)} locate={locate}/> : <>
-            <header className="console-header">{dockHandle('console')}<div className="bottom-tabs" role="tablist" aria-label="Resultados da execução">{tabs.map(item => <button role="tab" key={item} aria-selected={item === tab} tabIndex={item === tab ? 0 : -1} onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const next = tabs[(tabs.indexOf(item) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; setTab(next); e.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)?.focus(); }} data-tab={item} onClick={() => setTab(item)}>{item === 'Console' && <Icon name="terminal"/>}{item}{item === 'Resultado' && outcomes.length > 0 && <span className="tab-count">{outcomes.filter(item => item.status === 'passed').length}/{evaluation.state.total}</span>}</button>)}</div><div className="console-window-actions"><button className="icon-button" aria-label={expanded ? 'Reduzir console' : 'Expandir console'} onClick={() => {
+            <header className="console-header">{dockHandle('console')}<div className="bottom-tabs" role="tablist" aria-label="Resultados da execução">{tabs.map(item => <button role="tab" key={item} aria-selected={item === tab} tabIndex={item === tab ? 0 : -1} onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const next = tabs[(tabs.indexOf(item) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; setTab(next); e.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)?.focus(); }} data-tab={item} onClick={() => setTab(item)}>{item === 'Console' && <Icon name="terminal"/>}{item}{item === 'Resultado' && outcomes.length > 0 && <span className="tab-count">{evaluation.state.passed}/{evaluation.state.total}</span>}</button>)}</div><div className="console-window-actions"><button className="icon-button" aria-label={expanded ? 'Reduzir console' : 'Expandir console'} onClick={() => {
               layout.expandConsole(!expanded);
               if (!expanded) { setContextOpen(false); setTestsOpen(false); setDiagnosticsOpen(false); setBoardOpen(false); setChatOpen(false); }
             }}><Icon name={expanded ? 'collapse' : 'expand'}/></button><button className="icon-button" aria-label="Recolher console" onClick={() => { setConsoleOpen(false); executeButton.current?.focus(); }}><Icon name="close"/></button></div></header>
@@ -370,16 +378,20 @@ export default function ExperiencePreview() {
           </section>
           <footer className="learn-stage-footer"><button className="text-button" aria-expanded={layout.visible('console')} onClick={() => togglePanel('console')}><Icon name="terminal"/>{layout.visible('console') ? 'Recolher console' : 'Abrir console'}<span className={`state-dot phase-${phase}`}/></button>{challenge ? <div><button className="text-button" disabled={isBusy} onClick={() => start('example')}>Executar exemplo</button><button className="secondary-button" disabled={isBusy} onClick={() => start('test')}>Testar solução <Icon name="check"/></button><button className="text-button submit-action" disabled={isBusy || challenge.status !== 'active'} onClick={() => start('submit')}>Enviar solução <Icon name="arrow"/></button></div> : mode === 'room' && <span className="quiet-note">{connected ? 'Sala conectada' : 'Sala desconectada'}</span>}</footer>
         </section>
-        <section className="workspace-board" aria-label="Painel da lousa" hidden={!layout.visible('board')} inert={!layout.visible('board')}>
-          <LocalBoard hidden={!layout.visible('board')} tools={dockHandle('board')} close={() => showBoard(false)}/>
-        </section>
-        <div className="preview-chat workspace-chat" hidden={!layout.visible('chat')} inert={!layout.visible('chat')}>
-          <RoomChat key={room.state.membership?.participantId} membership={room.state.membership} hidden={!layout.visible('chat')} offline={!connected} online={room.state.room?.participants.filter(item => item.connected).length} tools={dockHandle('chat')} close={() => showChat(false)}/>
-        </div>
-        <section className="workspace-tests glass" aria-label="Painel de testes" hidden={!layout.visible('tests')}>
+        {roomTools && room.state.membership && <>
+          <section className="workspace-board" aria-label="Painel da lousa" hidden={!layout.visible('board')} inert={!layout.visible('board')}>
+            <BoardPanel key={room.state.membership.participantId}
+              membership={room.state.membership} connected={connected} provider={room.session.provider ?? undefined}
+              hidden={!layout.visible('board')} tools={dockHandle('board')}/>
+          </section>
+          <div className="preview-chat workspace-chat" hidden={!layout.visible('chat')} inert={!layout.visible('chat')}>
+            <RoomChat key={room.state.membership.participantId} membership={room.state.membership} hidden={!layout.visible('chat')} offline={!connected} online={room.state.room?.participants.filter(item => item.connected).length} tools={dockHandle('chat')} close={() => showChat(false)}/>
+          </div>
+        </>}
+        {mode === 'challenge' && <section className="workspace-tests glass" aria-label="Painel de testes" hidden={!layout.visible('tests')}>
           <header className="context-heading">{dockHandle('tests')}<span>Testes</span><button className="icon-button" aria-label="Recolher testes" onClick={() => setTestsOpen(false)}><Icon name="close"/></button></header>
           <div className="context-scroll"><TestsPreview key={challenge?.id} tests={tests} onAdd={challenge ? addTest : undefined}/></div>
-        </section>
+        </section>}
         <aside className="learn-diagnostics glass" aria-label="Diagnósticos" hidden={!layout.visible('diagnostics')}>
           <header className="context-heading">{dockHandle('diagnostics')}<span><Icon name="alert"/>Diagnósticos</span><button className="icon-button" aria-label="Fechar diagnósticos" onClick={() => { setDiagnosticsOpen(false); editor.current?.focus(); }}><Icon name="close"/></button></header><div className="context-scroll">{diagnosticCount === 0 && <p className="quiet-note">{result && stale ? 'O código mudou. Execute novamente para atualizar os diagnósticos.' : 'Nenhum diagnóstico nesta execução.'}</p>}
             {diagnostics.map(group => group.issues.length > 0 && <section key={group.label} aria-label={group.label}>
@@ -389,21 +401,21 @@ export default function ExperiencePreview() {
               </article>)}
             </section>)}</div>
         </aside>
-        {layout.geometry.dividers.map(divider => <Divider key={divider.id} dividerId={divider.id} label={`Divisória ${divider.id}`} axis={divider.axis} value={divider.ratio}
+        {layout.geometry.dividers.map(divider => <Divider key={divider.id} dividerId={divider.id} label={`Divisória ${divider.id}`} axis={divider.axis}
+          value={divider.ratio * divider.available} min={divider.min} max={divider.max}
           style={{ left:divider.rect.x, top:divider.rect.y, width:divider.rect.width, height:divider.rect.height }} onResizing={layout.setResizing}
-          onChange={(delta, start) => layout.resize(divider.id, start + delta / Math.max(1, (divider.axis === 'horizontal' ? divider.bounds.width : divider.bounds.height) - 6))}/>)}
-        {layout.dragging && <div className="workspace-drop-layer">{Object.entries(layout.geometry.panels).map(([id, rect]) => id !== layout.dragging && <div key={id} style={{position:'absolute',left:rect!.x,top:rect!.y,width:rect!.width,height:rect!.height}}><DockTargets target={id as PanelId} onDock={(target, edge) => dock(layout.dragging!, target, edge)}/></div>)}</div>}
+          onChange={value => layout.resize(divider.id, value / divider.available)}/>)}
+        {panelDrag.preview && <DockPreview preview={panelDrag.preview}/>}
       </div>
     </main>
     {entry && !room.state.membership && <RoomEntry session={room.session} initialCreate={entry === 'create'}
       close={() => {room.session.cancelEntry();setEntry(null);}}/>}
-    {history === 'owned' && account && <RoomHistoryDialog key={account.id} close={() => setHistory(null)}/>}
-    {history === 'live' && room.state.membership && <RoomHistoryDialog key={room.state.membership.participantId}
-      initial={{roomId:room.state.membership.roomId, token:room.state.membership.resumeToken, title:room.state.room?.title}}
-      close={() => setHistory(null)}/>}
+    {liveRoom && historyOpen && room.state.membership && <RoomHistoryDialog key={room.state.membership.participantId}
+      target={{roomId:room.state.membership.roomId, token:room.state.membership.resumeToken, title:room.state.room?.title}}
+      close={() => setHistoryOpen(false)}/>}
     {endConfirm && account && <ChallengeDialog title="Encerrar sala" close={() => setEndConfirm(false)}>
       <div className="workspace-resources">
-        <p>A sala será encerrada para todos. O histórico continuará disponível.</p>
+        <p>A sala será encerrada para todos. O histórico será descartado quando a última pessoa sair.</p>
         {room.state.message && <p role="alert">{room.state.message}</p>}
         <div className="resource-actions">
           <button onClick={() => setEndConfirm(false)}>Cancelar</button>

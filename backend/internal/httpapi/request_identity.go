@@ -71,9 +71,8 @@ func (h *identityHTTP) roomUser(w http.ResponseWriter, r *http.Request, manager 
 	return user, bound, true
 }
 
-// A bounded recheck is used before each incoming CRDT message and periodically
-// by the existing socket writer. No database call runs under a document lock.
-func (h *identityHTTP) socketSessionCheck(r *http.Request, userID string) func() error {
+// Bound the session lookup used at admission and during the socket lifetime.
+func (h *identityHTTP) sessionCheck(r *http.Request, userID string) func() error {
 	token, _ := sessionCookie(r)
 	return func() error {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)

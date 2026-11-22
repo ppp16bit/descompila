@@ -524,10 +524,18 @@ try {
   assert.ok((await rect('.bottom-console')).bottom <= (await rect('.learn-editor-bar')).y + 1, 'menu docks console above editor');
   await preserved(code, draft);
 
-  // Real browser HTML drag events exercise the drag/drop transport and target overlay.
-  await evaluate(`(()=>{window.layoutDragData=new DataTransfer();document.querySelector('[aria-label="Arrastar painel Console"]').dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:window.layoutDragData}));return true})()`);
-  await until(() => evaluate(`Boolean(document.querySelector('[aria-label="Encaixar bottom de Editor"]'))`), 'dock targets');
-  await evaluate(`(()=>{const target=document.querySelector('[aria-label="Encaixar bottom de Editor"]');target.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:window.layoutDragData}));target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:window.layoutDragData}));document.querySelector('[aria-label="Arrastar painel Console"]').dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:window.layoutDragData}));return true})()`);
+  const consoleGrip = await rect('[aria-label="Arrastar painel Console"]');
+  const editorBody = await rect('.learn-editor-body');
+  const dockPointer = (actions: object[]) => send('input.performActions', { context, actions: [{
+    type: 'pointer', id: 'dock-console', parameters: { pointerType: 'mouse' }, actions,
+  }] });
+  await dockPointer([
+    { type: 'pointerMove', x: Math.round(consoleGrip.x + consoleGrip.width / 2), y: Math.round(consoleGrip.y + consoleGrip.height / 2) },
+    { type: 'pointerDown', button: 0 },
+    { type: 'pointerMove', x: Math.round(editorBody.x + editorBody.width / 2), y: Math.round(editorBody.y + editorBody.height * .9) },
+  ]);
+  await until(() => evaluate(`Boolean(document.querySelector('.workspace-dock-preview[data-target=editor][data-edge=bottom]'))`), 'console placement preview');
+  await dockPointer([{ type: 'pointerUp', button: 0 }]);
   await settled();
   assert.ok((await rect('.bottom-console')).y > (await rect('.learn-editor-bar')).y, 'drag/drop docks console below editor');
   assert.equal(await evaluate('document.querySelectorAll(".workspace-drop-layer").length'), 0);

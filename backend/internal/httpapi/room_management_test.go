@@ -26,7 +26,7 @@ func completedOwnedRoom(t *testing.T, h *authorshipAPI, client *http.Client, pat
 	return roomExecutionDTO{}
 }
 
-func TestOwnedRoomHTTPHistoryCloseAndRestart(t *testing.T) {
+func TestRoomHTTPHistoryLastLeaveAndRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "room-history.db")
 	h := newAuthorshipAPI(t, path)
 	owner, a := h.account(t, "Ana", identity.RoleStudent)
@@ -115,37 +115,21 @@ func TestOwnedRoomHTTPHistoryCloseAndRestart(t *testing.T) {
 	if !reflect.DeepEqual(result, read) {
 		t.Fatal(read)
 	}
-	h.close(t)
-	h = newAuthorshipAPI(t, path)
-	read = decodeAuthorship[roomExecutionDTO](t, h.call(t, a, "GET", resultPath, "", nil, 200))
-	if !reflect.DeepEqual(result, read) {
-		t.Fatal("restart changed events/diagnostics/snapshot", read, result)
-	}
-	h.call(t, b, "GET", resultPath, mb.ResumeToken, nil, 404)
-	h.call(t, b, "GET", resultPath, "", nil, 404)
-	h.call(t, a, "GET", base, ma.ResumeToken, nil, 404)
-	ownedBytes := h.call(t, a, "GET", "/api/rooms/owned?limit=1", "", nil, 200)
-	for _, secret := range []string{r.AccessCode, ma.ResumeToken, `"source"`, `"events"`, `"snapshot"`} {
-		if strings.Contains(string(ownedBytes), secret) {
-			t.Fatal("heavy or credential data in summary", string(ownedBytes))
-		}
-	}
-	owned := decodeAuthorship[struct {
-		Items []roomRecordDTO `json:"items"`
-	}](t, ownedBytes)
-	if len(owned.Items) != 1 || owned.Items[0].RoomID != r.RoomID || owned.Items[0].State != "closed" {
-		t.Fatal(owned)
-	}
-	otherOwned := decodeAuthorship[struct {
-		Items []roomRecordDTO `json:"items"`
-	}](t, h.call(t, b, "GET", "/api/rooms/owned", "", nil, 200))
-	if len(otherOwned.Items) != 0 {
-		t.Fatal("foreign owned list", otherOwned)
-	}
 	h.call(t, a, "GET", base+"/history?limit=0", "", nil, 400)
 	h.call(t, a, "GET", base+"/history?offset=-1", "", nil, 400)
-	h.call(t, a, "GET", "/api/rooms/owned?limit=101", "", nil, 400)
+	h.call(t, a, "GET", "/api/rooms/owned", "", nil, 404)
 	h.call(t, a, "DELETE", base+"/history", "", nil, 405)
+
+	h.call(t, b, "POST", base+"/leave", mb.ResumeToken, nil, 204)
+	h.call(t, a, "GET", resultPath, "", nil, 200)
+	h.call(t, guest, "POST", base+"/leave", mg.ResumeToken, nil, 204)
+	h.call(t, a, "GET", resultPath, "", nil, 404)
+	h.call(t, b, "GET", base, mb.ResumeToken, nil, 404)
+	h.call(t, b, "POST", "/api/rooms/join", "", map[string]string{"accessCode": r.AccessCode}, 404)
+
+	h.close(t)
+	h = newAuthorshipAPI(t, path)
+	h.call(t, a, "GET", resultPath, "", nil, 404)
 	h.call(t, a, "POST", "/api/auth/logout", "", nil, 204)
 	h.call(t, a, "GET", resultPath, "", nil, 401)
 }

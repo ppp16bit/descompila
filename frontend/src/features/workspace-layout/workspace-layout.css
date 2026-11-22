@@ -35,7 +35,7 @@
 .workspace-app.learn-app.workspace-personalizable .rail-home:hover { background:#c2c2b008; color:var(--learn-text); }
 .workspace-app.learn-app.workspace-personalizable .rail-layout-trigger { overflow:hidden; }
 .workspace-app.learn-app.workspace-personalizable .learn-main { margin-left:0; }
-.workspace-app.learn-app.workspace-personalizable .learn-layout { overflow-x:hidden; overflow-y:auto; scrollbar-gutter:stable; }
+.workspace-app.learn-app.workspace-personalizable .learn-layout { overflow-x:hidden; overflow-y:auto; scrollbar-gutter:stable; overflow-anchor:none; }
 .workspace-personalizable .learn-layout[data-layout-ready=false] { visibility:hidden; }
 .workspace-personalizable .learn-layout,
 .workspace-personalizable .learn-stage-footer,
@@ -71,8 +71,43 @@
   height:var(--dock-header);
   min-height:0;
   z-index:4;
-  flex-wrap:wrap;
-  align-content:center;
+  container:editor-toolbar / inline-size;
+  flex-wrap:nowrap;
+}
+.workspace-personalizable .learn-editor-bar .file-identity {
+  min-width:0;
+  overflow-x:auto;
+  scrollbar-width:none;
+}
+.workspace-personalizable .learn-editor-bar .learn-execute-actions { flex:none; margin-left:0; }
+.workspace-personalizable .learn-editor-bar :is(.file-identity,.learn-execute-actions) > * { flex:none; white-space:nowrap; }
+.workspace-personalizable .learn-editor-bar .file-tab-board > svg { display:none; }
+.workspace-personalizable .file-identity > button:focus-visible { outline-offset:-2px; }
+@container editor-toolbar (max-width:450px) {
+  .workspace-app.learn-app.workspace-personalizable .learn-editor-bar :is(.file-identity,.learn-execute-actions) { gap:4px; }
+  .workspace-app.learn-app.workspace-personalizable .learn-editor-bar .file-tab { padding-inline:6px; }
+  .workspace-personalizable .learn-editor-bar .file-tab-source > svg { display:none; }
+  .workspace-app.learn-app.workspace-personalizable .learn-editor-bar .icon-button:not(.diagnostic-trigger) { width:28px; padding-inline:4px; }
+  .workspace-app.learn-app.workspace-personalizable .learn-editor-bar .run-button { min-width:0; padding-inline:8px; gap:4px; font-size:12px; }
+  .workspace-personalizable .learn-editor-bar .run-button > svg { width:16px; height:16px; }
+}
+@container editor-toolbar (max-width:400px) {
+  .workspace-personalizable .learn-editor-bar .diagnostic-trigger > span { display:none; }
+  .workspace-app.learn-app.workspace-personalizable .learn-editor-bar .diagnostic-trigger { width:28px; padding-inline:4px; }
+}
+@container editor-toolbar (max-width:340px) {
+  .workspace-personalizable .learn-editor-bar .run-button > span { display:none; }
+  .workspace-app.learn-app.workspace-personalizable .learn-editor-bar .run-button { width:32px; padding-inline:4px; }
+}
+@container editor-toolbar (max-width:285px) {
+  .workspace-app.learn-app.workspace-personalizable .learn-editor-bar :is(.file-identity,.learn-execute-actions) { gap:2px; }
+  .workspace-personalizable .learn-editor-bar .file-tab-source > span { display:none; }
+  .workspace-personalizable .learn-editor-bar .file-tab-source > svg { display:block; }
+  .workspace-app.learn-app.workspace-personalizable .learn-editor-bar .file-tab { padding-inline:5px; }
+}
+@container editor-toolbar (max-width:260px) {
+  .workspace-personalizable .learn-editor-bar .file-tab-board > span { display:none; }
+  .workspace-personalizable .learn-editor-bar .file-tab-board > svg { display:block; }
 }
 .workspace-app.learn-app.workspace-personalizable .learn-editor-body {
   position:absolute;
@@ -199,10 +234,6 @@
   overflow:clip; z-index:1;
 }
 .workspace-app.learn-app.workspace-personalizable .workspace-board .local-board { animation:none; transition:none; }
-.workspace-personalizable .workspace-board .board-tools {
-  display:flex; flex-wrap:wrap; justify-content:center; gap:2px;
-  max-width:calc(100% - 16px);
-}
 .workspace-personalizable .workspace-board .board-view-controls { flex-wrap:wrap; justify-content:flex-end; max-width:100%; }
 @container (min-width:301px) {
   .workspace-personalizable .workspace-chat .chat-presence { order:0; flex-basis:auto; margin-left:auto; }
@@ -247,6 +278,9 @@
 .workspace-personalizable .divider-vertical::after { left:0; right:0; top:2px; height:1px; }
 .workspace-personalizable .workspace-divider:is(:hover,:focus-visible) { background:rgba(156,168,110,.12); }
 .workspace-personalizable .workspace-divider:is(:hover,:focus-visible)::after { background:var(--learn-green); }
+.workspace-personalizable .workspace-divider[data-at-limit=true]:is(:hover,:focus-visible)::after { background:var(--learn-yellow); }
+.workspace-personalizable .workspace-divider[aria-disabled=true] { cursor:default; background:transparent; }
+.workspace-personalizable .workspace-divider[aria-disabled=true]::after { background:var(--learn-line); }
 .workspace-app.learn-app.workspace-personalizable .workspace-dock-handle {
   flex:none;
   width:20px;
@@ -255,8 +289,15 @@
   color:var(--learn-faint);
   cursor:grab;
   font-size:16px;
+  touch-action:none;
+  user-select:none;
 }
-.workspace-personalizable .workspace-dock-handle:active { cursor:grabbing; }
+.workspace-app.learn-app.workspace-personalizable .workspace-dock-handle:hover,
+.workspace-app.learn-app.workspace-personalizable .workspace-dock-handle[data-dragging=true] {
+  color:var(--learn-green);
+  background:color-mix(in srgb,var(--learn-green) 11%,transparent);
+}
+.workspace-app.learn-app.workspace-personalizable .workspace-dock-handle:active { cursor:grabbing; }
 .workspace-personalizable .workspace-layout-menu { position:relative; flex:none; }
 .workspace-app.learn-app.workspace-personalizable .workspace-layout-options {
   position:absolute;
@@ -292,33 +333,32 @@
 .workspace-personalizable .workspace-layout-options select { font-size:11px; padding:4px; width:150px; }
 .workspace-personalizable .workspace-layout-options fieldset > button { margin-top:4px; border:1px solid var(--learn-line); }
 .workspace-personalizable .layout-reset { width:100%; margin-top:10px; font-size:11px; }
-.workspace-personalizable .workspace-drop-layer { position:absolute; inset:0; z-index:40; pointer-events:none; }
-.workspace-personalizable .workspace-dock-targets { position:absolute; inset:4px; pointer-events:none; }
-.workspace-app.learn-app.workspace-personalizable .workspace-dock-targets button {
+.workspace-personalizable[data-docking=true] .learn-layout,
+.workspace-personalizable[data-docking=true] .learn-layout * { cursor:grabbing!important; user-select:none; }
+.workspace-personalizable .workspace-drop-layer {
+  position:fixed; z-index:40; overflow:hidden; pointer-events:none;
+}
+.workspace-personalizable .workspace-dock-preview {
   position:absolute;
-  pointer-events:auto;
-  padding:4px;
-  min-height:30px;
-  border:1px dashed var(--learn-green);
-  background:var(--learn-secondary);
-  color:var(--learn-green);
+  overflow:hidden;
+  padding:10px;
+  border:1px solid color-mix(in srgb,var(--learn-green) 76%,transparent);
+  border-radius:5px;
+  background:color-mix(in srgb,var(--learn-green) 12%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--learn-green) 12%,transparent);
+  animation:workspace-dock-preview-in 140ms ease-out;
 }
-.workspace-personalizable .workspace-dock-targets button:hover { background:#353d29; }
-.workspace-personalizable .dock-target-left { left:0; top:35%; width:25%; height:30%; }
-.workspace-personalizable .dock-target-right { right:0; top:35%; width:25%; height:30%; }
-.workspace-personalizable .dock-target-top { top:0; left:25%; width:50%; height:25%; }
-.workspace-personalizable .dock-target-bottom { bottom:0; left:25%; width:50%; height:25%; }
-.workspace-personalizable [data-compact-editor=true] .learn-stage-footer { align-items:flex-start; flex-direction:column; }
-.workspace-personalizable [data-compact-editor=true] .file-identity { flex:0 0 100%; }
-.workspace-personalizable [data-compact-editor=true] .learn-execute-actions { flex:0 0 100%; flex-wrap:wrap; }
-.workspace-personalizable [data-compact-editor=true] .learn-execute-actions > * { flex-shrink:0; }
-.workspace-app.learn-app.workspace-personalizable [data-compact-editor=true] .learn-stage-footer > div { flex:none; width:auto; }
-.workspace-personalizable [data-compact-editor=true] .workspace-layout-options {
-  position:fixed!important;
-  top:100px!important;
-  right:8px!important;
-  width:min(292px,calc(100vw - 16px))!important;
+.workspace-personalizable .workspace-dock-preview > span {
+  display:inline-flex; gap:8px; align-items:center;
+  max-width:100%; padding:4px 8px;
+  border:1px solid color-mix(in srgb,var(--learn-green) 30%,var(--learn-bg));
+  border-radius:3px; background:var(--learn-secondary);
+  color:var(--learn-text); font:12px/1.4 var(--ws-mono);
 }
+.workspace-personalizable .workspace-dock-preview i { font-style:normal; color:var(--learn-green); }
+@keyframes workspace-dock-preview-in { from { opacity:.62; } to { opacity:1; } }
+.workspace-personalizable [data-compact-footer=true] .learn-stage-footer { align-items:flex-start; flex-direction:column; }
+.workspace-app.learn-app.workspace-personalizable [data-compact-footer=true] .learn-stage-footer > div { flex:none; width:auto; }
 @media(max-width:700px) {
   /* Keep a stable editor width while the navigation opens over the compact rail. */
   .workspace-app.learn-app.workspace-personalizable .learn-rail {
@@ -326,12 +366,9 @@
     max-width:calc(100vw - 48px);
   }
   .workspace-app.learn-app.workspace-personalizable .learn-main { margin-left:56px; }
-  .workspace-app.learn-app.workspace-personalizable .learn-editor-bar { flex-wrap:wrap; align-content:center; gap:0; padding:4px; }
-  .workspace-personalizable .learn-execute-actions { gap:0; }
-  .workspace-personalizable .file-identity { max-width:100%; overflow:auto; }
-  .workspace-personalizable .learn-stage-footer { align-items:flex-start; flex-direction:column; }
-  .workspace-app.learn-app.workspace-personalizable .learn-stage-footer > div { flex:none; width:auto; }
+  .workspace-app.learn-app.workspace-personalizable .learn-editor-bar { gap:4px; padding:4px; }
 }
 @media(prefers-reduced-motion:reduce) {
   .workspace-personalizable *,.workspace-personalizable *::after { transition:none!important; }
+  .workspace-personalizable .workspace-dock-preview { animation:none; }
 }

@@ -64,9 +64,8 @@
 
 .room-chat { width:30.8%; }
 .chat-header strong { font-size:14px; }
-.chat-header,.ws-secondary-header { min-height:var(--ws-toolbar); }
+.chat-header { min-height:var(--ws-toolbar); }
 .workspace-app .chat-close { min-width:36px; min-height:36px; }
-.chat-preview { margin-bottom:16px!important; }
 .room-form { gap:16px; padding:20px; }
 .room-form label { gap:8px; }
 .room-form input,.room-form select { min-height:44px; }

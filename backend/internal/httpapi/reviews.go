@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
 )
@@ -42,7 +41,11 @@ func (s *Server) attemptReview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getAttemptReview(w http.ResponseWriter, r *http.Request) {
-	review, err := s.attempts.GetReview(r.Context(), r.PathValue("id"))
+	user, ok := s.identity.requiredUser(w, r)
+	if !ok {
+		return
+	}
+	review, err := s.attempts.GetReviewForAuthor(r.Context(), r.PathValue("id"), user.ID)
 	if err != nil {
 		writeReviewStoreError(w, err)
 		return
@@ -51,7 +54,7 @@ func (s *Server) getAttemptReview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) putAttemptReview(w http.ResponseWriter, r *http.Request) {
-	user, ok := s.identity.optionalUser(w, r)
+	user, ok := s.identity.requiredUser(w, r)
 	if !ok {
 		return
 	}
@@ -65,18 +68,13 @@ func (s *Server) putAttemptReview(w http.ResponseWriter, r *http.Request) {
 		writeReviewDecodeError(w, err)
 		return
 	}
-	if user != nil {
-		request.ReviewerName = &user.Name
-	}
 	values, validationError := validateReviewRequest(request)
 	if validationError != nil {
 		writeError(w, validationError.status, validationError.code, validationError.message)
 		return
 	}
-	if user != nil {
-		values.ReviewerUserID = user.ID
-	}
-	review, created, err := s.attempts.PutReview(r.Context(), r.PathValue("id"), values)
+	values.ReviewerName, values.ReviewerUserID = user.Name, user.ID
+	review, created, err := s.attempts.PutReviewForAuthor(r.Context(), r.PathValue("id"), values)
 	if err != nil {
 		writeReviewStoreError(w, err)
 		return
@@ -90,13 +88,6 @@ func (s *Server) putAttemptReview(w http.ResponseWriter, r *http.Request) {
 }
 
 func validateReviewRequest(request reviewRequest) (attempts.ReviewValues, *requestValidationError) {
-	if request.ReviewerName == nil {
-		return attempts.ReviewValues{}, &requestValidationError{status: http.StatusBadRequest, code: "missing_reviewer_name", message: "O campo 'reviewerName' é obrigatório e deve ser texto."}
-	}
-	reviewerName := strings.TrimSpace(*request.ReviewerName)
-	if reviewerName == "" || utf8.RuneCountInString(reviewerName) > 100 {
-		return attempts.ReviewValues{}, &requestValidationError{status: http.StatusBadRequest, code: "invalid_reviewer_name", message: "O nome do avaliador deve ter entre 1 e 100 caracteres Unicode."}
-	}
 	if request.Comment == nil {
 		return attempts.ReviewValues{}, &requestValidationError{status: http.StatusBadRequest, code: "missing_comment", message: "O campo 'comment' é obrigatório e deve ser texto."}
 	}
@@ -112,7 +103,7 @@ func validateReviewRequest(request reviewRequest) (attempts.ReviewValues, *reque
 	if *request.Verdict != attempts.VerdictApproved && *request.Verdict != attempts.VerdictNeedsRevision {
 		return attempts.ReviewValues{}, &requestValidationError{status: http.StatusBadRequest, code: "invalid_verdict", message: "O parecer deve ser 'approved' ou 'needs_revision'."}
 	}
-	return attempts.ReviewValues{ReviewerName: reviewerName, Comment: *request.Comment, Verdict: *request.Verdict}, nil
+	return attempts.ReviewValues{Comment: *request.Comment, Verdict: *request.Verdict}, nil
 }
 
 func writeReviewDecodeError(w http.ResponseWriter, err error) {

@@ -1,6 +1,16 @@
 .local-board { position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden; margin:12px; border:1px solid var(--ws-border); border-radius:10px; container-type:inline-size; background:radial-gradient(#393939 1px,transparent 1px) 0 0/22px 22px #202020; }
-.workspace-app .local-board .board-tools { position:absolute; z-index:2; top:12px; left:50%; transform:translateX(-50%); margin:0; max-width:calc(100% - 24px); width:max-content; border-radius:10px; gap:2px; }
-.workspace-app .board-tools button { min-width:36px; padding:6px; }
+.workspace-app .local-board .board-tools {
+ --board-tool-width:36px; --board-color-width:28px;
+ position:absolute; z-index:2; top:12px; left:50%; transform:translateX(-50%);
+ display:flex; flex-wrap:nowrap; align-items:center; justify-content:flex-start;
+ width:max-content; max-width:calc(100% - 16px); margin:0; padding:6px; gap:2px;
+ border-radius:10px; overflow-x:auto; scrollbar-width:none;
+}
+.workspace-app .local-board .board-tools button {
+ flex:none; width:var(--board-tool-width); min-width:var(--board-tool-width); padding:4px;
+}
+.workspace-app .local-board .board-tools button:focus-visible { outline-offset:-2px; }
+.workspace-app .local-board .board-tools .workspace-dock-handle { width:20px; min-width:20px; padding:0; }
 .workspace-app .board-tools button[aria-pressed=true] { color:var(--ws-accent); background:var(--ws-raised); }
 .workspace-app .board-tools .board-attachment { border-left:1px solid var(--ws-border); border-radius:0; margin-left:4px; }
 .board-view-controls { position:absolute; z-index:2; bottom:0; right:0; display:flex; align-items:center; gap:4px; padding:6px; background:var(--ws-surface); border-top:1px solid var(--ws-border); border-left:1px solid var(--ws-border); border-top-left-radius:8px; }
@@ -14,15 +24,48 @@
 .workspace-app .board-canvas g.is-selected { stroke:var(--ws-gold); }
 .workspace-app .board-canvas text { fill:var(--ws-text); stroke:none; font:20px var(--ws-mono); white-space:pre; }
 .board-empty { position:absolute; top:50%; transform:translateY(-50%); inset-inline:12px; text-align:center; color:var(--ws-muted); pointer-events:none; font-size:13px; }
+.board-cursors { position:absolute; inset:0 auto auto 0; z-index:1; overflow:hidden; pointer-events:none; user-select:none; }
+.board-remote-cursor { position:absolute; top:0; left:0; transition:transform 34ms linear; }
+@media (prefers-reduced-motion: reduce) { .board-remote-cursor { transition:none; } }
+.workspace-app .board-remote-cursor > svg {
+  position:absolute;
+  top:-2px;
+  left:-3px;
+  width:15px;
+  height:15px;
+  fill:var(--presence-color,var(--ws-accent));
+  stroke:var(--ws-bg,#202020);
+  stroke-width:1.5;
+  stroke-linejoin:round;
+}
+.board-remote-cursor > span {
+  position:absolute;
+  top:9px;
+  left:11px;
+  box-sizing:border-box;
+  max-width:min(132px,36cqw);
+  padding:3px 6px;
+  border:1px solid var(--presence-color,var(--ws-border));
+  border-color:color-mix(in srgb,var(--presence-color,var(--ws-accent)) 45%,var(--ws-border));
+  border-radius:4px;
+  background:var(--ws-raised,#2b2b27);
+  color:var(--ws-text,#c2c2b0);
+  font:500 11px/14px var(--ws-mono,monospace);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.board-remote-cursor[data-label-left=true] > span { left:auto; right:7px; }
+.board-remote-cursor[data-label-above=true] > span { top:auto; bottom:3px; }
 .board-text-form { position:absolute; z-index:3; bottom:56px; inset-inline:12px; display:flex; flex-wrap:wrap; gap:8px; align-items:end; padding:10px; background:var(--ws-surface); border:1px solid var(--ws-border); border-radius:8px; }
 .board-text-form label { flex:1; min-width:120px; font-size:12px; }
 .board-text-form input { display:block; width:100%; background:var(--ws-bg); color:var(--ws-text); border:1px solid var(--ws-border); padding:8px; border-radius:6px; font:inherit; }
 .local-board .board-upload { z-index:3; }
-@media(max-width:600px) { .workspace-app .local-board .board-tools { top:8px; max-width:calc(100% - 12px); justify-content:center; gap:0; } .workspace-app .board-tools button { min-width:40px; } .ws-secondary-header { flex-wrap:wrap; } .ws-secondary-header > div button { font-size:12px; } }
+@media(max-width:600px) { .workspace-app .local-board .board-tools { top:8px; } }
 
 /* Shapes share one compact slot; the canvas continues behind every control. */
-.board-geometry-control { display:flex; align-items:center; }
-.workspace-app .board-tools .board-shapes-trigger { width:18px; min-width:18px; padding:2px; }
+.board-geometry-control { display:flex; flex:none; align-items:center; }
+.workspace-app .local-board .board-tools .board-shapes-trigger { width:18px; min-width:18px; padding:2px; }
 .board-shapes-trigger svg { width:13px; height:13px; }
 .board-shape-menu { position:absolute; z-index:4; top:70px; left:50%; transform:translateX(-50%); display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; width:min(300px,calc(100% - 24px)); max-height:calc(100% - 90px); overflow:auto; padding:8px; border:1px solid var(--ws-border); border-radius:10px; background:var(--ws-surface); box-shadow:0 10px 24px #0003; }
 .workspace-app .board-shape-menu button { display:flex; align-items:center; gap:8px; min-height:40px; padding:8px; border:0; background:transparent; text-align:left; font-size:12px; }
@@ -30,7 +73,7 @@
 .board-shape-menu button svg { flex:none; }
 .board-shape-menu button { min-width:0; }
 .board-shape-menu button span { min-width:0; overflow-wrap:anywhere; }
-.workspace-app .board-tools .board-color-trigger { width:28px; min-width:28px; padding:5px; }
+.workspace-app .local-board .board-tools .board-color-trigger { width:var(--board-color-width); min-width:var(--board-color-width); padding:2px; }
 .board-color-trigger > span { display:block; width:16px; height:16px; border:1px solid #c2c2b040; border-radius:50%; box-shadow:0 0 0 3px #222222 inset; }
 .board-color-menu { position:absolute; z-index:4; left:50%; transform:translateX(-50%); display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; width:min(290px,calc(100% - 24px)); max-height:calc(100% - 90px); overflow:auto; padding:8px; border:1px solid var(--ws-border); border-radius:10px; background:var(--ws-surface); box-shadow:0 10px 24px #0003; }
 .workspace-app .board-color-menu button { display:flex; flex-direction:column; justify-content:center; gap:7px; min-width:0; min-height:58px; padding:7px 3px; background:transparent; font-size:11px; border:1px solid transparent; }
@@ -71,11 +114,21 @@
  .board-color-menu { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media(max-width:600px) { .board-shape-menu { top:64px; } .workspace-app .local-board .board-upload { top:64px; } }
-@media(max-width:600px) {
- .workspace-app .local-board .board-tools { max-width:calc(100% - 4px); padding:2px; }
- .workspace-app .workspace-board .local-board .board-tools { max-width:calc(100% - 4px); gap:0; }
- .workspace-app .local-board .board-tools button { width:32px; min-width:32px; padding:4px; }
- .workspace-app .local-board .board-tools .board-shapes-trigger { width:18px; min-width:18px; padding:2px; }
- .workspace-app .local-board .board-tools .workspace-dock-handle { width:24px; min-width:24px; }
- .workspace-app .local-board .board-tools .board-color-trigger { width:24px; min-width:24px; padding:4px; }
+.workspace-app .local-board :is(.board-compact-arrow,.board-arrow-option) { display:none; }
+@container (max-width:371px) {
+ .workspace-app .local-board .board-tools {
+  --board-tool-width:28px; --board-color-width:24px; padding:4px; gap:1px;
+ }
+ .workspace-app .local-board .board-tools .board-attachment { margin-left:2px; }
+ .workspace-app .local-board .board-direct-arrow,
+ .workspace-app .local-board .board-geometry-control:has(.board-compact-arrow) .board-geometry-shortcut { display:none; }
+ .workspace-app .local-board .board-compact-arrow { display:grid; place-items:center; }
+ .workspace-app .local-board .board-arrow-option { display:flex; }
+}
+@container (max-width:270px) {
+ .workspace-app .local-board .board-tools {
+  --board-tool-width:25px; --board-color-width:22px;
+  max-width:calc(100% - 8px); padding:3px; gap:0;
+ }
+ .workspace-app .local-board .board-tools .board-attachment { margin-left:0; }
 }

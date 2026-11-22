@@ -7,8 +7,10 @@ type Counts = {
 export type ProgressSummary = { challengeCount: number; solvedChallengeCount: number; counts: Counts };
 type ChallengeProgress = { challengeId: string; title: string; solved: boolean; counts: Counts };
 
-export function personalProgress(signal: AbortSignal, offset = 0) {
-  return accountResource<ResourcePage<ChallengeProgress> & { summary: ProgressSummary }>(
+export async function personalProgress(accountId: string, signal: AbortSignal, offset = 0) {
+  const progress = await accountResource<ResourcePage<ChallengeProgress> & { userId: string; summary: ProgressSummary }>(
     '/api/me/progress?' + pageQuery(offset), signal,
   );
+  if (progress.userId !== accountId) throw new Error('A conta da sessão mudou. Abra o perfil novamente.');
+  return progress;
 }

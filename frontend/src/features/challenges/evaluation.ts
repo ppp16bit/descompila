@@ -1,8 +1,6 @@
 import { apiErrorMessage, isExecutionResult, type ExecutionResult } from '../../api';
-import { validateExecutionPayload } from '../../execution';
-import { executeProgram } from '../../lib/api/execute';
 import { stages } from '../execution/results';
-import { isChallenge, type TestCase } from './api';
+import { isChallenge, isTestCase, type TestCase } from './api';
 
 export const caseLabels = {
   passed: 'passou',
@@ -22,39 +20,46 @@ function outcome(item: TestCase, result: ExecutionResult, status: CaseStatus): C
   return { ...item, status, output: result.output, diagnostics };
 }
 
-export async function testSolution(source: string, tests: TestCase[], signal: AbortSignal, publish: (item: CaseOutcome) => void) {
-  for (const item of tests) {
-    signal.throwIfAborted();
-    const payload = { source, inputs: [...item.inputs] };
-    const issue = validateExecutionPayload(payload);
-    if (issue) {
-      publish({ ...item, status: 'limit_exceeded', output: '', diagnostics: ['Reduza as entradas deste caso.'] });
-      continue;
-    }
-    const result = await executeProgram(payload, signal);
-    signal.throwIfAborted();
-    const status = result.cancelled ? 'cancelled' : !result.succeeded ? 'execution_error'
-      : result.output === item.expectedOutput ? 'passed' : 'wrong_output';
-    publish(outcome(item, result, status));
-  }
+export function testSolution(challengeId: string, source: string, customCases: TestCase[], signal: AbortSignal) {
+  return requestEvaluation(challengeId, source, signal, customCases);
 }
 
-export async function submitSolution(challengeId: string, source: string, signal: AbortSignal) {
-  const response = await fetch(`/api/challenges/${encodeURIComponent(challengeId)}/attempts`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source }), signal,
+export function submitSolution(challengeId: string, source: string, signal: AbortSignal) {
+  return requestEvaluation(challengeId, source, signal);
+}
+
+async function requestEvaluation(challengeId: string, source: string, signal: AbortSignal, customCases?: TestCase[]) {
+  const submitting = customCases === undefined;
+  const route = submitting ? 'attempts' : 'evaluate';
+  const payload = customCases?.length ? { source, customCases } : { source };
+  const response = await fetch(`/api/challenges/${encodeURIComponent(challengeId)}/${route}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal,
   });
   const body = await response.json().catch(() => null);
+  signal.throwIfAborted();
   if (response.status === 401) throw new Error('Entre na sua conta para enviar a solução deste desafio.');
   if (response.status === 404) throw new Error('Este desafio não está mais disponível.');
   if (response.status === 409) throw new Error('Este desafio foi arquivado.');
-  if ((response.status !== 201 && response.status !== 408) || !body ||
-    typeof body.id !== 'string' || !body.id || body.challengeId !== challengeId || body.source !== source ||
-    !isChallenge(body.snapshot) || body.snapshot.id !== challengeId || !Array.isArray(body.results) ||
-    body.results.length !== body.snapshot.testCases.length ||
-    body.state !== (response.status === 201 ? 'completed' : 'interrupted')) {
-    throw new Error('Não foi possível confirmar o envio da solução. Confira a conexão e tente novamente.');
+  const interrupted = response.status === 408;
+  if (!interrupted && response.status !== (submitting ? 201 : 200)) {
+    if (typeof body?.message === 'string') throw new Error(body.message);
+    throw new Error(submitting ? 'Não foi possível confirmar o envio da solução.' : 'Não foi possível testar a solução.');
   }
-  const cases = body.snapshot.testCases;
+
+  if (!body || (submitting && (typeof body.id !== 'string' || !body.id)) ||
+    body.challengeId !== challengeId || body.source !== source || !isChallenge(body.snapshot) ||
+    body.snapshot.id !== challengeId || !Array.isArray(body.results) ||
+    (!submitting && (!Array.isArray(body.customCases) || !body.customCases.every(isTestCase))) ||
+    body.state !== (interrupted ? 'interrupted' : 'completed')) {
+    throw new Error('O servidor retornou uma avaliação inválida.');
+  }
+  const cases = submitting ? body.snapshot.testCases : [...body.snapshot.testCases, ...body.customCases];
+  const { passedCount, totalCount } = body;
+  if (totalCount !== cases.length || body.results.length !== totalCount ||
+    !Number.isInteger(passedCount) || passedCount < 0 || passedCount > totalCount) {
+    throw new Error('O servidor retornou um total de casos inválido.');
+  }
+
   const outcomes = body.results.map((item: Record<string, unknown>, index: number) => {
     const result = { ...item, events: [] };
     const status = item?.status;
@@ -63,5 +68,6 @@ export async function submitSolution(challengeId: string, source: string, signal
     }
     return outcome(cases[index], result, status as CaseStatus);
   });
-  return { attemptId: body.id as string, outcomes, interrupted: response.status === 408 };
+  const message = interrupted && typeof body.error?.message === 'string' ? body.error.message : '';
+  return { attemptId: submitting ? body.id as string : null, outcomes, passedCount, totalCount, interrupted, message };
 }

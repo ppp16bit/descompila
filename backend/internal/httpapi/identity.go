@@ -17,6 +17,7 @@ const maxIdentityRequestBytes = 4096
 type IdentityOptions struct {
 	// Enable behind an HTTPS reverse proxy; direct TLS also enables Secure.
 	SecureCookies bool
+	OnSessionEnd  func(token string)
 }
 
 type identityHTTP struct {
@@ -165,6 +166,9 @@ func (h *identityHTTP) login(w http.ResponseWriter, r *http.Request) {
 		writeIdentityError(w, err)
 		return
 	}
+	if previous != "" && h.options.OnSessionEnd != nil {
+		h.options.OnSessionEnd(previous)
+	}
 	h.setCookie(w, r, token, session.ExpiresAt)
 	writeJSON(w, http.StatusOK, mapSession(session))
 }
@@ -204,6 +208,9 @@ func (h *identityHTTP) logout(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeIdentityError(w, err)
 		return
+	}
+	if token != "" && h.options.OnSessionEnd != nil {
+		h.options.OnSessionEnd(token)
 	}
 	h.setCookie(w, r, "", time.Time{})
 	w.WriteHeader(http.StatusNoContent)

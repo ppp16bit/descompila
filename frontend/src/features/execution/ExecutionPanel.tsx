@@ -6,11 +6,11 @@ import type { ExecutionState } from './session';
 import { stages, resultLabel } from './results';
 import { InputsEditor } from './InputsEditor';
 import { eventTitle } from './event-title';
-import { ExecutionConsole } from './ExecutionConsole';
+import { ExecutionConsole, type ProvideInput } from './ExecutionConsole';
 
 export type ExecutionTab = 'Console' | 'Entradas' | 'Saída' | 'Diagnósticos' | 'Passos' | 'Enunciado' | 'Exemplos' | 'Casos de teste' | 'Resultado' | 'Participantes';
 export function ExecutionPanel({ state, inputs, onInputs, nextID, tab, setTab, locate, close, cancel, shared = false, positionsAvailable = true, controls, challengeContent, participants, provideInput }: {
-  challengeContent?: ReactNode; participants?: ReactNode; provideInput?: (value: string) => void;
+  challengeContent?: ReactNode; participants?: ReactNode; provideInput?: ProvideInput;
   controls?: ReactNode;
   shared?: boolean; positionsAvailable?: boolean;
   state: ExecutionState; inputs: ProgramInput[]; onInputs: (inputs: ProgramInput[]) => void; nextID: () => number;
@@ -33,10 +33,11 @@ export function ExecutionPanel({ state, inputs, onInputs, nextID, tab, setTab, l
     {tab==='Entradas'&&controls}
     <div className="ws-panel-content" id="execution-tabpanel" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0}>
       {state.message && <p role="alert" className="ws-notice">{state.message}</p>}
-      {result?.error && <p role="alert" className="ws-notice">{apiErrorMessage(result.error)}</p>}
+      {result?.error && !(shared && tab === 'Console' && result.error.code === 'input_exhausted') &&
+        <p role="alert" className="ws-notice">{apiErrorMessage(result.error)}</p>}
       {tab === 'Entradas' && <InputsEditor inputs={inputs} onChange={onInputs} nextID={nextID} />}
       {challengeContent}
-      {tab === 'Console' && <ExecutionConsole state={state} inputs={inputs} provideInput={provideInput ?? (value => onInputs([...inputs, {id:nextID(), value}]))}/>}
+      {tab === 'Console' && <ExecutionConsole shared={shared} state={state} inputs={inputs} provideInput={provideInput ?? (value => onInputs([...inputs, {id:nextID(), value}]))}/>}
       {tab === 'Participantes' && participants}
       {(tab === 'Saída' || (tab === 'Resultado' && result)) && <>
         <h2>Saída do programa</h2>

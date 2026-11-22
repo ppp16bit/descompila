@@ -19,11 +19,11 @@ type SQLite struct {
 
 func OpenSQLite(ctx context.Context, path string) (*SQLite, error) {
 	if path == "" {
-		return nil, errors.New("o caminho do banco está vazio")
+		return nil, errors.New("database path is empty")
 	}
 	if path != ":memory:" && !strings.HasPrefix(path, "file:") {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return nil, fmt.Errorf("criar diretório do banco: %w", err)
+			return nil, fmt.Errorf("create database directory: %w", err)
 		}
 	}
 	dsn := path
@@ -41,22 +41,22 @@ func OpenSQLite(ctx context.Context, path string) (*SQLite, error) {
 	params := url.Values{"_pragma": {"busy_timeout(5000)", "foreign_keys(ON)"}}
 	db, err := sql.Open("sqlite", dsn+separator+params.Encode())
 	if err != nil {
-		return nil, fmt.Errorf("abrir banco SQLite: %w", err)
+		return nil, fmt.Errorf("open SQLite database: %w", err)
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	if _, err := db.ExecContext(ctx, "PRAGMA busy_timeout = 5000"); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("configurar espera do SQLite: %w", err)
+		return nil, fmt.Errorf("configure SQLite busy timeout: %w", err)
 	}
 	if _, err := db.ExecContext(ctx, "PRAGMA foreign_keys = ON"); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("habilitar chaves estrangeiras: %w", err)
+		return nil, fmt.Errorf("enable SQLite foreign keys: %w", err)
 	}
 	if path != ":memory:" {
 		if _, err := db.ExecContext(ctx, "PRAGMA journal_mode = WAL"); err != nil {
 			db.Close()
-			return nil, fmt.Errorf("habilitar WAL do SQLite: %w", err)
+			return nil, fmt.Errorf("enable SQLite WAL: %w", err)
 		}
 	}
 	if err := applyMigrations(ctx, db, migrationFiles); err != nil {

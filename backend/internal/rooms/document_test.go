@@ -24,13 +24,13 @@ func TestAwarenessOwnershipAndCanonicalNames(t *testing.T) {
 	defer d.Close()
 	a, _ := d.Add("a", "Ana", "#0672c8", 10)
 	b, _ := d.Add("b", "Bia", "#bd2763", 20)
-	if err := d.Receive(b, awarenessFrame(20, 1, `{"user":{"name":"Spoof"},"cursor":null}`)); err != nil {
+	if err := d.Receive(b, awarenessFrame(20, 1, `{"user":{"name":"Spoof"},"cursor":null,"boardCursor":{"x":120.5,"y":80,"name":"Spoof"}}`)); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Receive(a, awarenessFrame(20, 999, `null`)); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Receive(a, awarenessFrame(20, 999, `{"user":{"name":"Impostor"}}`)); err != nil {
+	if err := d.Receive(a, awarenessFrame(20, 999, `{"user":{"name":"Impostor"},"boardCursor":{"x":0,"y":0}}`)); err != nil {
 		t.Fatal(err)
 	}
 	state := d.aw.GetStates()[20]
@@ -40,6 +40,18 @@ func TestAwarenessOwnershipAndCanonicalNames(t *testing.T) {
 	encoded, _ := json.Marshal(state.State)
 	if string(encoded) == "" || state.State["user"].(map[string]any)["name"] != "Bia" {
 		t.Fatalf("name not canonical: %s", encoded)
+	}
+	cursor, ok := state.State["boardCursor"].(map[string]any)
+	if !ok || cursor["x"] != 120.5 || cursor["y"] != float64(80) || len(cursor) != 2 {
+		t.Fatalf("board cursor not canonical: %s", encoded)
+	}
+	for index, cursor := range []string{`null`, `{"x":1}`, `{"x":1,"y":"2"}`, `{"x":1000001,"y":0}`} {
+		if err := d.Receive(b, awarenessFrame(20, uint64(index+2), `{"boardCursor":`+cursor+`}`)); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := d.aw.GetStates()[20].State["boardCursor"]; ok {
+			t.Fatalf("invalid board cursor forwarded: %s", cursor)
+		}
 	}
 	d.Remove(a)
 	if d.aw.GetStates()[20].State == nil {

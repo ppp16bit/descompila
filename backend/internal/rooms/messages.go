@@ -16,6 +16,7 @@ const (
 	MaxMessageCharacters = 4000
 	MaxMessageTextBytes  = 16 << 10
 	MaxRoomMessages      = 10000
+	MaxRoomMessageBytes  = 2 << 20
 )
 
 var (
@@ -43,9 +44,9 @@ type MessagePage struct {
 	HasMore   bool
 }
 
-type MessageStore interface {
-	AppendMessage(context.Context, string, Message) (Message, bool, error)
-	ListMessages(context.Context, string, uint64, int) (MessagePage, error)
+type messageKey struct {
+	participantID string
+	clientID      string
 }
 
 func ValidateMessage(clientID, value string) error {
@@ -68,22 +69,18 @@ func ValidateMessage(clientID, value string) error {
 	return nil
 }
 
-func (m *Manager) messageMemberLocked(id, token, userID string, live bool) (*room, *member, error) {
-	_, p, err := m.credentialLocked(id, token)
+func (m *Manager) liveMessageMemberLocked(id, token, userID string) (*room, *member, error) {
+	r, p, err := m.accountMemberLocked(id, token, userID)
 	if err != nil {
 		return nil, nil, err
 	}
-	if p.userID != "" && p.userID != userID {
-		return nil, nil, ErrAccount
+	if r.record.State != "open" {
+		return nil, nil, ErrClosed
 	}
-	if live {
-		return m.authorizedLocked(id, token)
-	}
-	return m.credentialLocked(id, token)
+	return r, p, nil
 }
 
-// SendMessage confirms durable storage before notifying long-poll readers. The
-// same participation + clientMessageId can safely retry an uncertain HTTP ack.
+// The same participation and client message ID can retry an uncertain reply.
 func (m *Manager) SendMessage(ctx context.Context, id, token, userID, clientID, text string) (Message, bool, error) {
 	if err := ValidateMessage(clientID, text); err != nil {
 		return Message{}, false, err
@@ -91,12 +88,9 @@ func (m *Manager) SendMessage(ctx context.Context, id, token, userID, clientID, 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepLocked(m.now())
-	r, p, err := m.messageMemberLocked(id, token, userID, true)
+	r, p, err := m.liveMessageMemberLocked(id, token, userID)
 	if err != nil {
 		return Message{}, false, err
-	}
-	if m.messages == nil || m.storageErr != nil {
-		return Message{}, false, ErrStorage
 	}
 	if err := ctx.Err(); err != nil {
 		return Message{}, false, err
@@ -107,52 +101,60 @@ func (m *Manager) SendMessage(ctx context.Context, id, token, userID, clientID, 
 	if !p.messageRate.Allow() {
 		return Message{}, false, ErrMessageRateLimit
 	}
-	writeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	value, duplicate, err := m.messages.AppendMessage(writeCtx, id, Message{ParticipantID: p.id, ParticipantName: p.name, UserID: p.userID, ClientMessageID: clientID, Text: text})
+	key := messageKey{participantID: p.id, clientID: clientID}
+	if index, exists := r.messageIDs[key]; exists {
+		existing := r.messages[index]
+		if existing.Text != text {
+			return Message{}, false, ErrMessageConflict
+		}
+		return existing, true, nil
+	}
+	if len(r.messages) >= MaxRoomMessages || r.messageBytes+len(text) > MaxRoomMessageBytes {
+		return Message{}, false, ErrMessageLimit
+	}
+	messageID, err := randomID(16)
 	if err != nil {
 		return Message{}, false, err
 	}
-	if !duplicate {
-		notifyMessagesLocked(r)
+	value := Message{ID: messageID, RoomID: id, ParticipantID: p.id, ParticipantName: p.name, UserID: p.userID,
+		ClientMessageID: clientID, Text: text, Sequence: uint64(len(r.messages) + 1), CreatedAt: m.now().UTC()}
+	if r.messageIDs == nil {
+		r.messageIDs = make(map[messageKey]int)
 	}
-	return value, duplicate, nil
+	r.messageIDs[key] = len(r.messages)
+	r.messages = append(r.messages, value)
+	r.messageBytes += len(text)
+	notifyMessagesLocked(r)
+	return value, false, nil
 }
 
-// ReadMessages captures the notification channel under the same manager lock
-// as authorization and sends. A commit between the query and wait cannot lose
-// its wake-up. Callers recheck authorization before returning data to clients.
+// Capture the page and its notification channel under the same lock as sends.
 func (m *Manager) ReadMessages(ctx context.Context, id, token, userID string, after uint64, limit int, live bool) (MessagePage, <-chan struct{}, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if m.messages == nil {
-		return MessagePage{}, nil, ErrStorage
-	}
-	if token == "" {
-		if live {
-			return MessagePage{}, nil, ErrMessageWait
-		}
-		if _, err := m.ownedRecord(ctx, id, userID); err != nil {
-			return MessagePage{}, nil, err
-		}
-		if err := m.checkPersistence(id, ""); err != nil {
-			return MessagePage{}, nil, err
-		}
-		page, err := m.messages.ListMessages(ctx, id, after, limit)
-		return page, nil, err
-	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepLocked(m.now())
-	r, _, err := m.messageMemberLocked(id, token, userID, live)
+	if err := ctx.Err(); err != nil {
+		return MessagePage{}, nil, err
+	}
+	var r *room
+	var err error
+	if live {
+		if token == "" {
+			return MessagePage{}, nil, ErrMessageWait
+		}
+		r, _, err = m.liveMessageMemberLocked(id, token, userID)
+	} else {
+		r, err = m.roomHistoryLocked(id, token, userID)
+	}
 	if err != nil {
 		return MessagePage{}, nil, err
 	}
-	if m.storageErr != nil {
-		return MessagePage{}, nil, ErrStorage
+	if after > uint64(len(r.messages)) || limit < 1 || limit > 100 {
+		return MessagePage{}, nil, ErrMessageCursor
 	}
-	page, err := m.messages.ListMessages(ctx, id, after, limit)
-	return page, r.messagesChanged, err
+	end := min(int(after)+limit, len(r.messages))
+	items := append([]Message{}, r.messages[int(after):end]...)
+	return MessagePage{Items: items, NextAfter: uint64(end), HasMore: end < len(r.messages)}, r.messagesChanged, nil
 }
 
 // At most two overlapping polls per participation allow reconnection without
@@ -161,12 +163,9 @@ func (m *Manager) AcquireMessageWait(id, token, userID string) (func(), error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepLocked(m.now())
-	_, p, err := m.messageMemberLocked(id, token, userID, true)
+	_, p, err := m.liveMessageMemberLocked(id, token, userID)
 	if err != nil {
 		return nil, err
-	}
-	if m.messages == nil || m.storageErr != nil {
-		return nil, ErrStorage
 	}
 	if m.messageWaits >= 64 || p.messageWaits >= 2 {
 		return nil, ErrMessageWaitLimit

@@ -30,7 +30,10 @@ export default function Workspace() {
   const visual = useRoomVisual();
   const room = useRoom();
   const [profile,setProfile]=useState<LocalProfileValue>({name:'',role:'aluno'});
-  const live = !!room.state.membership;
+  const [section, setSection] = useState<'free' | 'challenge' | 'room'>('free');
+  const challengeMode = section === 'challenge';
+  const live = section === 'room' && !!room.state.membership;
+  const roomTools = live && !room.state.closed;
   const [entryOpen,setEntryOpen]=useState(false);
   const [source, setSource] = useState(initialSource);
   const [roomCode,setRoomCode]=useState('');
@@ -38,9 +41,16 @@ export default function Workspace() {
   const inputID = useRef(1);
   const initializedRooms=useRef(new Set<string>());
   const [collapsed, setCollapsed] = useState(true);
-  const [panel,setPanel]=useState<WorkspacePanel>(()=>visual.board?'board':new URLSearchParams(window.location.search).get('visual')==='chat'?'chat':'none');
+  const [panel,setPanel]=useState<WorkspacePanel>('none');
   const [boardChat, setBoardChat] = useState(false);
-  const chatOpen = panel === 'chat' || (panel === 'board' && boardChat);
+  const boardOpen = roomTools && panel === 'board';
+  const chatOpen = roomTools && (panel === 'chat' || (boardOpen && boardChat));
+  useEffect(() => {
+    if (!roomTools && (panel === 'board' || panel === 'chat')) {
+      setPanel('none');
+      setBoardChat(false);
+    }
+  }, [roomTools, panel]);
   useEffect(() => {
     if (chatOpen) document.querySelector<HTMLTextAreaElement>('.room-chat textarea')?.focus();
   }, [chatOpen]);
@@ -50,6 +60,7 @@ export default function Workspace() {
   function returnToEditor(){autoResultTab.current=false;setBoardChat(false);setPanel('none');requestAnimationFrame(()=>{if(activePanel.current==='none')viewRef.current?.focus();});}
   function setPanelOpen(value:boolean|((open:boolean)=>boolean)){autoResultTab.current=false;const open=typeof value==='function'?value(panelOpen):value;if(open)setPanel('execution');else returnToEditor();}
   function toggleBoard() {
+    if (!roomTools) return;
     autoResultTab.current = false;
     if (panel === 'board') {
       returnToEditor();
@@ -59,6 +70,7 @@ export default function Workspace() {
     setPanel('board');
   }
   function toggleChat() {
+    if (!roomTools) return;
     autoResultTab.current = false;
     if (panel === 'board') {
       setBoardChat(value => !value);
@@ -78,12 +90,11 @@ export default function Workspace() {
   const sharedSourceChanged = live && !!state.snapshot && state.snapshot.source !== roomCode;
   const cancel = () => live ? void room.session.cancel() : session.cancel();
   useEffect(()=>{session.invalidate();setLocation(null);setStatementOpen(false);if(live){setProfile({name:room.state.membership!.name,role:room.state.role});setEntryOpen(false);setPanelOpen(false);}},[room.state.membership?.participantId]);
-  useEffect(()=>{if(room.state.status)setPanel(panelForIncomingExecution);},[room.state.status?.id]);
+  useEffect(()=>{if(live && room.state.status)setPanel(panelForIncomingExecution);},[live, room.state.status?.id]);
   const [listOpen, setListOpen] = useState(false);
   const [statementOpen, setStatementOpen] = useState(false);
-  const [challengeMode, setChallengeMode] = useState(false);
   const { state: challenges, selection } = useChallenges(() => {
-    setChallengeMode(true);
+    setSection('challenge');
     session.invalidate(); setLocation(null); setInputs([]);
     setStatementOpen(true); setListOpen(false); setPanelOpen(true); setTab('Casos de teste');
   });
@@ -96,6 +107,17 @@ export default function Workspace() {
   useEffect(()=>{const membership=room.state.membership;if(!membership||!room.state.creator||room.state.connection!=='Conectado'||initializedRooms.current.has(membership.roomId))return;initializedRooms.current.add(membership.roomId);const text=room.session.doc?.getText('source');if(text&&text.length===0)text.insert(0,initialSource);},[room.state.membership?.participantId,room.state.connection]);
   function openList() { selection.cancel(); setListOpen(true); }
   function closeList() { selection.cancel(); setListOpen(false); }
+  function openRoom() {
+    setSection('room');
+    setStatementOpen(false);
+    if (!live) {
+      returnToEditor();
+      if (!room.state.membership) setEntryOpen(true);
+      return;
+    }
+    const menu = document.querySelector<HTMLDetailsElement>('.room-options');
+    if (menu) { menu.open = true; menu.querySelector('summary')?.focus(); }
+  }
   useEffect(() => { if (state.result && panel==='execution' && autoResultTab.current) {setTab(hasDiagnostics(state.result) ? 'Diagnósticos' : live ? 'Console' : challengeMode ? 'Resultado' : 'Saída');autoResultTab.current=false;} }, [state.result]);
   const resize = (value: number) => setPanelWidth(Math.max(280, Math.min(560, (area.current?.clientWidth ?? 900) - 400, value)));
   function locateParticipant(position:number) {
@@ -117,38 +139,38 @@ export default function Workspace() {
     void session.run({ source, inputs: values });
   }
   async function provideInput(value: string) {
-    const items = [...activeInputs, { id: live ? room.session.nextInputID() : inputID.current++, value }];
     const restart = state.result?.error?.code === 'input_exhausted';
     if (live) {
-      room.session.editInputs(items);
-      await room.session.saveInputs();
-      if (restart && room.session.canExecute()) void room.session.execute();
-    } else {
-      setInputs(items);
-      if (restart) void session.run({ source, inputs: items.map(item => item.value) });
+      return room.session.provideInput(value, restart ? room.state.status?.id : undefined);
     }
+    const items = [...activeInputs, { id: inputID.current++, value }];
+    setInputs(items);
+    if (restart) void session.run({ source, inputs: items.map(item => item.value) });
   }
   const sharedControls = live && <div className="shared-input-controls"><span>{room.state.draft.conflict ? 'Entradas alteradas por outra pessoa. Seu rascunho foi preservado.' : room.state.draft.dirty ? 'Entradas não compartilhadas' : 'Entradas compartilhadas'}</span><button disabled={room.state.busy || !room.state.draft.dirty || room.state.closed} onClick={()=>void room.session.saveInputs()}>Compartilhar entradas</button>{room.state.draft.conflict && <button onClick={()=>void room.session.reloadInputs()}>Descartar rascunho e recarregar entradas</button>}{room.state.status && <span className="shared-run-status" role="status">{room.state.status.state==='cancelling'?'Cancelando…':room.state.status.state==='running'?'Executando…':state.result ? resultLabel(state.result) : 'Finalizando…'} · {room.state.status.participantName}</span>}</div>;
   return <div className="workspace-app">
-    <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(value => !value)} onChallenges={openList} onEditor={() => {setChallengeMode(false);setTab('Console');setStatementOpen(false);returnToEditor();}} challengeActive={challengeMode || listOpen} onRoom={() => {if(live){const menu=document.querySelector<HTMLDetailsElement>('.room-options');if(menu){menu.open=true;menu.querySelector('summary')?.focus();}}else setEntryOpen(true);}} roomActive={live || visual.room} />
+    <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(value => !value)} onChallenges={openList} onEditor={() => {setSection('free');setTab('Console');setStatementOpen(false);returnToEditor();}} challengeActive={challengeMode || listOpen} onRoom={openRoom} roomActive={section === 'room' || visual.room} />
     <main className="ws-main">
       <header className="ws-heading" hidden><div><h1>Editor</h1><span>Seu espaço para experimentar Caminho</span></div><span className="ws-local">Execução individual</span></header>
       <div className="ws-body" data-panel-open={panelOpen} style={{ '--panel-width': `${panelWidth}px` } as CSSProperties}>
         {statementOpen && challenges.selected && <ChallengeStatement challenge={challenges.selected} close={() => setStatementOpen(false)} openList={openList} />}
         <div className="ws-editing-area" ref={area}>
         <section className="ws-editor-pane" aria-label="Editor de código">
-          <div className="ws-editor-toolbar"><div className="ws-file-tabs"><button className="ws-file-tab" onClick={returnToEditor} aria-label="Voltar ao editor" aria-pressed={panel!=='board'}>main.cam</button>{(live || visual.room) && <button onClick={toggleBoard} aria-pressed={panel==='board'}>Lousa</button>}</div><div className="ws-run-actions">
-            {challenges.selected && !statementOpen && <button onClick={() => {setChallengeMode(true);setTab('Casos de teste');setStatementOpen(true);}}>Enunciado</button>}
+          <div className="ws-editor-toolbar"><div className="ws-file-tabs"><button className="ws-file-tab" onClick={returnToEditor} aria-label="Voltar ao editor" aria-pressed={!boardOpen}>main.cam</button>{roomTools && <button onClick={toggleBoard} aria-pressed={boardOpen}>Lousa</button>}</div><div className="ws-run-actions">
+            {section !== 'room' && challenges.selected && !statementOpen && <button onClick={() => {setSection('challenge');setTab('Casos de teste');setStatementOpen(true);}}>Enunciado</button>}
             {live && <RoomHeader session={room.session} profile={profile} onLocate={locateParticipant} />}
             {!live && visual.room && (visual.readonly || visual.offline) && <span className="ws-preview-label">{visual.readonly ? 'Somente leitura' : 'Reconectando…'}</span>}
-            {(live || visual.room) && <button aria-label="Abrir chat" aria-expanded={chatOpen} onClick={toggleChat}><Icon name="chat"/></button>}
+            {roomTools && <button aria-label="Abrir chat" aria-expanded={chatOpen} onClick={toggleChat}><Icon name="chat"/></button>}
             {state.phase === 'running' && <button onClick={cancel}>{live ? 'Cancelar execução' : 'Cancelar requisição'}</button>}
             <button aria-label="Abrir diagnósticos" title="Diagnósticos" onClick={()=>{autoResultTab.current=false;setPanel('execution');setTab('Diagnósticos');}}>!</button>
             <div className="ws-split-button"><button onClick={execute} title={live && !room.session.canExecute() ? 'Conecte-se, compartilhe as entradas e aguarde a execução atual.' : 'Executar código'} disabled={live ? !room.session.canExecute() : state.phase === 'running'}><span aria-hidden="true">▶</span> {state.phase === 'running' ? 'Executando…' : 'Executar'}</button><button aria-label={panelOpen ? 'Recolher painel de execução' : 'Abrir painel de execução'} aria-expanded={panelOpen} aria-controls="execution-panel" onClick={() => setPanelOpen(value => !value)}>⌄</button></div>
           </div></div>
           {live && <RoomNotice session={room.session} />}{!live && visual.offline && <div className="room-connection" role="status">Conexão perdida. Tentando reconectar… <button disabled>Tentar novamente</button></div>}
-          <div className="ws-code-container" hidden={panel==='board'}><CodeEditor key={live ? `room-${room.state.generation}` : 'individual'} collaboration={live && room.session.doc && room.session.provider ? {doc:room.session.doc,provider:room.session.provider} : undefined} readOnly={live && (room.state.blocked || room.state.closed)} initialSource={source} viewRef={viewRef} onChange={value => { if(!live){invalidate(); setSource(value);} else {setRoomCode(value);setLocation(null);} }} location={location} /></div>
-          {(live || visual.room) && <RoomVisual.Board hidden={panel!=='board'} close={returnToEditor} media={visual.media} upload={visual.upload} setUpload={visual.setUpload} />}
+          <div className="ws-code-container" hidden={boardOpen}><CodeEditor key={live ? `room-${room.state.generation}` : 'individual'} collaboration={live && room.session.doc && room.session.provider ? {doc:room.session.doc,provider:room.session.provider} : undefined} readOnly={live && (room.state.blocked || room.state.closed)} initialSource={source} viewRef={viewRef} onChange={value => { if(!live){invalidate(); setSource(value);} else {setRoomCode(value);setLocation(null);} }} location={location} /></div>
+          {roomTools && <RoomVisual.Board key={room.state.membership?.participantId}
+            membership={room.state.membership ?? undefined} connected={room.state.connection === 'Conectado'}
+            provider={room.session.provider ?? undefined}
+            hidden={!boardOpen} media={visual.media} upload={visual.upload} setUpload={visual.setUpload} />}
           <footer className="ws-editor-status"><span>{state.phase === 'running' ? 'Executando…' : state.result ? resultLabel(state.result) : state.phase === 'local_cancelled' ? 'Requisição cancelada neste navegador' : 'Pronto para executar'}</span><span>4 espaços · UTF-8</span></footer>
         </section>
         {panelOpen && <div className="ws-resizer" role="separator" aria-label="Largura do painel de execução" aria-orientation="vertical" aria-valuemin={280} aria-valuemax={560} aria-valuenow={panelWidth} tabIndex={0}
@@ -159,11 +181,11 @@ export default function Workspace() {
           <ExecutionPanel
             challengeContent={!live && challengeMode && challenges.selected && <ChallengeWorkbench key={challenges.selected.id} challenge={challenges.selected} source={source} tab={tab} onTab={setTab} runExample={runExample}/>}
             participants={<ul className="console-participants">{room.state.room?.participants.map(person => <li key={person.participantId}>{person.name} · {person.connected ? 'Conectado' : 'Desconectado'}</li>)}</ul>}
-            provideInput={value => void provideInput(value)}
+            provideInput={provideInput}
             controls={sharedControls} positionsAvailable={live ? !sharedSourceChanged : !state.snapshot || state.snapshot.source===source} shared={live} state={state} inputs={activeInputs} onInputs={items => { if(live)room.session.editInputs(items);else{invalidate(); setInputs(items);} }} nextID={live ? room.session.nextInputID : () => inputID.current++} tab={tab} setTab={value=>{autoResultTab.current=false;setTab(value);}} cancel={cancel} close={() => setPanelOpen(false)} locate={(line, column) => { if(live && state.snapshot?.source!==room.session.doc?.getText('source').toString())return; if(panel==='board')setPanel('none');setLocation({ line, column, key: Date.now() }); if (matchMedia('(max-width: 900px)').matches) setPanelOpen(false); }} />
         </aside>
         </div>
-        {(live || visual.room) && <RoomChat key={room.state.membership?.participantId} membership={room.state.membership} online={live ? room.state.room?.participants.filter(p=>p.connected).length : undefined} hidden={!chatOpen} offline={!live || room.state.connection!=='Conectado'} close={()=>{if(panel==='board')setBoardChat(false);else returnToEditor();}}/>}
+        {roomTools && <RoomChat key={room.state.membership?.participantId} membership={room.state.membership} online={room.state.room?.participants.filter(p=>p.connected).length} hidden={!chatOpen} offline={room.state.connection!=='Conectado'} close={()=>{if(boardOpen)setBoardChat(false);else returnToEditor();}}/>}
       </div>
       <button className="ws-mobile-switch" onClick={() => setPanelOpen(value => !value)}>{panelOpen ? 'Voltar ao código' : 'Entradas e resultado'}</button>
     </main>

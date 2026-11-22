@@ -4,10 +4,9 @@ import { useResource } from '../../lib/api/useResource';
 import { ChallengeDialog } from '../challenges/ChallengeDialog';
 import { readMessages } from '../chat/roomMessages';
 import { resultLabel, stages } from '../execution/results';
-import { executionHistory, historicalExecution, ownedRooms, type RoomTarget } from './history';
+import { executionHistory, historicalExecution, type RoomTarget } from './history';
 import '../../styles/workspace-resources.css';
 
-const roomStates = { open: 'Aberta', closed: 'Encerrada', expired: 'Expirada', interrupted: 'Interrompida' };
 const executionStates = { finished: 'Finalizada', running: 'Em andamento', cancelling: 'Cancelando', interrupted: 'Interrompida' };
 
 function date(value: string) {
@@ -79,26 +78,10 @@ function History({ target }: { target: RoomTarget }) {
   </>;
 }
 
-export function RoomHistoryDialog({ initial, close }: { initial?: RoomTarget; close: () => void }) {
-  const [target, setTarget] = useState<RoomTarget | undefined>(initial);
-  const [offset, setOffset] = useState(0);
-  const rooms = useResource(!target ? String(offset) : null, signal => ownedRooms(offset, signal));
-  return <ChallengeDialog title={initial ? 'Histórico da sala' : 'Minhas salas'} close={close} wide>
+export function RoomHistoryDialog({ target, close }: { target: RoomTarget; close: () => void }) {
+  return <ChallengeDialog title="Histórico da sala" close={close} wide>
     <div className="workspace-resources">
-      {target ? <>
-        {!initial && <button onClick={() => setTarget(undefined)}>Voltar às salas</button>}
-        <History key={target.roomId} target={target}/>
-      </> : <div className="resource-items">
-        {rooms.loading && <p role="status">Carregando salas…</p>}
-        {rooms.error && <p role="alert">{rooms.error} <button onClick={rooms.retry}>Tentar novamente</button></p>}
-        {rooms.value && <>
-          {rooms.value.items.length ? <ul>{rooms.value.items.map(room => <li key={room.roomId}>
-            <button onClick={() => setTarget(room)}>{room.title || 'Sala de ' + date(room.createdAt)}</button>
-            <span>{roomStates[room.state]}</span>
-          </li>)}</ul> : <p>Nenhuma sala nesta página.</p>}
-          <ResourcePager offset={offset} count={rooms.value.items.length} change={setOffset}/>
-        </>}
-      </div>}
+      <History key={target.roomId} target={target}/>
     </div>
   </ChallengeDialog>;
 }

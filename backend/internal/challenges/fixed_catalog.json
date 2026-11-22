@@ -1,0 +1,292 @@
+[
+  {
+    "title": "Olá, mundo",
+    "description": "Exiba a mensagem Olá, mundo.",
+    "initialSource": "exiba \"Olá, mundo\"\n",
+    "testCases": [
+      {
+        "inputs": [],
+        "expectedOutput": "Olá, mundo\n"
+      }
+    ]
+  },
+  {
+    "title": "Somando dois números",
+    "description": "Leia dois números e exiba a soma.",
+    "initialSource": "var a: numero\nvar b: numero\nleia a\nleia b\nexiba a + b\n",
+    "testCases": [
+      {
+        "inputs": [
+          "2",
+          "3"
+        ],
+        "expectedOutput": "5\n"
+      },
+      {
+        "inputs": [
+          "10",
+          "7"
+        ],
+        "expectedOutput": "17\n"
+      }
+    ]
+  },
+  {
+    "title": "Variáveis e tipos",
+    "description": "Declare variáveis de tipos diferentes e exiba seus valores.",
+    "initialSource": "var idade: numero = 10\nvar nome: texto = \"Ana\"\nvar ativo: logico = verdadeiro\nexiba idade\nexiba nome\nexiba ativo\n",
+    "testCases": [
+      {
+        "inputs": [],
+        "expectedOutput": "10\nAna\nverdadeiro\n"
+      }
+    ]
+  },
+  {
+    "title": "Troca de valores",
+    "description": "Leia dois números e exiba os valores em ordem invertida.",
+    "initialSource": "var a: numero\nvar b: numero\nleia a\nleia b\nexiba b\nexiba a\n",
+    "testCases": [
+      {
+        "inputs": [
+          "4",
+          "9"
+        ],
+        "expectedOutput": "9\n4\n"
+      }
+    ]
+  },
+  {
+    "title": "Par ou ímpar",
+    "description": "Verifique se um número é par ou ímpar.",
+    "initialSource": "var valor: numero\nleia valor\nvar resto: numero = valor\nse resto < 0:\n    resto = -resto\nenquanto resto >= 2:\n    resto = resto - 2\nse resto == 0:\n    exiba \"par\"\nsenao:\n    exiba \"ímpar\"\n",
+    "testCases": [
+      {
+        "inputs": [
+          "8"
+        ],
+        "expectedOutput": "par\n"
+      },
+      {
+        "inputs": [
+          "5"
+        ],
+        "expectedOutput": "ímpar\n"
+      }
+    ]
+  },
+  {
+    "title": "Maior de dois números",
+    "description": "Leia dois números e exiba o maior.",
+    "initialSource": "var a: numero\nvar b: numero\nleia a\nleia b\nse a > b:\n    exiba a\nsenao:\n    exiba b\n",
+    "testCases": [
+      {
+        "inputs": [
+          "8",
+          "3"
+        ],
+        "expectedOutput": "8\n"
+      },
+      {
+        "inputs": [
+          "2",
+          "9"
+        ],
+        "expectedOutput": "9\n"
+      }
+    ]
+  },
+  {
+    "title": "Pode participar?",
+    "description": "Verifique se a idade permite participar.",
+    "initialSource": "var idade: numero\nleia idade\nse idade >= 18:\n    exiba \"pode participar\"\nsenao:\n    exiba \"não pode participar\"\n",
+    "testCases": [
+      {
+        "inputs": [
+          "20"
+        ],
+        "expectedOutput": "pode participar\n"
+      },
+      {
+        "inputs": [
+          "15"
+        ],
+        "expectedOutput": "não pode participar\n"
+      }
+    ]
+  },
+  {
+    "title": "Tabuada",
+    "description": "Exiba a tabuada de um número de 1 a 10.",
+    "initialSource": "var valor: numero\nleia valor\npara i em 1..10:\n    exiba valor * i\n",
+    "testCases": [
+      {
+        "inputs": [
+          "3"
+        ],
+        "expectedOutput": "3\n6\n9\n12\n15\n18\n21\n24\n27\n30\n"
+      }
+    ]
+  },
+  {
+    "title": "Nota e conceito",
+    "description": "Classifique uma nota como aprovado, recuperação ou reprovado.",
+    "initialSource": "var nota: numero\nleia nota\nse nota >= 7:\n    exiba \"aprovado\"\nsenao se nota >= 5:\n    exiba \"recuperação\"\nsenao:\n    exiba \"reprovado\"\n",
+    "testCases": [
+      {
+        "inputs": [
+          "8"
+        ],
+        "expectedOutput": "aprovado\n"
+      },
+      {
+        "inputs": [
+          "6"
+        ],
+        "expectedOutput": "recuperação\n"
+      },
+      {
+        "inputs": [
+          "3"
+        ],
+        "expectedOutput": "reprovado\n"
+      }
+    ]
+  },
+  {
+    "title": "Soma até N",
+    "description": "Some todos os números de 1 até N.",
+    "initialSource": "var n: numero\nvar soma: numero = 0\nleia n\npara i em 1..n:\n    soma = soma + i\nexiba soma\n",
+    "testCases": [
+      {
+        "inputs": [
+          "5"
+        ],
+        "expectedOutput": "15\n"
+      },
+      {
+        "inputs": [
+          "10"
+        ],
+        "expectedOutput": "55\n"
+      }
+    ]
+  },
+  {
+    "title": "Número primo",
+    "description": "Verifique se um número é primo.",
+    "initialSource": "var valor: numero\nleia valor\nvar primo: logico = valor >= 2\nvar divisor: numero = 2\nenquanto primo e divisor * divisor <= valor:\n    var resto: numero = valor\n    enquanto resto >= divisor:\n        resto = resto - divisor\n    se resto == 0:\n        primo = falso\n    divisor = divisor + 1\nse primo:\n    exiba \"primo\"\nsenao:\n    exiba \"não primo\"\n",
+    "testCases": [
+      {
+        "inputs": [
+          "7"
+        ],
+        "expectedOutput": "primo\n"
+      },
+      {
+        "inputs": [
+          "8"
+        ],
+        "expectedOutput": "não primo\n"
+      }
+    ]
+  },
+  {
+    "title": "Fatorial",
+    "description": "Calcule o fatorial de um número.",
+    "initialSource": "var n: numero\nvar resultado: numero = 1\nleia n\npara i em 1..n:\n    resultado = resultado * i\nexiba resultado\n",
+    "testCases": [
+      {
+        "inputs": [
+          "5"
+        ],
+        "expectedOutput": "120\n"
+      },
+      {
+        "inputs": [
+          "10"
+        ],
+        "expectedOutput": "3628800\n"
+      }
+    ]
+  },
+  {
+    "title": "Sequência de Fibonacci",
+    "description": "Exiba os primeiros N termos da sequência de Fibonacci.",
+    "initialSource": "var n: numero\nvar a: numero = 0\nvar b: numero = 1\nleia n\npara i em 1..n:\n    exiba a\n    var proximo: numero = a + b\n    a = b\n    b = proximo\n",
+    "testCases": [
+      {
+        "inputs": [
+          "6"
+        ],
+        "expectedOutput": "0\n1\n1\n2\n3\n5\n"
+      }
+    ]
+  },
+  {
+    "title": "Média de notas",
+    "description": "Leia três notas e exiba a média.",
+    "initialSource": "var a: numero\nvar b: numero\nvar c: numero\nleia a\nleia b\nleia c\nexiba (a + b + c) / 3\n",
+    "testCases": [
+      {
+        "inputs": [
+          "7",
+          "8",
+          "9"
+        ],
+        "expectedOutput": "8\n"
+      }
+    ]
+  },
+  {
+    "title": "Contagem regressiva",
+    "description": "Exiba uma contagem regressiva até zero.",
+    "initialSource": "var n: numero\nleia n\npara i em n..0:\n    exiba i\n",
+    "testCases": [
+      {
+        "inputs": [
+          "3"
+        ],
+        "expectedOutput": "3\n2\n1\n0\n"
+      }
+    ]
+  },
+  {
+    "title": "Soma dos pares",
+    "description": "Some os números pares de 1 até N.",
+    "initialSource": "var n: numero\nvar soma: numero = 0\nvar par: numero = 2\nleia n\nenquanto par <= n:\n    soma = soma + par\n    par = par + 2\nexiba soma\n",
+    "testCases": [
+      {
+        "inputs": [
+          "10"
+        ],
+        "expectedOutput": "30\n"
+      },
+      {
+        "inputs": [
+          "5"
+        ],
+        "expectedOutput": "6\n"
+      }
+    ]
+  },
+  {
+    "title": "Triplo de um número",
+    "description": "Leia um número e exiba seu triplo.",
+    "initialSource": "var valor: numero\nleia valor\n",
+    "testCases": [
+      {
+        "inputs": [
+          "5"
+        ],
+        "expectedOutput": "15\n"
+      },
+      {
+        "inputs": [
+          "8"
+        ],
+        "expectedOutput": "24\n"
+      }
+    ]
+  }
+]

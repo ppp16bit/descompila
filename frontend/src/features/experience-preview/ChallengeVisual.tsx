@@ -1,17 +1,20 @@
 import { useId, useState } from 'react';
-import type { TestCase } from '../challenges/api';
-import { explainChallengeExample } from '../challenges/exampleExplanation';
+import type { ExampleExplanation, TestCase } from '../challenges/api';
 import './challenge-visual.css';
 
 /** Uses published cases as illustrations, never as execution events or editor content. */
-export function ChallengeVisual({ title, cases }: { title: string; cases: readonly TestCase[] }) {
+const genericExample: ExampleExplanation = {
+  title: 'Observe a transformação', description: 'Use o enunciado para entender como as entradas produzem a saída mostrada.',
+};
+
+export function ChallengeVisual({ cases, examples }: { cases: readonly TestCase[]; examples?: readonly ExampleExplanation[] }) {
   const [selected, setSelected] = useState(0);
   const id = useId(), position = Math.min(selected, Math.max(0, cases.length - 1));
   const example = cases[position];
-  const explanation = example && explainChallengeExample(title, example);
+  const explanation = examples?.[position] ?? genericExample;
   return <figure className="challenge-visual" aria-label="Exemplo ilustrado do desafio">
     <figcaption><h2>Exemplo ilustrado</h2>{cases.length > 0 && <span>{position + 1} de {cases.length}</span>}</figcaption>
-    {!example || !explanation ? <p className="challenge-visual-empty">Sem exemplos disponíveis.</p> : <>
+    {!example ? <p className="challenge-visual-empty">Sem exemplos disponíveis.</p> : <>
       {cases.length > 1 && <div className="challenge-example-tabs" role="tablist" aria-label="Exemplos do desafio">
         {cases.map((_, index) => <button type="button" key={index} role="tab" id={`${id}-tab-${index}`} aria-selected={position === index} aria-controls={`${id}-panel`} tabIndex={position === index ? 0 : -1}
           onClick={() => setSelected(index)} onKeyDown={event => {

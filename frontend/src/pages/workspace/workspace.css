@@ -125,10 +125,6 @@
 .cm-editor:not(.cm-focused) .cm-activeLine,.cm-editor:not(.cm-focused) .cm-activeLineGutter { background:transparent; }
 @media(max-width:600px) { .ws-sidebar.is-collapsed { width:56px; } }
 
-/* Shared panel chrome; close controls never cover tabs or content. */
-.ws-secondary-header { display:flex; align-items:center; justify-content:space-between; flex:none; gap:8px; min-height:var(--ws-toolbar); padding:8px 12px; border-bottom:1px solid var(--ws-border); }
-.ws-secondary-header > div { display:flex; align-items:center; gap:8px; }
-.workspace-app .ws-secondary-header button { background:transparent; }
 .workspace-app .ws-panel-close { border:0; font-size:22px; line-height:1; min-width:36px; }
 .ws-file-tabs .ws-file-tab[aria-pressed=true] { background:var(--ws-raised); }
 .ws-execution-pane:not([hidden]),.local-board:not([hidden]) { animation:ws-panel-enter 140ms ease-out; }
