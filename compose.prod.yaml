@@ -1,0 +1,112 @@
+x-max-concurrent-runs: &max-concurrent-runs "${CAMINHO_MAX_CONCURRENT_RUNS:-2}"
+x-tunnel-subnet: &tunnel-subnet "${CAMINHO_TUNNEL_SUBNET:-172.30.79.0/29}"
+
+x-tunnel-connector: &tunnel-connector
+  image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 64
+  cpus: 0.25
+  mem_limit: 256m
+  memswap_limit: 256m
+  logging:
+    driver: local
+  networks: [tunnel_egress, tunnel_private]
+  depends_on:
+    web:
+      condition: service_healthy
+
+services:
+  api:
+    command:
+      - -addr
+      - 0.0.0.0:8080
+      - -db
+      - /data/caminho.db
+      - -public-deployment
+      - -secure-cookies
+      - -worker-socket
+      - /run/caminho/worker.sock
+      - -max-concurrent-runs
+      - *max-concurrent-runs
+    depends_on:
+      executor:
+        condition: service_healthy
+    volumes:
+      - executor_socket:/run/caminho:ro
+    cpus: "${CAMINHO_API_CPUS:-0.75}"
+    mem_limit: &api-memory "${CAMINHO_API_MEMORY:-2g}"
+    memswap_limit: *api-memory
+    logging:
+      driver: local
+
+  executor:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command:
+      - -serve-worker
+      - /run/caminho/worker.sock
+      - -max-concurrent-runs
+      - *max-concurrent-runs
+    network_mode: none
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    volumes:
+      - executor_socket:/run/caminho
+    cpus: "${CAMINHO_EXECUTOR_CPUS:-0.5}"
+    mem_limit: &executor-memory "${CAMINHO_EXECUTOR_MEMORY:-384m}"
+    memswap_limit: *executor-memory
+    logging:
+      driver: local
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/caminho-api", "-check-worker", "/run/caminho/worker.sock"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  web:
+    environment:
+      CAMINHO_SITE_MODE: tunnel_site
+      CAMINHO_WS_SCHEME: wss
+      CAMINHO_TUNNEL_SUBNET: *tunnel-subnet
+    networks: !override [api_private, tunnel_private]
+    ports: !override []
+    cpus: "${CAMINHO_WEB_CPUS:-0.25}"
+    mem_limit: &web-memory "${CAMINHO_WEB_MEMORY:-256m}"
+    memswap_limit: *web-memory
+    logging:
+      driver: local
+
+  cloudflared:
+    <<: *tunnel-connector
+    profiles: [tunnel]
+    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run", "--token-file", "/run/secrets/cloudflared_token"]
+    secrets: [cloudflared_token]
+
+  cloudflared-quick:
+    <<: *tunnel-connector
+    profiles: [quick]
+    restart: "no"
+    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "--url", "http://web:80"]
+
+volumes:
+  executor_socket:
+
+networks:
+  tunnel_egress: {}
+  tunnel_private:
+    internal: true
+    ipam:
+      config:
+        - subnet: *tunnel-subnet
+
+secrets:
+  cloudflared_token:
+    file: "${CAMINHO_TUNNEL_TOKEN_FILE:-./secrets/cloudflared.token}"

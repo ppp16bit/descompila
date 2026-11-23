@@ -1,12 +1,14 @@
 module github.com/ppp16bit/tcc-project/backend
 
-go 1.24.4
+go 1.25.0
+
+toolchain go1.27.4
 
 require (
 	github.com/gorilla/websocket v1.5.3
 	github.com/ppp16bit/tcc-project v0.0.0
 	github.com/reearth/ygo v1.54.0
-	golang.org/x/text v0.16.0
+	golang.org/x/text v0.41.0
 	golang.org/x/time v0.10.0
 	modernc.org/sqlite v1.46.1
 )

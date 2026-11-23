@@ -117,3 +117,12 @@ func TestOldCloseDoesNotRemoveNewCursorAndClientIDOwnership(t *testing.T) {
 		t.Fatalf("clientID ownership not enforced: %v", err)
 	}
 }
+func TestEditorCursorAcceptsSelectionInSource(t *testing.T) {
+	selection := parseEditorCursor([]byte(`{"anchor":{"tname":"source","item":null},"head":{"tname":"source","item":{"client":10,"clock":2}}}`))
+	if selection == nil || selection.Anchor.Root != "source" || selection.Head.Item == nil {
+		t.Fatal("valid selection was omitted")
+	}
+	if selection := parseEditorCursor([]byte(`{"anchor":{"tname":"source","item":null}}`)); selection != nil {
+		t.Fatal("incomplete selection was forwarded")
+	}
+}

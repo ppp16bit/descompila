@@ -12,6 +12,8 @@ const (
 	MaxOutputBytes = 64 << 10
 	MaxEvents      = 2048
 	MaxEventBytes  = 256 << 10
+	MaxSteps       = 100_000
+	MaxTextBytes   = 64 << 10
 )
 
 var (

@@ -3,6 +3,7 @@ package challenges
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"reflect"
@@ -180,26 +181,91 @@ func TestSQLiteMissingChallenge(t *testing.T) {
 	}
 }
 
-func TestSeedDefaultCatalogPreservesExistingCatalog(t *testing.T) {
+func TestCatalogSyncUpdatesByStableKeyAndArchivesWithoutLosingHistory(t *testing.T) {
 	_, store, _ := openTestStore(t)
-	created, err := store.Create(t.Context(), sampleValues())
+	ctx := t.Context()
+	legacy, err := store.Create(ctx, sampleValues())
 	if err != nil {
 		t.Fatal(err)
 	}
-	archived, err := store.SetStatus(t.Context(), created.ID, StatusArchived)
+	oldValues := sampleValues()
+	oldValues.Title = "Somando dois números"
+	now := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
+	store.now = func() time.Time { return now }
+	original, err := store.Create(ctx, oldValues)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SeedDefaultCatalog(t.Context()); err != nil {
+	now = now.Add(time.Minute)
+	duplicate, err := store.Create(ctx, oldValues)
+	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := store.List(t.Context(), "", 20, 0)
-	if err != nil || page.Total != 1 {
-		t.Fatalf("catálogo=%+v, erro=%v", page, err)
+	snapshot, err := json.Marshal(original)
+	if err != nil {
+		t.Fatal(err)
 	}
-	got, err := store.Get(t.Context(), created.ID)
-	if err != nil || !reflect.DeepEqual(got, archived) {
-		t.Fatalf("desafio=%+v, erro=%v", got, err)
+	if _, err := store.db.ExecContext(ctx, `INSERT INTO attempts
+        (id, challenge_id, source, snapshot_json, state, results_json, passed_count, total_count,
+         interruption_reason, created_at, completed_at)
+        VALUES ('prior-attempt', ?, 'exiba 2', ?, 'completed', '[]', 1, 2, '', ?, ?)`,
+		original.ID, string(snapshot), formatTime(now), formatTime(now)); err != nil {
+		t.Fatal(err)
+	}
+
+	entries := []catalogEntry{
+		{Key: "sum", Status: StatusActive, Values: versionedValues("Soma revisada")},
+		{Key: "new_case", Status: StatusActive, Values: versionedValues("Novo desafio")},
+	}
+	apply := func() {
+		t.Helper()
+		data, err := json.Marshal(entries)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.syncCatalog(ctx, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now = now.Add(time.Minute)
+	apply()
+	updated, err := store.Get(ctx, original.ID)
+	if err != nil || updated.Title != entries[0].Title || !reflect.DeepEqual(updated.TestCases, entries[0].TestCases) {
+		t.Fatalf("updated=%+v err=%v", updated, err)
+	}
+	archivedDuplicate, err := store.Get(ctx, duplicate.ID)
+	if err != nil || archivedDuplicate.Status != StatusArchived || archivedDuplicate.Title != duplicate.Title {
+		t.Fatalf("duplicate=%+v err=%v", archivedDuplicate, err)
+	}
+	beforeRepeat, err := store.List(ctx, StatusActive, 20, 0)
+	if err != nil || beforeRepeat.Total != 3 || beforeRepeat.Items[1].Title != "Novo desafio" {
+		t.Fatalf("active=%+v err=%v", beforeRepeat, err)
+	}
+	now = now.Add(time.Minute)
+	apply()
+	afterRepeat, err := store.List(ctx, StatusActive, 20, 0)
+	if err != nil || !reflect.DeepEqual(beforeRepeat, afterRepeat) {
+		t.Fatalf("repeat changed catalog: before=%+v after=%+v err=%v", beforeRepeat, afterRepeat, err)
+	}
+
+	entries[0].Status = StatusArchived
+	apply()
+	archived, err := store.Get(ctx, original.ID)
+	if err != nil || archived.Status != StatusArchived || archived.Title != updated.Title {
+		t.Fatalf("archived=%+v err=%v", archived, err)
+	}
+	page, err := store.List(ctx, StatusActive, 20, 0)
+	if err != nil || page.Total != 2 {
+		t.Fatalf("active=%+v err=%v", page, err)
+	}
+	got, err := store.Get(ctx, legacy.ID)
+	if err != nil || !reflect.DeepEqual(got, legacy) {
+		t.Fatalf("legacy=%+v err=%v", got, err)
+	}
+	var challengeID, savedSnapshot string
+	if err := store.db.QueryRowContext(ctx, "SELECT challenge_id, snapshot_json FROM attempts WHERE id = 'prior-attempt'").
+		Scan(&challengeID, &savedSnapshot); err != nil || challengeID != original.ID || savedSnapshot != string(snapshot) {
+		t.Fatalf("attempt no longer has its original snapshot: id=%q err=%v", challengeID, err)
 	}
 }
 

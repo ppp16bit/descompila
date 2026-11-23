@@ -8,13 +8,10 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"time"
 	"unicode/utf8"
 
 	"github.com/ppp16bit/tcc-project/backend/internal/execution"
 )
-
-const executionTimeout = 2 * time.Second
 
 type executeRequest struct {
 	Source *string         `json:"source"`
@@ -51,17 +48,20 @@ func (s *Server) execute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	ctx, cancel := context.WithTimeout(r.Context(), executionTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), execution.RunTimeout)
 	defer cancel()
 	result := s.execution.Execute(ctx, *request.Source, inputs)
 	response := executionResponse(result)
 	status := http.StatusOK
 	if response.Error != nil {
 		switch response.Error.Code {
-		case string(execution.ErrorInputExhausted), string(execution.ErrorOutputLimit), string(execution.ErrorEventLimit):
+		case string(execution.ErrorInputExhausted), string(execution.ErrorOutputLimit), string(execution.ErrorEventLimit),
+			string(execution.ErrorStepLimit), string(execution.ErrorTextLimit):
 			status = http.StatusUnprocessableEntity
 		case string(execution.ErrorCancelled):
 			status = http.StatusRequestTimeout
+		case string(execution.ErrorUnavailable):
+			status = http.StatusServiceUnavailable
 		default:
 			status = http.StatusInternalServerError
 		}

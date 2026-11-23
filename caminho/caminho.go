@@ -82,6 +82,8 @@ const (
 var (
 	ErrReadCallbackMissing  = language.ErrReadCallbackMissing
 	ErrWriteCallbackMissing = language.ErrWriteCallbackMissing
+	ErrStepLimit            = language.ErrStepLimit
+	ErrTextLimit            = language.ErrTextLimit
 )
 
 // ExecutionResult preserves execution diagnostics, errors and state, without AST.

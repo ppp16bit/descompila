@@ -16,8 +16,9 @@ const maxIdentityRequestBytes = 4096
 
 type IdentityOptions struct {
 	// Enable behind an HTTPS reverse proxy; direct TLS also enables Secure.
-	SecureCookies bool
-	OnSessionEnd  func(token string)
+	SecureCookies    bool
+	PublicDeployment bool
+	OnSessionEnd     func(token string)
 }
 
 type identityHTTP struct {

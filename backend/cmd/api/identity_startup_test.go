@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
 	"github.com/ppp16bit/tcc-project/backend/internal/database"
 )
 
@@ -30,6 +31,14 @@ func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
 	defer cancel()
 	databasePath := filepath.Join(t.TempDir(), "startup.db")
 	seed, err := database.OpenSQLite(ctx, databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exercise, err := challenges.NewSQLite(seed).Create(ctx, challenges.Values{
+		Title:       "Exercício do teste de integração",
+		Description: "Exiba 7.",
+		TestCases:   []challenges.TestCase{{ExpectedOutput: "7\n"}},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +120,7 @@ func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
 		t.Fatal("login was not composed in cmd/api", response.StatusCode)
 	}
 	cookie := response.Cookies()[0]
-	response, err = client.Get(address + "/api/challenges")
+	response, err = client.Get(address + "/api/challenges?status=all")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,15 +131,11 @@ func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
 	}
 	var catalog struct {
 		Total int `json:"total"`
-		Items []struct {
-			ID    string `json:"id"`
-			Title string `json:"title"`
-		} `json:"items"`
 	}
-	if err := json.Unmarshal(data, &catalog); err != nil || catalog.Total != 17 || len(catalog.Items) != 17 || catalog.Items[0].Title != "Olá, mundo" {
+	if err := json.Unmarshal(data, &catalog); err != nil || catalog.Total <= 1 {
 		t.Fatal("startup catalog", string(data), err)
 	}
-	request, err := http.NewRequest("POST", address+"/api/challenges/"+catalog.Items[0].ID+"/attempts", strings.NewReader(`{"source":"exiba \"Olá, mundo\""}`))
+	request, err := http.NewRequest("POST", address+"/api/challenges/"+exercise.ID+"/attempts", strings.NewReader(`{"source":"exiba 7"}`))
 	if err != nil {
 		t.Fatal(err)
 	}

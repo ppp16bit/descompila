@@ -42,6 +42,9 @@ export async function roomRequest<T>(path: string, options: RequestInit = {}): P
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     if (response.status === 404 && body?.code === 'room_not_found') throw new RoomError('Sala inexistente ou expirada. Entre em uma nova sala.', 404, body?.code);
+    if (response.status === 401 && path === '/api/rooms' && body?.code === 'invalid_session') {
+      throw new RoomError('Entre na sua conta para criar uma sala.', 401, body.code);
+    }
     if (response.status === 401) throw new RoomError('Participação expirada ou encerrada. Entre novamente com o código.', 401);
     throw new RoomError(body?.message ?? `Solicitação falhou: HTTP ${response.status}`, response.status, body?.code);
   }

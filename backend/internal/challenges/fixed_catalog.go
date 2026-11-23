@@ -2,46 +2,132 @@ package challenges
 
 import (
 	"context"
+	"database/sql"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ppp16bit/tcc-project/backend/internal/execution"
 )
 
 //go:embed fixed_catalog.json
 var fixedCatalog []byte
 
-// SeedDefaultCatalog gives a new database the built-in exercises. Existing
-// catalog records retain their IDs, cases, and status.
-func (s *SQLiteStore) SeedDefaultCatalog(ctx context.Context) error {
+type catalogEntry struct {
+	Key    string `json:"key"`
+	Status Status `json:"status"`
+	Values
+}
+
+// SyncFixedCatalog publishes the embedded definitions, retaining the IDs used
+// by existing attempts. Archived entries remain available for history.
+func (s *SQLiteStore) SyncFixedCatalog(ctx context.Context) error {
+	return s.syncCatalog(ctx, fixedCatalog)
+}
+
+func (s *SQLiteStore) syncCatalog(ctx context.Context, data []byte) error {
+	var entries []catalogEntry
+	if err := json.Unmarshal(data, &entries); err != nil {
+		return fmt.Errorf("decode fixed catalog: %w", err)
+	}
+	if len(entries) == 0 {
+		return errors.New("fixed catalog is empty")
+	}
+	keys := make(map[string]struct{}, len(entries))
+	for _, entry := range entries {
+		if err := entry.validate(); err != nil {
+			return fmt.Errorf("validate catalog entry %q: %w", entry.Key, err)
+		}
+		if _, exists := keys[entry.Key]; exists {
+			return fmt.Errorf("duplicate catalog key %q", entry.Key)
+		}
+		keys[entry.Key] = struct{}{}
+	}
+
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	var exists bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM challenges WHERE class_id IS NULL)").Scan(&exists); err != nil {
-		return err
-	}
-	if exists {
-		return nil
-	}
-	var values []Values
-	if err := json.Unmarshal(fixedCatalog, &values); err != nil {
-		return fmt.Errorf("decode default challenge catalog: %w", err)
-	}
-	if len(values) == 0 {
-		return errors.New("default challenge catalog is empty")
-	}
 	now := s.now()
-	for _, exercise := range values {
-		id, err := newID()
-		if err != nil {
-			return err
-		}
-		if err := insertChallenge(ctx, tx, id, exercise, now); err != nil {
-			return fmt.Errorf("seed challenge %q: %w", exercise.Title, err)
+	for _, entry := range entries {
+		if err := syncCatalogEntry(ctx, tx, entry, now); err != nil {
+			return fmt.Errorf("sync catalog entry %q: %w", entry.Key, err)
 		}
 	}
 	return tx.Commit()
+}
+
+func (entry catalogEntry) validate() error {
+	if entry.Key == "" || entry.Key != strings.TrimSpace(entry.Key) {
+		return errors.New("key must be nonempty and have no surrounding whitespace")
+	}
+	if strings.TrimSpace(entry.Title) == "" || len(entry.TestCases) == 0 {
+		return errors.New("title and at least one test case are required")
+	}
+	if entry.Status != StatusActive && entry.Status != StatusArchived {
+		return errors.New("status must be active or archived")
+	}
+	if len(entry.InitialSource) > execution.MaxSourceBytes {
+		return errors.New("initial source exceeds the execution limit")
+	}
+	for index, testCase := range entry.TestCases {
+		if err := execution.ValidateInputs(testCase.Inputs); err != nil {
+			return fmt.Errorf("test case %d: %w", index+1, err)
+		}
+		if len(testCase.ExpectedOutput) >= execution.MaxOutputBytes {
+			return fmt.Errorf("test case %d exceeds the output limit", index+1)
+		}
+	}
+	return nil
+}
+
+func syncCatalogEntry(ctx context.Context, tx *sql.Tx, entry catalogEntry, now time.Time) error {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO challenge_catalog_templates (key, seed_title, position)
+        VALUES (?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM challenge_catalog_templates))
+        ON CONFLICT(key) DO UPDATE SET position = excluded.position WHERE position IS NULL`, entry.Key, entry.Title); err != nil {
+		return err
+	}
+	var id string
+	err := tx.QueryRowContext(ctx, `SELECT id FROM challenges WHERE catalog_key = ? AND class_id IS NULL
+        ORDER BY created_at, id LIMIT 1`, entry.Key).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		id, err = newID()
+		if err != nil {
+			return err
+		}
+		return insertChallenge(ctx, tx, id, entry.Values, entry.Status, entry.Key, now)
+	}
+	if err != nil {
+		return err
+	}
+	current, err := ReadSnapshot(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	casesMatch := slices.EqualFunc(current.TestCases, entry.TestCases, func(previous, next TestCase) bool {
+		return previous.ExpectedOutput == next.ExpectedOutput && slices.Equal(previous.Inputs, next.Inputs)
+	})
+	if !casesMatch || current.Title != entry.Title || current.Description != entry.Description ||
+		current.InitialSource != entry.InitialSource || current.Status != entry.Status {
+		if _, err := tx.ExecContext(ctx, `UPDATE challenges SET title = ?, description = ?, initial_source = ?,
+            status = ?, updated_at = ? WHERE id = ?`, entry.Title, entry.Description, entry.InitialSource,
+			entry.Status, formatTime(now), id); err != nil {
+			return err
+		}
+	}
+	if !casesMatch {
+		if err := replaceTestCases(ctx, tx, id, entry.TestCases); err != nil {
+			return err
+		}
+	}
+	// Older imports could create several records for the same key. Keep their history.
+	_, err = tx.ExecContext(ctx, `UPDATE challenges SET status = ?, updated_at = ?
+        WHERE catalog_key = ? AND class_id IS NULL AND id <> ? AND status = ?`, StatusArchived,
+		formatTime(now), entry.Key, id, StatusActive)
+	return err
 }

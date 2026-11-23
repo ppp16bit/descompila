@@ -53,6 +53,13 @@ func (h *identityHTTP) requiredUser(w http.ResponseWriter, r *http.Request) (*id
 	return user, true
 }
 
+func (h *identityHTTP) resourceCreator(w http.ResponseWriter, r *http.Request) (*identity.User, bool) {
+	if h != nil && h.options.PublicDeployment {
+		return h.requiredUser(w, r)
+	}
+	return h.optionalUser(w, r)
+}
+
 func (h *identityHTTP) roomUser(w http.ResponseWriter, r *http.Request, manager *rooms.Manager, token string) (*identity.User, bool, bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	user, ok := h.optionalUser(w, r)

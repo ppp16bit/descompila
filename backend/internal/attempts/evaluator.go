@@ -11,17 +11,17 @@ import (
 )
 
 const (
-	CaseTimeout       = 2 * time.Second
+	CaseTimeout       = execution.RunTimeout
 	EvaluationTimeout = 10 * time.Second
 )
 
 type Evaluator struct {
-	execution       *execution.Service
+	execution       execution.Runner
 	caseTimeout     time.Duration
 	evaluationLimit time.Duration
 }
 
-func NewEvaluator(service *execution.Service) *Evaluator {
+func NewEvaluator(service execution.Runner) *Evaluator {
 	return &Evaluator{execution: service, caseTimeout: CaseTimeout, evaluationLimit: EvaluationTimeout}
 }
 
@@ -46,10 +46,20 @@ func (e *Evaluator) Evaluate(ctx context.Context, source string, cases []challen
 		executionResult := e.execution.Execute(caseContext, source, testCase.Inputs)
 		caseErr := caseContext.Err()
 		cancelCase()
+		code := execution.ClassifyError(executionResult.Language)
+		limitReached := code == execution.ErrorOutputLimit || code == execution.ErrorEventLimit ||
+			code == execution.ErrorStepLimit || code == execution.ErrorTextLimit
+		if code == execution.ErrorUnavailable && totalContext.Err() == nil {
+			stopReason = string(code)
+			appendNotRun(&results, index, len(cases), stopReason)
+			if err := saveProgress(save, results, passed); err != nil {
+				return Completion{State: StateInterrupted, Results: results, PassedCount: passed, InterruptionReason: "persistence_error"}, err
+			}
+			break
+		}
 		result := mapCaseResult(index, executionResult)
 		if totalContext.Err() != nil {
-			code := execution.ClassifyError(executionResult.Language)
-			if code == execution.ErrorOutputLimit || code == execution.ErrorEventLimit {
+			if limitReached {
 				classifyCase(&result, executionResult, testCase.ExpectedOutput)
 			} else {
 				result.Status = CaseCancelled
@@ -63,10 +73,9 @@ func (e *Evaluator) Evaluate(ctx context.Context, source string, cases []challen
 			}
 			break
 		}
-		code := execution.ClassifyError(executionResult.Language)
-		if errors.Is(caseErr, context.DeadlineExceeded) && code != execution.ErrorOutputLimit && code != execution.ErrorEventLimit {
+		if errors.Is(caseErr, context.DeadlineExceeded) && !limitReached {
 			result.Status = CaseCancelled
-			result.Error = &PublicError{Code: "case_timeout", Message: "O caso excedeu o prazo cooperativo de 2 segundos."}
+			result.Error = &PublicError{Code: "case_timeout", Message: "O caso excedeu o prazo de 2 segundos."}
 		} else if hasAnalysisDiagnostics(executionResult.Language) {
 			result.Status = CaseExecutionError
 			result.Error = &PublicError{Code: "analysis_error", Message: "O código possui diagnóstico de análise; os casos seguintes não foram executados."}
@@ -91,7 +100,7 @@ func (e *Evaluator) Evaluate(ctx context.Context, source string, cases []challen
 	if stopReason == "" && totalContext.Err() != nil {
 		stopReason = interruptionReason(ctx, totalContext.Err())
 	}
-	if stopReason == "cancelled" || stopReason == "evaluation_timeout" {
+	if stopReason != "" {
 		state = StateInterrupted
 	}
 	return Completion{State: state, Results: results, PassedCount: passed, InterruptionReason: stopReason}, nil
@@ -115,10 +124,11 @@ func mapCaseResult(index int, result execution.Result) CaseResult {
 }
 
 func classifyCase(result *CaseResult, executionResult execution.Result, expected string) {
-	switch execution.ClassifyError(executionResult.Language) {
-	case execution.ErrorOutputLimit, execution.ErrorEventLimit:
+	code := execution.ClassifyError(executionResult.Language)
+	switch code {
+	case execution.ErrorOutputLimit, execution.ErrorEventLimit, execution.ErrorStepLimit, execution.ErrorTextLimit:
 		result.Status = CaseLimitExceeded
-		result.Error = &PublicError{Code: string(execution.ClassifyError(executionResult.Language)), Message: "O caso atingiu uma cota de execução."}
+		result.Error = &PublicError{Code: string(code), Message: "O caso atingiu uma cota de execução."}
 	case execution.ErrorCancelled:
 		result.Status = CaseCancelled
 		result.Error = &PublicError{Code: "cancelled", Message: "A execução do caso foi cancelada."}

@@ -1,0 +1,53 @@
+x-container-hardening: &container-hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 64
+
+services:
+  api:
+    <<: *container-hardening
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    networks: [api_private]
+    volumes:
+      - sqlite:/data
+    tmpfs:
+      - /tmp:size=16m,nosuid,nodev,noexec
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10s
+
+  web:
+    <<: *container-hardening
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    networks: [default, api_private]
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    tmpfs:
+      - /tmp:size=8m,uid=65532,gid=65532,mode=0700,nosuid,nodev,noexec
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${CAMINHO_HTTP_PORT:-8088}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8081/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 5s
+
+volumes:
+  sqlite:
+
+networks:
+  api_private:
+    internal: true

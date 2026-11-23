@@ -3,11 +3,14 @@ package execution
 import (
 	"context"
 	"errors"
+	"time"
 
 	caminho "github.com/ppp16bit/tcc-project"
 )
 
 type ErrorCode string
+
+const RunTimeout = 2 * time.Second
 
 const (
 	ErrorOutputLimit    ErrorCode = "output_limit_exceeded"
@@ -15,6 +18,14 @@ const (
 	ErrorCancelled      ErrorCode = "cancelled"
 	ErrorInputExhausted ErrorCode = "input_exhausted"
 	ErrorExecution      ErrorCode = "execution_error"
+	ErrorStepLimit      ErrorCode = "step_limit_exceeded"
+	ErrorTextLimit      ErrorCode = "text_limit_exceeded"
+	ErrorUnavailable    ErrorCode = "execution_unavailable"
+)
+
+var (
+	errExecution   = errors.New("falha interna na execução")
+	errUnavailable = errors.New("executor indisponível")
 )
 
 type Result struct {
@@ -27,19 +38,39 @@ type Result struct {
 
 type Service struct{ mapEvent EventMapper }
 
+type Runner interface {
+	Execute(context.Context, string, []string) Result
+}
+
 func NewService(mapper EventMapper) *Service { return &Service{mapEvent: mapper} }
 
-func (s *Service) Execute(ctx context.Context, source string, inputs []string) Result {
+func (s *Service) Execute(ctx context.Context, source string, inputs []string) (result Result) {
+	defer func() {
+		if recover() != nil {
+			result = failedResult(errExecution, inputs)
+		}
+	}()
 	collector := newExecutionCollector(s.mapEvent)
 	input := newInputProvider(inputs)
 	languageResult := caminho.Run(ctx, source, caminho.Host{
-		Read:  func(ctx context.Context, _ caminho.InputRequest) (string, error) { return input.read(ctx) },
-		Write: func(_ context.Context, chunk string) error { return collector.write(chunk) },
-		Emit:  func(_ context.Context, event caminho.Event) error { return collector.emit(event) },
+		Read:         func(ctx context.Context, _ caminho.InputRequest) (string, error) { return input.read(ctx) },
+		Write:        func(_ context.Context, chunk string) error { return collector.write(chunk) },
+		Emit:         func(_ context.Context, event caminho.Event) error { return collector.emit(event) },
+		MaxSteps:     MaxSteps,
+		MaxTextBytes: MaxTextBytes,
 	})
 	return Result{
 		Output: collector.output.String(), Events: collector.events, Language: languageResult,
 		InputsConsumed: input.consumedCount(), InputsRemaining: input.remainingCount(),
+	}
+}
+
+func failedResult(err error, inputs []string) Result {
+	return Result{
+		Events: []any{}, InputsRemaining: len(inputs),
+		Language: caminho.ExecutionResult{
+			Err: err, Cancelled: errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded),
+		},
 	}
 }
 
@@ -49,6 +80,12 @@ func ClassifyError(result caminho.ExecutionResult) ErrorCode {
 		return ErrorOutputLimit
 	case errors.Is(result.Err, errEventLimit):
 		return ErrorEventLimit
+	case errors.Is(result.Err, caminho.ErrStepLimit):
+		return ErrorStepLimit
+	case errors.Is(result.Err, caminho.ErrTextLimit):
+		return ErrorTextLimit
+	case errors.Is(result.Err, errUnavailable):
+		return ErrorUnavailable
 	case result.Cancelled || errors.Is(result.Err, context.Canceled) || errors.Is(result.Err, context.DeadlineExceeded):
 		return ErrorCancelled
 	case errors.Is(result.Err, errInputExhausted):

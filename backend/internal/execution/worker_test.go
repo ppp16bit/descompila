@@ -1,0 +1,92 @@
+package execution
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	caminho "github.com/ppp16bit/tcc-project"
+)
+
+func TestJobPreservesOutputAndEventEncoding(t *testing.T) {
+	var output bytes.Buffer
+	service := NewService(func(event caminho.Event) (any, error) { return event.Category, nil })
+	if err := RunJob(strings.NewReader(`{"source":"exiba 2 + 3"}`), &output, service); err != nil {
+		t.Fatal(err)
+	}
+	var result jobResult
+	if err := json.Unmarshal(output.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Error != "" || !result.Language.Succeeded() || result.Output != "5\n" || len(result.Events) == 0 {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+}
+
+func TestExecutionRecoveryDoesNotExposePanicValue(t *testing.T) {
+	service := NewService(func(event caminho.Event) (any, error) { panic("internal test marker") })
+	result := service.Execute(t.Context(), "exiba 1", nil)
+	if ClassifyError(result.Language) != ErrorExecution || result.Language.Succeeded() ||
+		strings.Contains(result.Language.Err.Error(), "internal test marker") {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+}
+
+func TestWorkerReleasesSlotAfterChildStops(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the production worker runs on Linux")
+	}
+	dir := t.TempDir()
+	child := filepath.Join(dir, "child")
+	started := filepath.Join(dir, "started")
+	if err := os.WriteFile(child, []byte("#!/bin/sh\nprintf ready > \"${0%/*}/started\"\nexec /bin/sleep 30\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	budget := NewBudget(1)
+	handler := NewWorker(child, budget)
+	request := func(ctx context.Context) *http.Request {
+		return httptest.NewRequest(http.MethodPost, "/execute", strings.NewReader(`{"source":"exiba 1"}`)).WithContext(ctx)
+	}
+	first := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		handler.ServeHTTP(first, request(t.Context()))
+	}()
+	deadline := time.Now().Add(RunTimeout)
+	for {
+		if _, err := os.Stat(started); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("test child did not start")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	second := httptest.NewRecorder()
+	handler.ServeHTTP(second, request(t.Context()))
+	if second.Code != http.StatusServiceUnavailable {
+		t.Fatalf("second job: HTTP %d", second.Code)
+	}
+	select {
+	case <-done:
+	case <-time.After(RunTimeout + time.Second):
+		t.Fatal("worker did not stop the child at the deadline")
+	}
+	if first.Code != http.StatusRequestTimeout {
+		t.Fatalf("first job: HTTP %d", first.Code)
+	}
+	release := budget.TryAcquire()
+	if release == nil {
+		t.Fatal("terminated child retained its slot")
+	}
+	release()
+}

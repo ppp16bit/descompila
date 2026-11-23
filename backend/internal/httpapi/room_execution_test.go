@@ -198,7 +198,7 @@ func TestExecutionBudgetSharedByRoomAndHTTP(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	RegisterRooms(mux, manager)
-	mux.Handle("/", newHandler(nil, catalog, submissions, nil, budget))
+	mux.Handle("/", newHandler(nil, catalog, submissions, nil, budget, NewLocalRunner()))
 	base := "/api/challenges/" + challenge.ID
 	for _, path := range []string{"/api/execute", base + "/evaluate", base + "/attempts"} {
 		w := roomCall(mux, "POST", path, "", `{"source":"exiba 0"}`)

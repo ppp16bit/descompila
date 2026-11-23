@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/gorilla/websocket"
-	caminho "github.com/ppp16bit/tcc-project"
 	"github.com/ppp16bit/tcc-project/backend/internal/execution"
 	"github.com/ppp16bit/tcc-project/backend/internal/identity"
 	"github.com/ppp16bit/tcc-project/backend/internal/rooms"
@@ -39,15 +38,19 @@ type participantDTO struct {
 }
 
 func RegisterRooms(mux *http.ServeMux, manager *rooms.Manager) {
-	registerRooms(mux, manager, nil)
+	registerRooms(mux, manager, nil, NewLocalRunner())
 }
 
 func RegisterRoomsWithIdentity(mux *http.ServeMux, manager *rooms.Manager, accounts *identity.Service, options IdentityOptions) {
-	registerRooms(mux, manager, &identityHTTP{service: accounts, options: options})
+	RegisterRoomsWithRunner(mux, manager, accounts, options, NewLocalRunner())
 }
 
-func registerRooms(mux *http.ServeMux, manager *rooms.Manager, accounts *identityHTTP) {
-	registerRoomExecution(mux, manager, execution.NewService(func(event caminho.Event) (any, error) { return mapEvent(event), nil }), accounts)
+func RegisterRoomsWithRunner(mux *http.ServeMux, manager *rooms.Manager, accounts *identity.Service, options IdentityOptions, runner execution.Runner) {
+	registerRooms(mux, manager, &identityHTTP{service: accounts, options: options}, runner)
+}
+
+func registerRooms(mux *http.ServeMux, manager *rooms.Manager, accounts *identityHTTP, runner execution.Runner) {
+	registerRoomExecution(mux, manager, runner, accounts)
 	registerRoomManagement(mux, manager, accounts)
 	registerRoomMessages(mux, manager, accounts)
 	registerRoomBoard(mux, manager, accounts)
@@ -57,7 +60,7 @@ func registerRooms(mux *http.ServeMux, manager *rooms.Manager, accounts *identit
 			methodNotAllowed(w, "POST")
 			return
 		}
-		user, ok := accounts.optionalUser(w, r)
+		user, ok := accounts.resourceCreator(w, r)
 		if !ok {
 			return
 		}
@@ -188,6 +191,10 @@ func registerRooms(mux *http.ServeMux, manager *rooms.Manager, accounts *identit
 	mux.HandleFunc("/api/rooms-sync/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			methodNotAllowed(w, "GET")
+			return
+		}
+		if accounts != nil && accounts.options.PublicDeployment && !accounts.sameOrigin(r) {
+			writeError(w, http.StatusForbidden, "cross_origin_request", "Use a mesma origem da plataforma para entrar na sala.")
 			return
 		}
 		var token string

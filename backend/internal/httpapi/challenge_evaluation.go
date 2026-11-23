@@ -81,8 +81,7 @@ func (s *Server) evaluateChallenge(w http.ResponseWriter, r *http.Request) {
 	}
 	status := http.StatusOK
 	if completion.State == attempts.StateInterrupted {
-		status = http.StatusRequestTimeout
-		response.Error = evaluationInterruption(completion.InterruptionReason)
+		status, response.Error = evaluationInterruption(completion.InterruptionReason)
 	}
 	writeJSON(w, status, response)
 }

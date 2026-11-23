@@ -57,6 +57,12 @@ func executionError(result caminho.ExecutionResult) *apiError {
 		return &apiError{Code: string(execution.ErrorOutputLimit), Message: "A execução atingiu o limite de 65536 bytes de saída."}
 	case execution.ErrorEventLimit:
 		return &apiError{Code: string(execution.ErrorEventLimit), Message: "A execução atingiu o limite de 2048 eventos ou 262144 bytes de eventos."}
+	case execution.ErrorStepLimit:
+		return &apiError{Code: string(execution.ErrorStepLimit), Message: "A execução atingiu o limite de passos."}
+	case execution.ErrorTextLimit:
+		return &apiError{Code: string(execution.ErrorTextLimit), Message: "A execução atingiu o limite de tamanho do texto."}
+	case execution.ErrorUnavailable:
+		return &apiError{Code: string(execution.ErrorUnavailable), Message: "O executor está indisponível. Tente novamente em instantes."}
 	case execution.ErrorCancelled:
 		return &apiError{Code: string(execution.ErrorCancelled), Message: "A execução foi cancelada ou excedeu o prazo de 2 segundos."}
 	case execution.ErrorInputExhausted:

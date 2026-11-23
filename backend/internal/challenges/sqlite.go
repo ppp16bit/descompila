@@ -32,7 +32,7 @@ func (s *SQLiteStore) Create(ctx context.Context, values Values) (Challenge, err
 		return Challenge{}, fmt.Errorf("iniciar criação do desafio: %w", err)
 	}
 	defer tx.Rollback()
-	if err := insertChallenge(ctx, tx, id, values, s.now()); err != nil {
+	if err := insertChallenge(ctx, tx, id, values, StatusActive, "", s.now()); err != nil {
 		return Challenge{}, err
 	}
 	challenge, err := ReadSnapshot(ctx, tx, id)
@@ -45,12 +45,12 @@ func (s *SQLiteStore) Create(ctx context.Context, values Values) (Challenge, err
 	return challenge, nil
 }
 
-func insertChallenge(ctx context.Context, tx *sql.Tx, id string, values Values, now time.Time) error {
+func insertChallenge(ctx context.Context, tx *sql.Tx, id string, values Values, status Status, catalogKey string, now time.Time) error {
 	timestamp := formatTime(now)
 	if _, err := tx.ExecContext(ctx, `INSERT INTO challenges
         (id, title, description, initial_source, status, created_at, updated_at, catalog_key)
-        VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT key FROM challenge_catalog_templates WHERE seed_title = ?))`,
-		id, values.Title, values.Description, values.InitialSource, StatusActive, timestamp, timestamp, values.Title); err != nil {
+        VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), (SELECT key FROM challenge_catalog_templates WHERE seed_title = ?)))`,
+		id, values.Title, values.Description, values.InitialSource, status, timestamp, timestamp, catalogKey, values.Title); err != nil {
 		return fmt.Errorf("insert challenge: %w", err)
 	}
 	return insertTestCases(ctx, tx, id, values.TestCases)
@@ -146,10 +146,7 @@ func (s *SQLiteStore) Update(ctx context.Context, id string, values Values) (Cha
 	if changed == 0 {
 		return Challenge{}, ErrNotFound
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM challenge_test_cases WHERE challenge_id = ?", id); err != nil {
-		return Challenge{}, fmt.Errorf("substituir casos do desafio: %w", err)
-	}
-	if err := insertTestCases(ctx, tx, id, values.TestCases); err != nil {
+	if err := replaceTestCases(ctx, tx, id, values.TestCases); err != nil {
 		return Challenge{}, err
 	}
 	challenge, err := ReadSnapshot(ctx, tx, id)
@@ -237,6 +234,13 @@ func ReadSnapshot(ctx context.Context, tx *sql.Tx, id string) (Challenge, error)
 		return Challenge{}, fmt.Errorf("percorrer casos do desafio: %w", err)
 	}
 	return challenge, nil
+}
+
+func replaceTestCases(ctx context.Context, tx *sql.Tx, id string, cases []TestCase) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM challenge_test_cases WHERE challenge_id = ?", id); err != nil {
+		return fmt.Errorf("replace challenge test cases: %w", err)
+	}
+	return insertTestCases(ctx, tx, id, cases)
 }
 
 func insertTestCases(ctx context.Context, tx *sql.Tx, id string, cases []TestCase) error {

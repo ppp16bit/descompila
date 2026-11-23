@@ -24,7 +24,8 @@ export class RoomSession {
   private patch(value: Partial<State>) { if (!this.stopped) { this.state={...this.state,...value}; this.listeners.forEach(fn=>fn()); } }
   private error(error: unknown) {
     if (this.stopped || this.lifetime.signal.aborted || (error instanceof DOMException && error.name==='AbortError')) return;
-    if (error instanceof RoomError && (error.status===401 || error.code==='room_closed' || (error.status===404&&error.code==='room_not_found'))) this.closed();
+    if (this.state.membership && error instanceof RoomError &&
+      (error.status===401 || error.code==='room_closed' || (error.status===404&&error.code==='room_not_found'))) this.closed();
     this.patch({message: error instanceof RoomError ? error.message : 'Não foi possível conectar. Confira a conexão e tente novamente.'});
   }
   private async api<T>(suffix: string, method='GET', body?: unknown): Promise<T> {

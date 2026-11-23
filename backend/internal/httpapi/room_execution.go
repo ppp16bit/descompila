@@ -54,7 +54,7 @@ func readRoomJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 	return true
 }
 
-func registerRoomExecution(mux *http.ServeMux, manager *rooms.Manager, service *execution.Service, accountHandlers ...*identityHTTP) {
+func registerRoomExecution(mux *http.ServeMux, manager *rooms.Manager, service execution.Runner, accountHandlers ...*identityHTTP) {
 	var accounts *identityHTTP
 	if len(accountHandlers) > 0 {
 		accounts = accountHandlers[0]

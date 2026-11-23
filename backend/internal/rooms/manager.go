@@ -137,7 +137,7 @@ func NewManagerWithExecutionBudget(budget *execution.Budget) *Manager {
 }
 
 func newManager(now func() time.Time) *Manager {
-	return &Manager{rooms: map[string]*room{}, codes: map[string]string{}, now: now, stop: make(chan struct{}), done: make(chan struct{}), executionTimeout: 2 * time.Second}
+	return &Manager{rooms: map[string]*room{}, codes: map[string]string{}, now: now, stop: make(chan struct{}), done: make(chan struct{}), executionTimeout: execution.RunTimeout}
 }
 
 func randomID(n int) (string, error) {

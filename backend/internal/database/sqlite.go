@@ -22,8 +22,33 @@ func OpenSQLite(ctx context.Context, path string) (*SQLite, error) {
 		return nil, errors.New("database path is empty")
 	}
 	if path != ":memory:" && !strings.HasPrefix(path, "file:") {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return nil, fmt.Errorf("create database directory: %w", err)
+		}
+		file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			return nil, fmt.Errorf("open private database file: %w", err)
+		}
+		permissionErr := file.Chmod(0o600)
+		closeErr := file.Close()
+		if err := errors.Join(permissionErr, closeErr); err != nil {
+			return nil, fmt.Errorf("secure database file: %w", err)
+		}
+		for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+			companion := path + suffix
+			info, err := os.Lstat(companion)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return nil, fmt.Errorf("inspect SQLite auxiliary file: %w", err)
+			}
+			if !info.Mode().IsRegular() {
+				return nil, errors.New("SQLite auxiliary path is not a regular file")
+			}
+			if err := os.Chmod(companion, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return nil, fmt.Errorf("secure SQLite auxiliary file: %w", err)
+			}
 		}
 	}
 	dsn := path

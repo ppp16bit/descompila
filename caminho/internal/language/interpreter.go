@@ -23,6 +23,10 @@ type Host struct {
 	Read  func(context.Context, InputRequest) (string, error)
 	Write func(context.Context, string) error
 	Emit  func(context.Context, Event) error
+
+	// Zero leaves the limit unset for hosts such as the CLI.
+	MaxSteps     int
+	MaxTextBytes int
 }
 
 // ExecutionResult preserves diagnostics from every language stage. Err is
@@ -52,6 +56,8 @@ func (r ExecutionResult) Succeeded() bool {
 var (
 	ErrReadCallbackMissing  = errors.New("o host não forneceu a função Read necessária para obter entrada")
 	ErrWriteCallbackMissing = errors.New("o host não forneceu a função Write necessária para produzir saída")
+	ErrStepLimit            = errors.New("a execução atingiu o limite de passos")
+	ErrTextLimit            = errors.New("a execução atingiu o limite de tamanho do texto")
 )
 
 const readOperation = "obter entrada com Read"
@@ -168,6 +174,7 @@ type interpreter struct {
 	host        Host
 	environment *Environment
 	loops       []*loopFrame
+	steps       int
 }
 
 type statementFlow uint8
@@ -224,7 +231,7 @@ func (i *interpreter) executeStatement(statement Statement) statementOutcome {
 	if statement == nil {
 		return outcomeFromError(runtimeError(SourcePosition{Line: 1, Column: 1}, "A AST contém um comando ausente e não pode ser executada."))
 	}
-	if err := i.checkContext(statement.NodePosition()); err != nil {
+	if err := i.takeStep(statement.NodePosition()); err != nil {
 		return outcomeFromError(err)
 	}
 
@@ -937,7 +944,7 @@ func (i *interpreter) evaluate(expression Expression) (Value, error) {
 	if expression == nil {
 		return Value{}, runtimeError(SourcePosition{Line: 1, Column: 1}, "A AST contém uma expressão ausente e não pode ser executada.")
 	}
-	if err := i.checkContext(expression.NodePosition()); err != nil {
+	if err := i.takeStep(expression.NodePosition()); err != nil {
 		return Value{}, err
 	}
 
@@ -974,6 +981,9 @@ func (i *interpreter) evaluateNumber(literal *NumberLiteral) (Value, error) {
 
 func (i *interpreter) evaluateString(literal *StringLiteral) (Value, error) {
 	if len(literal.Parts) == 0 {
+		if limit := i.host.MaxTextBytes; limit > 0 && len(literal.Value) > limit {
+			return Value{}, &HostError{Operation: "preparar texto", Position: literal.Position, Err: ErrTextLimit}
+		}
 		return textValue(literal.Value), nil
 	}
 
@@ -985,9 +995,10 @@ func (i *interpreter) evaluateString(literal *StringLiteral) (Value, error) {
 		if err := i.checkContext(part.NodePosition()); err != nil {
 			return Value{}, err
 		}
+		var fragment string
 		switch node := part.(type) {
 		case *StringTextPart:
-			result.WriteString(node.Value)
+			fragment = node.Value
 		case *StringIdentifierPart:
 			value, err := i.evaluateIdentifier(node.Name, node.CanonicalName, node.Position)
 			if err != nil {
@@ -997,7 +1008,7 @@ func (i *interpreter) evaluateString(literal *StringLiteral) (Value, error) {
 			if err != nil {
 				return Value{}, runtimeError(node.Position, fmt.Sprintf("Não foi possível interpolar %q: %v.", node.Name, err))
 			}
-			result.WriteString(formatted)
+			fragment = formatted
 		case *StringExpressionPart:
 			if node.Expression == nil {
 				return Value{}, runtimeError(node.Position, "A interpolação não possui uma expressão executável.")
@@ -1010,10 +1021,14 @@ func (i *interpreter) evaluateString(literal *StringLiteral) (Value, error) {
 			if err != nil {
 				return Value{}, runtimeError(node.Position, fmt.Sprintf("Não foi possível formatar a interpolação: %v.", err))
 			}
-			result.WriteString(formatted)
+			fragment = formatted
 		default:
 			return Value{}, runtimeError(part.NodePosition(), "Esta parte da interpolação ainda não pode ser executada.")
 		}
+		if limit := i.host.MaxTextBytes; limit > 0 && len(fragment) > limit-result.Len() {
+			return Value{}, &HostError{Operation: "preparar texto", Position: part.NodePosition(), Err: ErrTextLimit}
+		}
+		result.WriteString(fragment)
 	}
 	return textValue(result.String()), nil
 }
@@ -1229,6 +1244,19 @@ func (i *interpreter) emit(event Event) error {
 		event.Position,
 		callbackError == nil,
 	)
+}
+
+func (i *interpreter) takeStep(position SourcePosition) error {
+	if err := i.checkContext(position); err != nil {
+		return err
+	}
+	if i.host.MaxSteps > 0 {
+		if i.steps == i.host.MaxSteps {
+			return &HostError{Operation: "interpretar o programa", Position: position, Err: ErrStepLimit}
+		}
+		i.steps++
+	}
+	return nil
 }
 
 func (i *interpreter) checkContext(position SourcePosition) error {

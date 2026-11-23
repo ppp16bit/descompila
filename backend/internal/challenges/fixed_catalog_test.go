@@ -1,6 +1,8 @@
 package challenges_test
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -12,7 +14,26 @@ import (
 	"github.com/ppp16bit/tcc-project/backend/internal/execution"
 )
 
-func TestFixedCatalogSeedsOnceAndItsCasesAreSolvable(t *testing.T) {
+func TestFixedCatalogSyncIsIdempotentAndItsCasesAreSolvable(t *testing.T) {
+	data, err := os.ReadFile("fixed_catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries []struct {
+		Key    string
+		Title  string
+		Status challenges.Status
+	}
+	if err := json.Unmarshal(data, &entries); err != nil {
+		t.Fatal(err)
+	}
+	active := make(map[string]string)
+	for _, entry := range entries {
+		if entry.Status == challenges.StatusActive {
+			active[entry.Title] = entry.Key
+		}
+	}
+
 	ctx := t.Context()
 	db, err := database.OpenSQLite(ctx, filepath.Join(t.TempDir(), "catalog.db"))
 	if err != nil {
@@ -20,11 +41,11 @@ func TestFixedCatalogSeedsOnceAndItsCasesAreSolvable(t *testing.T) {
 	}
 	defer db.Close()
 	store := challenges.NewSQLite(db)
-	if err := store.SeedDefaultCatalog(ctx); err != nil {
+	if err := store.SyncFixedCatalog(ctx); err != nil {
 		t.Fatal(err)
 	}
-	catalog, err := store.List(ctx, challenges.StatusActive, 20, 0)
-	if err != nil || catalog.Total != 17 || len(catalog.Items) != 17 {
+	catalog, err := store.List(ctx, challenges.StatusActive, len(entries), 0)
+	if err != nil || catalog.Total != len(active) || len(catalog.Items) != len(active) {
 		t.Fatalf("catálogo=%+v, erro=%v", catalog, err)
 	}
 	evaluator := attempts.NewEvaluator(execution.NewService(func(event caminho.Event) (any, error) {
@@ -32,12 +53,16 @@ func TestFixedCatalogSeedsOnceAndItsCasesAreSolvable(t *testing.T) {
 	}))
 	for _, item := range catalog.Items {
 		t.Run(item.Title, func(t *testing.T) {
+			key, ok := active[item.Title]
+			if !ok {
+				t.Fatal("desafio fora do catálogo ativo", item.Title)
+			}
 			challenge, err := store.Get(ctx, item.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			source := challenge.InitialSource
-			if challenge.Title == "Triplo de um número" {
+			if key == "triple" {
 				source += "exiba valor * 3\n"
 			}
 			result, err := evaluator.Evaluate(ctx, source, challenge.TestCases, nil)
@@ -46,10 +71,10 @@ func TestFixedCatalogSeedsOnceAndItsCasesAreSolvable(t *testing.T) {
 			}
 		})
 	}
-	if err := store.SeedDefaultCatalog(ctx); err != nil {
+	if err := store.SyncFixedCatalog(ctx); err != nil {
 		t.Fatal(err)
 	}
-	again, err := store.List(ctx, challenges.StatusActive, 20, 0)
+	again, err := store.List(ctx, challenges.StatusActive, len(entries), 0)
 	if err != nil || !reflect.DeepEqual(again, catalog) {
 		t.Fatalf("o segundo carregamento alterou o catálogo: %+v, %v", again, err)
 	}

@@ -11,12 +11,11 @@ BUN ?= bun
 NODE ?= node
 DB ?= $(BACKEND)/data/caminho.db
 
-# Os valores do terminal e da linha de comando têm prioridade sobre o .env.
-API_PORT_OVERRIDE := $(API_PORT)
-FRONTEND_PORT_OVERRIDE := $(FRONTEND_PORT)
+API_PORT_OVERRIDE := $(or $(CAMINHO_API_PORT),$(API_PORT))
+FRONTEND_PORT_OVERRIDE := $(or $(CAMINHO_FRONTEND_PORT),$(FRONTEND_PORT))
 -include $(ROOT)/.env
-API_PORT := $(or $(API_PORT_OVERRIDE),$(API_PORT),8080)
-FRONTEND_PORT := $(or $(FRONTEND_PORT_OVERRIDE),$(FRONTEND_PORT),5173)
+DEV_API_PORT := $(or $(API_PORT_OVERRIDE),$(CAMINHO_API_PORT),$(API_PORT),8080)
+DEV_FRONTEND_PORT := $(or $(FRONTEND_PORT_OVERRIDE),$(CAMINHO_FRONTEND_PORT),$(FRONTEND_PORT),5173)
 
 .PHONY: build build-backend build-frontend frontend-deps dev
 
@@ -42,7 +41,7 @@ dev: build-backend frontend-deps
 		trap cleanup EXIT; \
 		trap 'exit 130' INT; \
 		trap 'exit 143' TERM; \
-		"$(API)" -addr "127.0.0.1:$(API_PORT)" -db "$(DB)" & api_pid=$$!; \
-		(cd "$(FRONTEND)" && export CAMINHO_API_TARGET="http://127.0.0.1:$(API_PORT)" && \
-			exec $(NODE) node_modules/vite/bin/vite.js --host 127.0.0.1 --port "$(FRONTEND_PORT)" --strictPort) & frontend_pid=$$!; \
+		"$(API)" -addr "127.0.0.1:$(DEV_API_PORT)" -db "$(DB)" & api_pid=$$!; \
+		(cd "$(FRONTEND)" && export CAMINHO_API_TARGET="http://127.0.0.1:$(DEV_API_PORT)" && \
+			exec $(NODE) node_modules/vite/bin/vite.js --host 127.0.0.1 --port "$(DEV_FRONTEND_PORT)" --strictPort) & frontend_pid=$$!; \
 		wait -n "$$api_pid" "$$frontend_pid"

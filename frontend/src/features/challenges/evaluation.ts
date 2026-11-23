@@ -40,7 +40,8 @@ async function requestEvaluation(challengeId: string, source: string, signal: Ab
   if (response.status === 401) throw new Error('Entre na sua conta para enviar a solução deste desafio.');
   if (response.status === 404) throw new Error('Este desafio não está mais disponível.');
   if (response.status === 409) throw new Error('Este desafio foi arquivado.');
-  const interrupted = response.status === 408;
+  const interrupted = response.status === 408 ||
+    (response.status === 503 && body?.error?.code === 'execution_unavailable');
   if (!interrupted && response.status !== (submitting ? 201 : 200)) {
     if (typeof body?.message === 'string') throw new Error(body.message);
     throw new Error(submitting ? 'Não foi possível confirmar o envio da solução.' : 'Não foi possível testar a solução.');

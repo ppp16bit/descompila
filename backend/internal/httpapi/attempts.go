@@ -112,7 +112,7 @@ func (s *Server) attemptByID(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createAttempt(w http.ResponseWriter, r *http.Request, challengeID string) {
-	user, ok := s.identity.optionalUser(w, r)
+	user, ok := s.identity.resourceCreator(w, r)
 	if !ok {
 		return
 	}
@@ -175,7 +175,8 @@ func (s *Server) createAttempt(w http.ResponseWriter, r *http.Request, challenge
 	}
 	w.Header().Set("Location", "/api/attempts/"+url.PathEscape(completed.ID))
 	if completed.State == attempts.StateInterrupted {
-		writeJSON(w, http.StatusRequestTimeout, mapAttempt(completed, evaluationInterruption(completed.InterruptionReason)))
+		status, issue := evaluationInterruption(completed.InterruptionReason)
+		writeJSON(w, status, mapAttempt(completed, issue))
 		return
 	}
 	writeJSON(w, http.StatusCreated, mapAttempt(completed, nil))
@@ -242,12 +243,15 @@ func validEvaluationSource(w http.ResponseWriter, source *string) bool {
 	return true
 }
 
-func evaluationInterruption(code string) *apiError {
-	message := "A avaliação foi cancelada."
-	if code == "evaluation_timeout" {
-		message = "A avaliação excedeu o prazo cooperativo total de 10 segundos."
+func evaluationInterruption(code string) (int, *apiError) {
+	switch code {
+	case string(execution.ErrorUnavailable):
+		return http.StatusServiceUnavailable, &apiError{Code: code, Message: "O executor está indisponível. Tente novamente em instantes."}
+	case "evaluation_timeout":
+		return http.StatusRequestTimeout, &apiError{Code: code, Message: "A avaliação excedeu o prazo total de 10 segundos."}
+	default:
+		return http.StatusRequestTimeout, &apiError{Code: code, Message: "A avaliação foi cancelada."}
 	}
-	return &apiError{Code: code, Message: message}
 }
 
 func mapAttemptSummary(source attempts.Summary) attemptSummaryDTO {

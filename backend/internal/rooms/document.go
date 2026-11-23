@@ -263,7 +263,7 @@ func (d *Document) receiveAwareness(p *Peer, b []byte) error {
 			sanitized = []byte("null")
 		} else {
 			clean := map[string]any{"user": map[string]string{"name": p.Name, "color": p.Color, "colorLight": p.Color + "33", "participantId": p.ParticipantID}}
-			if cursor, ok := raw["cursor"]; ok && !bytes.Equal(cursor, []byte("null")) {
+			if cursor := parseEditorCursor(raw["cursor"]); cursor != nil {
 				clean["cursor"] = cursor
 			}
 			if boardCursor, ok := raw["boardCursor"]; ok {
@@ -295,6 +295,38 @@ func (d *Document) receiveAwareness(p *Peer, b []byte) error {
 		return ErrProtocol
 	}
 	return nil
+}
+
+type editorCursor struct {
+	Anchor *editorPosition `json:"anchor"`
+	Head   *editorPosition `json:"head"`
+}
+
+type editorPosition struct {
+	Root string          `json:"tname"`
+	Type json.RawMessage `json:"type"`
+	Item *struct {
+		Client *uint64 `json:"client"`
+		Clock  *uint64 `json:"clock"`
+	} `json:"item"`
+	Assoc int32 `json:"assoc"`
+}
+
+func parseEditorCursor(raw json.RawMessage) *editorCursor {
+	var cursor editorCursor
+	if len(raw) == 0 || json.Unmarshal(raw, &cursor) != nil || !cursor.Anchor.valid() || !cursor.Head.valid() {
+		return nil
+	}
+	return &cursor
+}
+
+func (position *editorPosition) valid() bool {
+	const maxSafeInteger = (1 << 53) - 1
+	if position == nil || position.Root != "source" || (len(position.Type) != 0 && string(position.Type) != "null") {
+		return false
+	}
+	item := position.Item
+	return item == nil || (item.Client != nil && item.Clock != nil && *item.Client <= maxSafeInteger && *item.Clock <= maxSafeInteger)
 }
 
 func (d *Document) Remove(p *Peer) {

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
+	"github.com/ppp16bit/tcc-project/backend/internal/execution"
 	"github.com/ppp16bit/tcc-project/backend/internal/httpapi"
 	"github.com/ppp16bit/tcc-project/backend/internal/programs"
 )
@@ -96,6 +97,44 @@ func TestAttemptHTTPPersistenceAndCancellationBoundary(t *testing.T) {
 			case "completion_failure":
 				if response.Code != 500 || got.State != attempts.StateRunning || got.PassedCount != 2 || len(got.Results) != 2 {
 					t.Fatalf("status=%d attempt=%+v", response.Code, got)
+				}
+			}
+		})
+	}
+}
+
+func TestChallengeEvaluationsAreInterruptedWhenWorkerIsUnavailable(t *testing.T) {
+	dir := t.TempDir()
+	_, db, challengesStore := newAttemptsHandler(t, filepath.Join(dir, "db.sqlite"))
+	defer db.Close()
+	challenge := createEvaluationChallenge(t, challengesStore)
+	store := attempts.NewSQLite(db)
+	runner := execution.NewRemoteRunner(filepath.Join(dir, "worker.sock"))
+	handler := httpapi.NewHandlerWithRunner(programs.NewSQLite(db), challengesStore, store, nil,
+		httpapi.IdentityOptions{}, execution.NewBudget(1), runner)
+
+	for _, route := range []string{"evaluate", "attempts"} {
+		t.Run(route, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/challenges/"+challenge.ID+"/"+route,
+				strings.NewReader(`{"source":"exiba 1"}`))
+			req.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, req)
+			if body := response.Body.String(); response.Code != http.StatusServiceUnavailable ||
+				!strings.Contains(body, `"state":"interrupted"`) ||
+				!strings.Contains(body, `"interruptionReason":"execution_unavailable"`) {
+				t.Fatalf("unexpected evaluation response: %d %s", response.Code, body)
+			}
+			if route == "attempts" {
+				id := strings.TrimPrefix(response.Header().Get("Location"), "/api/attempts/")
+				got, err := store.Get(t.Context(), id)
+				if err != nil || got.State != attempts.StateInterrupted || len(got.Results) != len(challenge.TestCases) {
+					t.Fatalf("unexpected saved attempt: %+v (%v)", got, err)
+				}
+				for _, result := range got.Results {
+					if result.Status != attempts.CaseNotRun {
+						t.Fatalf("unexpected case status: %s", result.Status)
+					}
 				}
 			}
 		})

@@ -14,7 +14,7 @@ import (
 const MaxRequestBytes = 128 << 10
 
 type Server struct {
-	execution  *execution.Service
+	execution  execution.Runner
 	budget     *execution.Budget
 	programs   programs.Store
 	challenges challenges.Store
@@ -28,25 +28,34 @@ func NewHandler(store programs.Store, challengeStores ...challenges.Store) http.
 	if len(challengeStores) > 0 {
 		challengeStore = challengeStores[0]
 	}
-	return newHandler(store, challengeStore, nil, nil, execution.NewBudget(execution.MaxConcurrentRuns))
+	return newHandler(store, challengeStore, nil, nil, execution.NewBudget(execution.MaxConcurrentRuns), NewLocalRunner())
 }
 
 func NewHandlerWithAttempts(programStore programs.Store, challengeStore challenges.Store, attemptStore attempts.Store) http.Handler {
-	return newHandler(programStore, challengeStore, attemptStore, nil, execution.NewBudget(execution.MaxConcurrentRuns))
+	return newHandler(programStore, challengeStore, attemptStore, nil, execution.NewBudget(execution.MaxConcurrentRuns), NewLocalRunner())
 }
 
 func NewHandlerWithIdentity(programStore programs.Store, challengeStore challenges.Store, attemptStore attempts.Store, accounts *identity.Service, options IdentityOptions, budget *execution.Budget) http.Handler {
-	return newHandler(programStore, challengeStore, attemptStore, &identityHTTP{service: accounts, options: options}, budget)
+	return NewHandlerWithRunner(programStore, challengeStore, attemptStore, accounts, options, budget, NewLocalRunner())
 }
 
-func newHandler(programStore programs.Store, challengeStore challenges.Store, attemptStore attempts.Store, accounts *identityHTTP, budget *execution.Budget) http.Handler {
-	executionService := execution.NewService(func(event caminho.Event) (any, error) { return mapEvent(event), nil })
-	server := &Server{execution: executionService, budget: budget, programs: programStore, challenges: challengeStore,
-		attempts: attemptStore, evaluator: attempts.NewEvaluator(executionService), identity: accounts}
+func NewHandlerWithRunner(programStore programs.Store, challengeStore challenges.Store, attemptStore attempts.Store, accounts *identity.Service, options IdentityOptions, budget *execution.Budget, runner execution.Runner) http.Handler {
+	return newHandler(programStore, challengeStore, attemptStore, &identityHTTP{service: accounts, options: options}, budget, runner)
+}
+
+func NewLocalRunner() *execution.Service {
+	return execution.NewService(func(event caminho.Event) (any, error) { return mapEvent(event), nil })
+}
+
+func newHandler(programStore programs.Store, challengeStore challenges.Store, attemptStore attempts.Store, accounts *identityHTTP, budget *execution.Budget, runner execution.Runner) http.Handler {
+	server := &Server{execution: runner, budget: budget, programs: programStore, challenges: challengeStore,
+		attempts: attemptStore, evaluator: attempts.NewEvaluator(runner), identity: accounts}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/execute", server.executeRoute)
-	mux.HandleFunc("/api/programs", server.programsCollection)
-	mux.HandleFunc("/api/programs/{id}", server.programByID)
+	if accounts == nil || !accounts.options.PublicDeployment {
+		mux.HandleFunc("/api/programs", server.programsCollection)
+		mux.HandleFunc("/api/programs/{id}", server.programByID)
+	}
 	mux.HandleFunc("/api/challenges", server.challengesCollection)
 	mux.HandleFunc("/api/challenges/{id}", server.challengeByID)
 	mux.HandleFunc("/api/challenges/{id}/evaluate", server.evaluateChallenge)
