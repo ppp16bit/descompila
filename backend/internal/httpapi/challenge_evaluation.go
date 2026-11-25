@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
-	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
+	"github.com/ppp16bit/descompila/backend/internal/attempts"
+	"github.com/ppp16bit/descompila/backend/internal/challenges"
 )
 
 const (

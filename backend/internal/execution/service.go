@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	caminho "github.com/ppp16bit/tcc-project"
+	caminho "github.com/ppp16bit/descompila/caminho"
 )
 
 type ErrorCode string

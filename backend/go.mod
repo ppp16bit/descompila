@@ -1,4 +1,4 @@
-module github.com/ppp16bit/tcc-project/backend
+module github.com/ppp16bit/descompila/backend
 
 go 1.25.0
 
@@ -6,7 +6,7 @@ toolchain go1.27.4
 
 require (
 	github.com/gorilla/websocket v1.5.3
-	github.com/ppp16bit/tcc-project v0.0.0
+	github.com/ppp16bit/descompila/caminho v0.0.0
 	github.com/reearth/ygo v1.54.0
 	golang.org/x/text v0.41.0
 	golang.org/x/time v0.10.0
@@ -26,4 +26,4 @@ require (
 	modernc.org/memory v1.11.0 // indirect
 )
 
-replace github.com/ppp16bit/tcc-project => ../caminho
+replace github.com/ppp16bit/descompila/caminho => ../caminho

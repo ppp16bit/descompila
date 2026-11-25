@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"slices"
 
-	caminho "github.com/ppp16bit/tcc-project"
+	caminho "github.com/ppp16bit/descompila/caminho"
 )
 
 // EventCloner keeps transport-specific event types in their owning package.

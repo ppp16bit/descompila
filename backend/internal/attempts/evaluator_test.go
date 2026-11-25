@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	caminho "github.com/ppp16bit/tcc-project"
-	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
-	"github.com/ppp16bit/tcc-project/backend/internal/execution"
+	caminho "github.com/ppp16bit/descompila/caminho"
+	"github.com/ppp16bit/descompila/backend/internal/challenges"
+	"github.com/ppp16bit/descompila/backend/internal/execution"
 )
 
 func testExecutionService() *execution.Service {

@@ -1,6 +1,6 @@
 package progress
 
-import "github.com/ppp16bit/tcc-project/backend/internal/challenges"
+import "github.com/ppp16bit/descompila/backend/internal/challenges"
 
 type Counts struct {
 	AttemptCount             int `json:"attemptCount"`

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	caminho "github.com/ppp16bit/tcc-project"
+	caminho "github.com/ppp16bit/descompila/caminho"
 )
 
 const (

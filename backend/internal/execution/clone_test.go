@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	caminho "github.com/ppp16bit/tcc-project"
+	caminho "github.com/ppp16bit/descompila/caminho"
 )
 
 func TestCloneResultPreservesNilEmptyAndErrorIdentity(t *testing.T) {

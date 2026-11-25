@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/rooms"
+	"github.com/ppp16bit/descompila/backend/internal/rooms"
 )
 
 type roomMessageDTO struct {

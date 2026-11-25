@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/database"
+	"github.com/ppp16bit/descompila/backend/internal/database"
 )
 
 type Saved struct {

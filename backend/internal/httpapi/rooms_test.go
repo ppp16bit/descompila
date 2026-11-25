@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/ppp16bit/tcc-project/backend/internal/httpapi"
-	"github.com/ppp16bit/tcc-project/backend/internal/rooms"
+	"github.com/ppp16bit/descompila/backend/internal/httpapi"
+	"github.com/ppp16bit/descompila/backend/internal/rooms"
 )
 
 func TestRoomsHTTPAuthorizationAndLifecycle(t *testing.T) {

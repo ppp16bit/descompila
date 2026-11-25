@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/execution"
+	"github.com/ppp16bit/descompila/backend/internal/execution"
 )
 
 func TestAccountParticipationRemainsDistinctFromGuestWithSameName(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"net/http"
 
-	caminho "github.com/ppp16bit/tcc-project"
-	"github.com/ppp16bit/tcc-project/backend/internal/execution"
+	caminho "github.com/ppp16bit/descompila/caminho"
+	"github.com/ppp16bit/descompila/backend/internal/execution"
 )
 
 type positionDTO struct {

@@ -1,4 +1,4 @@
-module github.com/ppp16bit/tcc-project
+module github.com/ppp16bit/descompila/caminho
 
 go 1.25.0
 

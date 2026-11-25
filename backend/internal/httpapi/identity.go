@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/identity"
+	"github.com/ppp16bit/descompila/backend/internal/identity"
 	"golang.org/x/time/rate"
 )
 

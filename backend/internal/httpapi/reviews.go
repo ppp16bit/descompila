@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
+	"github.com/ppp16bit/descompila/backend/internal/attempts"
 )
 
 const MaxReviewRequestBytes = 64 << 10

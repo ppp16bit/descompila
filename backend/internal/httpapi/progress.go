@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/identity"
-	"github.com/ppp16bit/tcc-project/backend/internal/progress"
+	"github.com/ppp16bit/descompila/backend/internal/identity"
+	"github.com/ppp16bit/descompila/backend/internal/progress"
 )
 
 func RegisterProgress(mux *http.ServeMux, store *progress.SQLiteStore, accounts *identity.Service, options IdentityOptions) {

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	caminho "github.com/ppp16bit/tcc-project"
+	caminho "github.com/ppp16bit/descompila/caminho"
 )
 
 func TestJobPreservesOutputAndEventEncoding(t *testing.T) {

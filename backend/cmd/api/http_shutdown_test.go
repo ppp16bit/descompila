@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/programs"
+	"github.com/ppp16bit/descompila/backend/internal/programs"
 )
 
 type observedListener struct {

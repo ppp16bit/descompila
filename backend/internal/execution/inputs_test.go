@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	caminho "github.com/ppp16bit/tcc-project"
+	caminho "github.com/ppp16bit/descompila/caminho"
 )
 
 func TestInputExhaustionPreservesErrorIdentity(t *testing.T) {

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/execution"
-	"github.com/ppp16bit/tcc-project/backend/internal/httpapi"
+	"github.com/ppp16bit/descompila/backend/internal/execution"
+	"github.com/ppp16bit/descompila/backend/internal/httpapi"
 )
 
 type response struct {

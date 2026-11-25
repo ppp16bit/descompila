@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/database"
+	"github.com/ppp16bit/descompila/backend/internal/database"
 )
 
 func openTestStore(t *testing.T) (*database.SQLite, *SQLiteStore, string) {

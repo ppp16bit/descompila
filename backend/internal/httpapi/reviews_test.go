@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
-	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
-	"github.com/ppp16bit/tcc-project/backend/internal/database"
-	"github.com/ppp16bit/tcc-project/backend/internal/httpapi"
+	"github.com/ppp16bit/descompila/backend/internal/attempts"
+	"github.com/ppp16bit/descompila/backend/internal/challenges"
+	"github.com/ppp16bit/descompila/backend/internal/database"
+	"github.com/ppp16bit/descompila/backend/internal/httpapi"
 )
 
 func createCompletedAttemptHTTP(t *testing.T, handler http.Handler, challengeID, source string) savedAttempt {

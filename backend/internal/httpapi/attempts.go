@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
-	"github.com/ppp16bit/tcc-project/backend/internal/execution"
+	"github.com/ppp16bit/descompila/backend/internal/attempts"
+	"github.com/ppp16bit/descompila/backend/internal/execution"
 )
 
 const attemptCleanupTimeout = 5 * time.Second

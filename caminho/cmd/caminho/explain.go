@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ppp16bit/tcc-project/internal/language"
+	"github.com/ppp16bit/descompila/caminho/internal/language"
 )
 
 func explainEvent(event language.Event) (string, error) {

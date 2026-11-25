@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/identity"
-	"github.com/ppp16bit/tcc-project/backend/internal/rooms"
+	"github.com/ppp16bit/descompila/backend/internal/identity"
+	"github.com/ppp16bit/descompila/backend/internal/rooms"
 )
 
 func TestRoomBoardHTTPSharedEditsAndLifecycle(t *testing.T) {

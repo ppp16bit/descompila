@@ -1,6 +1,6 @@
 package httpapi
 
-import "github.com/ppp16bit/tcc-project/backend/internal/execution"
+import "github.com/ppp16bit/descompila/backend/internal/execution"
 
 var _ execution.EventCloner = eventDTO{}
 

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/identity"
-	"github.com/ppp16bit/tcc-project/backend/internal/rooms"
+	"github.com/ppp16bit/descompila/backend/internal/identity"
+	"github.com/ppp16bit/descompila/backend/internal/rooms"
 )
 
 // optionalUser keeps an absent session anonymous, but never downgrades a

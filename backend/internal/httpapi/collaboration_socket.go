@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/ppp16bit/tcc-project/backend/internal/rooms"
+	"github.com/ppp16bit/descompila/backend/internal/rooms"
 	"golang.org/x/time/rate"
 )
 

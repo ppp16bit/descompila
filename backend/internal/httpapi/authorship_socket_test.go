@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/ppp16bit/tcc-project/backend/internal/identity"
+	"github.com/ppp16bit/descompila/backend/internal/identity"
 	"github.com/reearth/ygo/crdt"
 	"github.com/reearth/ygo/encoding"
 	ysync "github.com/reearth/ygo/sync"

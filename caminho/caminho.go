@@ -5,7 +5,7 @@ package caminho
 import (
 	"context"
 
-	"github.com/ppp16bit/tcc-project/internal/language"
+	"github.com/ppp16bit/descompila/caminho/internal/language"
 )
 
 // Execution boundary types retain the identity and behavior of the interpreter types.

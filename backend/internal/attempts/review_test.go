@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
-	"github.com/ppp16bit/tcc-project/backend/internal/database"
+	"github.com/ppp16bit/descompila/backend/internal/challenges"
+	"github.com/ppp16bit/descompila/backend/internal/database"
 )
 
 func createAttemptWithState(t *testing.T, store *SQLiteStore, snapshot challenges.Challenge, state State) Attempt {

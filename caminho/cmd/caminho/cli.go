@@ -7,7 +7,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/ppp16bit/tcc-project/internal/language"
+	"github.com/ppp16bit/descompila/caminho/internal/language"
 )
 
 const (

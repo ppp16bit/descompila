@@ -3,12 +3,12 @@ package httpapi
 import (
 	"net/http"
 
-	caminho "github.com/ppp16bit/tcc-project"
-	"github.com/ppp16bit/tcc-project/backend/internal/attempts"
-	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
-	"github.com/ppp16bit/tcc-project/backend/internal/execution"
-	"github.com/ppp16bit/tcc-project/backend/internal/identity"
-	"github.com/ppp16bit/tcc-project/backend/internal/programs"
+	caminho "github.com/ppp16bit/descompila/caminho"
+	"github.com/ppp16bit/descompila/backend/internal/attempts"
+	"github.com/ppp16bit/descompila/backend/internal/challenges"
+	"github.com/ppp16bit/descompila/backend/internal/execution"
+	"github.com/ppp16bit/descompila/backend/internal/identity"
+	"github.com/ppp16bit/descompila/backend/internal/programs"
 )
 
 const MaxRequestBytes = 128 << 10

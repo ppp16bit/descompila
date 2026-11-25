@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/database"
+	"github.com/ppp16bit/descompila/backend/internal/database"
 )
 
 const testPassword = "uma senha longa <3"

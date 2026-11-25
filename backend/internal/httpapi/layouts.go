@@ -5,8 +5,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/identity"
-	"github.com/ppp16bit/tcc-project/backend/internal/layouts"
+	"github.com/ppp16bit/descompila/backend/internal/identity"
+	"github.com/ppp16bit/descompila/backend/internal/layouts"
 )
 
 type layoutResponse struct {

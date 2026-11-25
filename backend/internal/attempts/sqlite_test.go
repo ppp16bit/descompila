@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
-	"github.com/ppp16bit/tcc-project/backend/internal/database"
+	"github.com/ppp16bit/descompila/backend/internal/challenges"
+	"github.com/ppp16bit/descompila/backend/internal/database"
 )
 
 func openAttemptStores(t *testing.T) (*database.SQLite, *SQLiteStore, *challenges.SQLiteStore, string) {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/execution"
+	"github.com/ppp16bit/descompila/backend/internal/execution"
 	"github.com/reearth/ygo/crdt"
 	ysync "github.com/reearth/ygo/sync"
 )

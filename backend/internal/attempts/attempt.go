@@ -3,7 +3,7 @@ package attempts
 import (
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
+	"github.com/ppp16bit/descompila/backend/internal/challenges"
 )
 
 type State string

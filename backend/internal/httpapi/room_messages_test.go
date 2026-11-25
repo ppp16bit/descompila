@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/identity"
+	"github.com/ppp16bit/descompila/backend/internal/identity"
 )
 
 type chatHTTPMessage struct {

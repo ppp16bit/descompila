@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	caminho "github.com/ppp16bit/tcc-project"
+	caminho "github.com/ppp16bit/descompila/caminho"
 )
 
 func TestReadEventProjectionAndUnknownCategory(t *testing.T) {

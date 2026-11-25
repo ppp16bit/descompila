@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
+	"github.com/ppp16bit/descompila/backend/internal/challenges"
 )
 
 type testCaseDTO struct {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/identity"
+	"github.com/ppp16bit/descompila/backend/internal/identity"
 )
 
 // This is the full workspace tree before hiding panels or projecting it into a

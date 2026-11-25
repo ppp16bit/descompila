@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/collabproof"
+	"github.com/ppp16bit/descompila/backend/internal/collabproof"
 )
 
 func main() {

@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/rooms"
+	"github.com/ppp16bit/descompila/backend/internal/rooms"
 )
 
 func registerRoomBoard(mux *http.ServeMux, manager *rooms.Manager, accounts *identityHTTP) {

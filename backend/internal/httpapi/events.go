@@ -1,6 +1,6 @@
 package httpapi
 
-import caminho "github.com/ppp16bit/tcc-project"
+import caminho "github.com/ppp16bit/descompila/caminho"
 
 // eventDTO is the stable HTTP envelope. Data contains only the fields selected
 // below; interpreter event structs are never serialized directly.

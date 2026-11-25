@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"unicode/utf8"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/execution"
+	"github.com/ppp16bit/descompila/backend/internal/execution"
 )
 
 type executeRequest struct {

@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ppp16bit/tcc-project/backend/internal/challenges"
-	"github.com/ppp16bit/tcc-project/backend/internal/database"
-	"github.com/ppp16bit/tcc-project/backend/internal/httpapi"
-	"github.com/ppp16bit/tcc-project/backend/internal/programs"
+	"github.com/ppp16bit/descompila/backend/internal/challenges"
+	"github.com/ppp16bit/descompila/backend/internal/database"
+	"github.com/ppp16bit/descompila/backend/internal/httpapi"
+	"github.com/ppp16bit/descompila/backend/internal/programs"
 )
 
 func TestChallengesRealHTTPFlow(t *testing.T) {
