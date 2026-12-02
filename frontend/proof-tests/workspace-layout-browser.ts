@@ -228,9 +228,9 @@ try {
   await writeFile('.taste-skill/workspace-empty-focused.png',Buffer.from(focusedEmptyShot.data,'base64'));
   await key('\uE017');
   assert.equal(await editorText(), '', 'Delete cannot delete the decorative welcome into the code');
-  await source('exiba 15');
+  await source('escreva 15');
   await until(() => evaluate('!document.querySelector(".cm-placeholder")'), 'writing replaces only the visual hint');
-  assert.equal(await editorText(), 'exiba 15', 'typing starts with a genuinely empty document');
+  assert.equal(await editorText(), 'escreva 15', 'typing starts with a genuinely empty document');
   await send('input.performActions', { context, actions: [{ type: 'key', id: 'keyboard', actions: [
     { type: 'keyDown', value: '\uE009' }, { type: 'keyDown', value: 'z' }, { type: 'keyUp', value: 'z' }, { type: 'keyUp', value: '\uE009' },
   ] }] });
@@ -239,7 +239,7 @@ try {
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".cm-placeholder")).display'), 'none', 'empty editor remains blank while focused after undo');
   await evaluate('document.querySelector(".rail-layout-trigger").focus();true');
   await until(() => evaluate('getComputedStyle(document.querySelector(".cm-placeholder")).display!=="none"'), 'empty-editor welcome returns on blur');
-  const activeLineSource='exiba 1\nexiba 2';
+  const activeLineSource='escreva 1\nescreva 2';
   await source(activeLineSource); await key('\uE013');
   await until(() => evaluate('document.querySelector(".cm-activeLineGutter").textContent==="1"'), 'first explicit code line becomes active');
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".cm-activeLine")).backgroundColor'), 'rgb(28, 28, 28)', 'the focused active line has the dark stripe shown in the reference');
@@ -368,12 +368,15 @@ try {
   assert.deepEqual(await json('Array.from(document.querySelectorAll(".preview-catalog-list .challenge-number"),item=>item.textContent)'),challengeFixtureTitles.map((_,index)=>String(index+1).padStart(2,'0')),'numbering matches the displayed order');
   assert.equal(await evaluate(`document.querySelector('.preview-catalog-pagination')===null`),true,'17 records do not need pagination controls');
   await click('Abrir desafio Triplo de um número');await until(()=>evaluate('!document.querySelector("dialog.challenge-dialog[open]")'),'baseline API selection');
-  const catalogSource='# Catálogo preserva o rascunho á 😀\nexiba 15';
-  await source(catalogSource);await click('Executar');
+  const catalogSource='# Catálogo preserva o rascunho á 😀\nescreva 15';
+  await source(catalogSource);
+  await click('Abrir console');
+  await click('Testes', 'document.querySelector(".bottom-tabs")');
+  await click('Testar caso 1', 'document.querySelector(".bottom-content")');
   await until(()=>evaluate('document.querySelector(".console-output")?.textContent==="15\\n"'),'catalog baseline result');
   await click('Recolher enunciado');
   async function catalogState() {
-    return json(`(()=>{const layout=document.querySelector('.learn-layout');return {source:document.querySelector('.cm-content').innerText,snapshot:document.querySelector('.console-footer details pre')?.textContent,output:document.querySelector('.console-output')?.textContent,layout:layout.dataset.layout,focus:layout.dataset.focus,context:document.querySelector('.learn-context').classList.contains('is-open'),console:document.querySelector('.bottom-console').getAttribute('aria-hidden'),mode:document.querySelector('.learn-rail nav [aria-current=page]')?.getAttribute('aria-label')}})()`);
+    return json(`(()=>{const layout=document.querySelector('.learn-layout');return {source:document.querySelector('.cm-content').innerText,snapshot:document.querySelector('.execution-flow-snapshot-content pre')?.textContent,output:document.querySelector('.console-output')?.textContent,layout:layout.dataset.layout,focus:layout.dataset.focus,context:document.querySelector('.learn-context').classList.contains('is-open'),console:document.querySelector('.bottom-console').getAttribute('aria-hidden'),mode:document.querySelector('.learn-rail nav [aria-current=page]')?.getAttribute('aria-label')}})()`);
   }
   const catalogBaseline=await catalogState();
   await evaluate(`document.querySelector('.learn-rail nav [aria-label="Desafios"]').focus();true`);
@@ -391,7 +394,7 @@ try {
   await until(()=>evaluate('!document.querySelector("dialog.challenge-dialog[open]")'),'current challenge selected');
   assert.equal(await evaluate('document.querySelector(".learn-context").classList.contains("is-open")'),true,'selection opens the separate statement');
   assert.equal(await evaluate('document.querySelector(".console-output")?.textContent'),'15\n','selecting the current challenge preserves its result');
-  assert.equal(await evaluate('document.querySelector(".console-footer details pre")?.textContent'),catalogSource,'selecting the current challenge preserves the execution snapshot');
+  assert.equal(await evaluate('document.querySelector(".execution-flow-snapshot-content pre")?.textContent'),catalogSource,'selecting the current challenge preserves the execution snapshot');
   await evaluate(`document.querySelector('.learn-context [aria-label="Lista de desafios"]').focus();true`);
   await click('Lista de desafios');await key('\uE00C');
   assert.equal(await evaluate(`document.activeElement===document.querySelector('.learn-context [aria-label="Lista de desafios"]')`),true,'catalog restores the statement opener');
@@ -486,13 +489,13 @@ try {
   await evaluate('window.challengeHarness.holdIds=[];true');await click('Lista de desafios');await click('Abrir desafio Triplo de um número');
   await until(()=>evaluate('!document.querySelector("dialog.challenge-dialog[open]")'),'restore challenge after HTTP edge cases');
 
-  const code = '# Rascunho preservado á 😀\nexiba 15';
+  const code = '# Rascunho preservado á 😀\nescreva 15';
   const draft = ' entrada multilinha\n á 😀 ';
   await source(code);
   await preset('Desafio');
   await click('Adicionar teste personalizado', 'document.querySelector(".workspace-tests")');
   await fill('.workspace-tests .custom-test textarea', draft);
-  await click('Executar');
+  await click('Testar caso 1', 'document.querySelector(".workspace-tests")');
   await until(() => evaluate('document.querySelector(".console-output")?.textContent==="15\\n"'), 'completed mock execution');
   await preserved(code, draft);
   await click('Recolher testes');
@@ -695,7 +698,7 @@ try {
 
   // Board and chat are independent docked panes. Their component state survives every placement change.
   await click('Sala ao vivo');
-  const roomCode='# Sala á 😀\nexiba 10',chatDraft=' rascunho preservado\n á 😀 ';
+  const roomCode='# Sala á 😀\nescreva 10',chatDraft=' rascunho preservado\n á 😀 ';
   await source(roomCode);
   const requestsBeforeEntry=await evaluate('window.previewNetwork.fetches');
   await click('Criar sala');
