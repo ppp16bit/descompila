@@ -65,6 +65,7 @@ func TestProposedGrammarIsLL1(t *testing.T) {
 
 	wantNullable := symbolSet{
 		ntList: true, ntOptionalType: true, ntInitializer: true,
+		"Indices": true, "Argumentos": true, "MaisValores": true, "Sufixo": true, "Parametros": true, "MaisParametros": true, "Resultado": true, "ValorRetorno": true, "MaisCasos": true, "OutroOpcional": true, "Conteudo": true, "OutrasLinhas": true,
 		ntAlternative: true, ntOrTail: true, ntAndTail: true,
 		ntOptionalComparison: true, ntSumTail: true, ntProductTail: true,
 	}
@@ -72,13 +73,13 @@ func TestProposedGrammarIsLL1(t *testing.T) {
 
 	assertSetContainsExactly(t, "FIRST(Comando)", first[ntCommand],
 		terminal(TokenVar), terminal(TokenIdentifier), terminal(TokenLeia),
-		terminal(TokenExiba), terminal(TokenPare), terminal(TokenSe),
-		terminal(TokenPara), terminal(TokenEnquanto), terminal(TokenRepita))
+		terminal(TokenEscreva), terminal(TokenPare), terminal(TokenSe),
+		terminal(TokenPara), terminal(TokenEnquanto), terminal(TokenRepita), terminal(TokenFuncao), terminal(TokenEscolha), terminal(TokenRetorne))
 	assertSetContainsExactly(t, "FOLLOW(Lista)", follow[ntList],
 		terminal(TokenEOF), terminal(TokenDedent))
 	assertSetContainsExactly(t, "FOLLOW(Expr)", follow[ntExpression],
 		terminal(TokenNewline), terminal(TokenColon), terminal(TokenRange),
-		terminal(TokenRightParen))
+		terminal(TokenRightParen), terminal(TokenRightBracket), terminal(TokenRightBrace), terminal(TokenComma))
 
 	table := make(map[grammarSymbol]map[grammarSymbol]int)
 	for nonterminal, productions := range g {
@@ -125,7 +126,29 @@ func TestProposedGrammarIsLL1(t *testing.T) {
 
 func caminhoGrammar() grammar {
 	return grammar{
-		ntProgram: {{ntList, terminal(TokenEOF)}},
+		"Indices":        {{"LEFT_BRACKET", ntExpression, "RIGHT_BRACKET", "Indices"}, {}},
+		"Alvo":           {{"Chamada"}, {"Indices", "ASSIGN", ntExpression}},
+		"ValorInicial":   {{"Colecao"}, {ntExpression}},
+		"Colecao":        {{"LEFT_BRACE", "Conteudo", "RIGHT_BRACE"}},
+		"Conteudo":       {{"Linha", "OutrasLinhas"}, {"Argumentos"}},
+		"Linha":          {{"LEFT_BRACE", "Argumentos", "RIGHT_BRACE"}},
+		"OutrasLinhas":   {{"COMMA", "Linha", "OutrasLinhas"}, {}},
+		"Chamada":        {{"LEFT_PAREN", "Argumentos", "RIGHT_PAREN"}},
+		"Argumentos":     {{ntExpression, "MaisValores"}, {}},
+		"MaisValores":    {{"COMMA", ntExpression, "MaisValores"}, {}},
+		"Sufixo":         {{"Chamada"}, {"Indices"}},
+		"Funcao":         {{"FUNCAO", "IDENTIFIER", "LEFT_PAREN", "Parametros", "RIGHT_PAREN", "Resultado", ntBlock}},
+		"Parametros":     {{"Parametro", "MaisParametros"}, {}},
+		"Parametro":      {{ntType, "COLON", "IDENTIFIER"}},
+		"MaisParametros": {{"COMMA", "Parametro", "MaisParametros"}, {}},
+		"Resultado":      {{"COMO", ntType}, {}},
+		"ValorRetorno":   {{ntExpression}, {}},
+		"Escolha":        {{"ESCOLHA", ntExpression, "COLON", "NEWLINE", "INDENT", "Caso", "MaisCasos", "OutroOpcional", "DEDENT"}},
+		"Caso":           {{"CASO", "Literal", ntBlock}},
+		"Literal":        {{"NUMBER"}, {"PLUS", "NUMBER"}, {"MINUS", "NUMBER"}, {"STRING"}, {"VERDADEIRO"}, {"FALSO"}},
+		"MaisCasos":      {{"Caso", "MaisCasos"}, {}},
+		"OutroOpcional":  {{"OUTRO", ntBlock}, {}},
+		ntProgram:        {{ntList, terminal(TokenEOF)}},
 		ntList: {
 			{ntCommand, ntList},
 			{},
@@ -135,16 +158,16 @@ func caminhoGrammar() grammar {
 			{ntDecision},
 			{ntFor},
 			{ntWhile},
-			{ntRepeat},
+			{ntRepeat}, {"Escolha"}, {"Funcao"},
 		},
 		ntSimple: {
 			{ntDeclaration},
 			{ntAssignment},
 			{ntRead},
 			{ntShow},
-			{terminal(TokenPare)},
+			{terminal(TokenPare)}, {terminal(TokenRetorne), "ValorRetorno"},
 		},
-		ntDeclaration: {{terminal(TokenVar), terminal(TokenIdentifier), ntOptionalType, ntInitializer}},
+		ntDeclaration: {{terminal(TokenVar), terminal(TokenIdentifier), "Indices", ntOptionalType, ntInitializer}},
 		ntOptionalType: {
 			{terminal(TokenColon), ntType},
 			{},
@@ -155,12 +178,12 @@ func caminhoGrammar() grammar {
 			{terminal(TokenLogico)},
 		},
 		ntInitializer: {
-			{terminal(TokenAssign), ntExpression},
+			{terminal(TokenAssign), "ValorInicial"},
 			{},
 		},
-		ntAssignment: {{terminal(TokenIdentifier), terminal(TokenAssign), ntExpression}},
-		ntRead:       {{terminal(TokenLeia), terminal(TokenIdentifier)}},
-		ntShow:       {{terminal(TokenExiba), ntExpression}},
+		ntAssignment: {{terminal(TokenIdentifier), "Alvo"}},
+		ntRead:       {{terminal(TokenLeia), terminal(TokenIdentifier), "Indices"}},
+		ntShow:       {{terminal(TokenEscreva), ntExpression, "MaisValores"}},
 		ntBlock: {{
 			terminal(TokenColon), terminal(TokenNewline), terminal(TokenIndent),
 			ntCommand, ntList, terminal(TokenDedent),
@@ -226,7 +249,7 @@ func caminhoGrammar() grammar {
 			{terminal(TokenString)},
 			{terminal(TokenVerdadeiro)},
 			{terminal(TokenFalso)},
-			{terminal(TokenIdentifier)},
+			{terminal(TokenIdentifier), "Sufixo"},
 			{terminal(TokenLeftParen), ntExpression, terminal(TokenRightParen)},
 		},
 	}
