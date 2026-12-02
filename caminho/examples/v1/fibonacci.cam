@@ -1,0 +1,11 @@
+# Os sete termos começam em 0, 1 e são atualizados em um enquanto.
+var anterior = 0
+var atual = 1
+var contador = 0
+
+enquanto contador < 7:
+    exiba anterior
+    var proximo = anterior + atual
+    anterior = atual
+    atual = proximo
+    contador = contador + 1
