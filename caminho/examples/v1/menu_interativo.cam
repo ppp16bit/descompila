@@ -1,0 +1,16 @@
+# Digite 1, 2 ou s. A opção s encerra o repita.
+var opcao: texto
+
+repita:
+    exiba "Digite 1 para cumprimentar, 2 para informar a hora ou s para sair:"
+    leia opcao
+
+    se opcao == "1":
+        exiba "Ola!"
+    senao se opcao == "2":
+        exiba "A hora fica para uma próxima versão."
+    senao se opcao == "s":
+        pare
+    senao:
+        exiba "Opcao invalida."
+enquanto verdadeiro
