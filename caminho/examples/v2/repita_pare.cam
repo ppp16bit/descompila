@@ -2,7 +2,7 @@ var contador = 0
 
 repita:
     contador = contador + 1
-    exiba contador
+    escreva contador
 
     se contador == 3:
         pare
