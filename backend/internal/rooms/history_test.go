@@ -37,7 +37,7 @@ func TestRoomHistoryRetainsSnapshotsDiagnosticsAndOrderedEvents(t *testing.T) {
 	if err != nil || record.Title != "Aula de lógica" || record.OwnerUserID != "owner" || record.State != "open" {
 		t.Fatal(record, err)
 	}
-	source := "var n: numero\nleia n\nexiba \"Dobro: ${n * 2}\""
+	source := "var n: numero\nleia n\nescreva \"Dobro: ${n * 2}\""
 	setRoomSource(t, m, r.RoomID, source)
 	if _, err := m.UpdateInputs(r.RoomID, a.ResumeToken, 0, []string{"5"}); err != nil {
 		t.Fatal(err)
@@ -60,8 +60,8 @@ func TestRoomHistoryRetainsSnapshotsDiagnosticsAndOrderedEvents(t *testing.T) {
 	if string(before) != string(after) || saved.Snapshot.SourceHash != live.Snapshot.SourceHash {
 		t.Fatal("events differ across room members", string(after), string(before))
 	}
-	setRoomSource(t, m, r.RoomID, "exiba desconhecido")
-	second, err := m.StartExecution(r.RoomID, b.ResumeToken, "exiba desconhecido", 1, service().Execute)
+	setRoomSource(t, m, r.RoomID, "escreva desconhecido")
+	second, err := m.StartExecution(r.RoomID, b.ResumeToken, "escreva desconhecido", 1, service().Execute)
 	if err != nil {
 		t.Fatal(err)
 	}
