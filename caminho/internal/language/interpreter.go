@@ -177,6 +177,13 @@ func Execute(ctx context.Context, program *Program, host Host) ExecutionResult {
 	if err := runner.checkContext(program.Position); err != nil {
 		return runner.finishFailure(result, err)
 	}
+	runner.functions = make(map[string]*FunctionStatement)
+	runner.activeFunctions = make(map[*FunctionStatement]bool)
+	for _, statement := range program.Statements {
+		if f, ok := statement.(*FunctionStatement); ok {
+			runner.functions[f.CanonicalName] = f
+		}
+	}
 	if err := runner.emit(Event{
 		Category: EventExecutionStarted,
 		Position: program.Position,
@@ -208,11 +215,13 @@ func Execute(ctx context.Context, program *Program, host Host) ExecutionResult {
 }
 
 type interpreter struct {
-	ctx         context.Context
-	host        Host
-	environment *Environment
-	loops       []*loopFrame
-	steps       int
+	functions       map[string]*FunctionStatement
+	activeFunctions map[*FunctionStatement]bool
+	ctx             context.Context
+	host            Host
+	environment     *Environment
+	loops           []*loopFrame
+	steps           int
 }
 
 type statementFlow uint8
@@ -220,11 +229,13 @@ type statementFlow uint8
 const (
 	statementFlowNext statementFlow = iota
 	statementFlowBreak
+	statementFlowReturn
 )
 
 // statementOutcome keeps language control flow separate from execution
 // failures. The zero value represents normal continuation.
 type statementOutcome struct {
+	value    *Value
 	flow     statementFlow
 	position SourcePosition
 	err      error
@@ -290,6 +301,23 @@ func (i *interpreter) executeStatement(statement Statement) statementOutcome {
 		return i.executeWhile(node)
 	case *RepeatStatement:
 		return i.executeRepeat(node)
+	case *FunctionStatement:
+		return statementOutcome{} // Declarations were registered before the first command.
+	case *ReturnStatement:
+		out := statementOutcome{flow: statementFlowReturn, position: node.Position}
+		if node.Value != nil {
+			v, err := i.evaluate(node.Value)
+			if err != nil {
+				return outcomeFromError(err)
+			}
+			out.value = &v
+		}
+		return out
+	case *CallStatement:
+		_, err := i.call(node.Call)
+		return outcomeFromError(err)
+	case *ChoiceStatement:
+		return i.executeChoice(node)
 	case *BreakStatement:
 		return i.executeBreak(node)
 	default:
@@ -508,7 +536,7 @@ func (i *interpreter) executeFor(statement *ForStatement) statementOutcome {
 		}
 
 		outcome := i.executeBlock(statement.Body)
-		if outcome.err != nil {
+		if outcome.err != nil || outcome.flow == statementFlowReturn {
 			return outcome
 		}
 		if outcome.flow == statementFlowBreak {
@@ -548,7 +576,7 @@ func validateForLimit(value Value, position SourcePosition, label string) (float
 		return 0, runtimeErrorWithHint(
 			position,
 			fmt.Sprintf("O %s do intervalo de 'para' precisa ser um número inteiro, mas recebeu %s.", label, strconv.FormatFloat(value.Number, 'f', -1, 64)),
-			DiagnosticHint{Code: "fractional_for_bound", Message: "Use números sem parte decimal no início e no fim do intervalo de para.", Example: "para i em 1..3:\n    exiba i"},
+			DiagnosticHint{Code: "fractional_for_bound", Message: "Use números sem parte decimal no início e no fim do intervalo de para.", Example: "para i em 1..3:\n    escreva i"},
 		)
 	}
 	return value.Number, nil
@@ -624,7 +652,7 @@ func (i *interpreter) executeWhile(statement *WhileStatement) statementOutcome {
 		}
 
 		outcome := i.executeBlock(statement.Body)
-		if outcome.err != nil {
+		if outcome.err != nil || outcome.flow == statementFlowReturn {
 			return outcome
 		}
 		if outcome.flow == statementFlowBreak {
@@ -668,7 +696,7 @@ func (i *interpreter) executeRepeat(statement *RepeatStatement) statementOutcome
 		}
 
 		condition, outcome := i.executeRepeatIteration(statement, frame, &conditionEvaluations)
-		if outcome.err != nil {
+		if outcome.err != nil || outcome.flow == statementFlowReturn {
 			return outcome
 		}
 		if outcome.flow == statementFlowBreak {
@@ -800,6 +828,9 @@ func (i *interpreter) emitLoopExit(
 }
 
 func (i *interpreter) executeDeclaration(declaration *VariableDeclaration) error {
+	if len(declaration.Dimensions) > 0 {
+		return i.declareCollection(declaration)
+	}
 	typeName := unknownType
 	if declaration.Type != nil {
 		typeName = declaration.Type.Name
@@ -851,6 +882,17 @@ func (i *interpreter) executeDeclaration(declaration *VariableDeclaration) error
 }
 
 func (i *interpreter) executeAssignment(assignment *Assignment) error {
+	if len(assignment.Indices) > 0 {
+		cell, err := i.resolveCell(assignment.Name, assignment.CanonicalName, assignment.Indices, assignment.Position)
+		if err != nil {
+			return err
+		}
+		v, err := i.evaluate(assignment.Value)
+		if err != nil {
+			return err
+		}
+		return i.storeCell(cell, v, assignment.Position)
+	}
 	variable, exists := i.environment.resolve(assignment.Name, assignment.CanonicalName)
 	if !exists {
 		return runtimeError(assignment.Position, fmt.Sprintf("A variável %q não existe no ambiente de execução.", assignment.Name))
@@ -904,8 +946,18 @@ func (i *interpreter) executeRead(statement *ReadStatement) error {
 		return runtimeError(position, fmt.Sprintf("A variável %q não possui um tipo de execução definido para 'leia'.", statement.Name))
 	}
 
+	name := variable.Name
+	var cell *collectionCell
+	if len(statement.Indices) > 0 {
+		var err error
+		cell, err = i.resolveCell(statement.Name, statement.CanonicalName, statement.Indices, position)
+		if err != nil {
+			return err
+		}
+		name = cell.label()
+	}
 	request := InputRequest{
-		Name:          variable.Name,
+		Name:          name,
 		CanonicalName: variable.CanonicalName,
 		Type:          variable.Type,
 		Position:      position,
@@ -930,7 +982,7 @@ func (i *interpreter) executeRead(statement *ReadStatement) error {
 	if err != nil {
 		return runtimeErrorWithHint(
 			position,
-			fmt.Sprintf("A entrada recebida para a variável %q não é válida para o tipo %s: %v.", variable.Name, variable.Type, err),
+			fmt.Sprintf("A entrada recebida para a variável %q não é válida para o tipo %s: %v.", name, variable.Type, err),
 			inputTypeHint(variable.Type),
 		)
 	}
@@ -938,7 +990,17 @@ func (i *interpreter) executeRead(statement *ReadStatement) error {
 		return err
 	}
 
-	variable, previous, err := i.environment.assign(statement.Name, statement.CanonicalName, value)
+	var previous *Value
+	if cell != nil {
+		if old, ok := cell.variable.Collection.cells[cell.position]; ok {
+			previous = &old
+		}
+		if err := i.storeCell(cell, value, position); err != nil {
+			return err
+		}
+	} else {
+		_, previous, err = i.environment.assign(statement.Name, statement.CanonicalName, value)
+	}
 	if err != nil {
 		return runtimeError(position, err.Error())
 	}
@@ -946,7 +1008,7 @@ func (i *interpreter) executeRead(statement *ReadStatement) error {
 		Category: EventReadCompleted,
 		Position: position,
 		Read: &ReadEventData{
-			Name:                  variable.Name,
+			Name:                  name,
 			CanonicalName:         variable.CanonicalName,
 			Type:                  variable.Type,
 			Input:                 input,
@@ -964,7 +1026,28 @@ func (i *interpreter) executeShow(statement *ShowStatement) error {
 	}
 	formatted, err := FormatValue(value)
 	if err != nil {
-		return runtimeError(statement.Expression.NodePosition(), fmt.Sprintf("Não foi possível formatar o valor de 'exiba': %v.", err))
+		return runtimeError(statement.Expression.NodePosition(), fmt.Sprintf("Não foi possível formatar o valor de 'escreva': %v.", err))
+	}
+	if len(statement.Additional) > 0 {
+		var line strings.Builder
+		line.WriteString(formatted)
+		for _, expr := range statement.Additional {
+			next, err := i.evaluate(expr)
+			if err != nil {
+				return err
+			}
+			part, err := FormatValue(next)
+			if err != nil {
+				return runtimeError(expr.NodePosition(), err.Error())
+			}
+			if limit := i.host.MaxTextBytes; limit > 0 && len(part)+1 > limit-line.Len() {
+				return &HostError{Operation: "preparar saída", Position: statement.Position, Err: ErrTextLimit}
+			}
+			line.WriteByte(' ')
+			line.WriteString(part)
+		}
+		formatted = line.String()
+		value = textValue(formatted)
 	}
 	output := formatted + "\n"
 	if err := i.write(output, statement.Position); err != nil {
@@ -989,6 +1072,10 @@ func (i *interpreter) evaluate(expression Expression) (Value, error) {
 	}
 
 	switch node := expression.(type) {
+	case *IndexedExpression:
+		return i.readCell(node)
+	case *CallExpression:
+		return i.call(node)
 	case *NumberLiteral:
 		return i.evaluateNumber(node)
 	case *StringLiteral:
@@ -1189,7 +1276,7 @@ func (i *interpreter) applyBinary(operator Token, left, right Value, position So
 		}
 		if operator.Type == TokenSlash && right.Number == 0 {
 			return Value{}, runtimeErrorWithHint(position, "Não é possível dividir um número por zero.", DiagnosticHint{
-				Code: "division_by_zero", Message: "O número depois de / precisa ser diferente de zero. Confira o valor usado antes da divisão.", Example: "var divisor = 2\nexiba 10 / divisor",
+				Code: "division_by_zero", Message: "O número depois de / precisa ser diferente de zero. Confira o valor usado antes da divisão.", Example: "var divisor = 2\nescreva 10 / divisor",
 			})
 		}
 		var number float64
