@@ -35,7 +35,7 @@ try {
   // This regression exercises the preserved HTTP integration, not the visual simulation.
   await send('browsingContext.navigate', { context, url: 'http://127.0.0.1:5174/workspace?experience=integrated', wait: 'complete' });
   await until(() => evaluate('Boolean(document.querySelector(".cm-content"))'), 'workspace');
-  await source('var valor: numero\nleia valor\nexiba \"Dobro: ${valor * 2}\"');
+  await source('var valor: numero\nleia valor\nescreva \"Dobro: ${valor * 2}\"');
   await click('Expandir navegação');
   await click('Abrir painel de execução');
   await click('Adicionar entrada');
@@ -67,11 +67,11 @@ try {
   assert.equal(await evaluate('document.querySelector("[role=separator]").getAttribute("aria-valuenow")'), '392');
   await click('Recolher painel de execução'); await click('Abrir painel de execução');
   assert.equal(await evaluate('document.querySelector(".cm-content").textContent.includes("Dobro:")'), true);
-  await source('exiba desconhecido'); await click('▶ Executar');
+  await source('escreva desconhecido'); await click('▶ Executar');
   await until(() => evaluate('Boolean(document.querySelector(".ws-diagnostic-group"))'), 'diagnostic');
   await evaluate('document.querySelector(".ws-diagnostic-group button").click(); true');
   assert.equal(await evaluate('document.activeElement.classList.contains("cm-content")'), true);
-  await source('var valor: numero\nleia valor\nexiba valor'); await click('Abrir painel de execução'); await click('Console'); await click('Remover entrada 1'); await click('▶ Executar');
+  await source('var valor: numero\nleia valor\nescreva valor'); await click('Abrir painel de execução'); await click('Console'); await click('Remover entrada 1'); await click('▶ Executar');
   await until(() => evaluate('document.querySelector(".execution-error")?.textContent.includes("Faltou um valor")'), 'input exhausted');
   await evaluate('window.originalFetch = window.fetch; window.fetch = async () => { throw new TypeError("offline"); }; true');
   await click('▶ Executar'); await until(() => evaluate('document.querySelector(".ws-notice")?.textContent.includes("conectar")'), 'connection error');
