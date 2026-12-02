@@ -39,8 +39,8 @@ func TestPersonalProgressUsesSnapshotsAndSeparatesReviews(t *testing.T) {
 	}
 	store := attempts.NewSQLite(h.db)
 
-	first := submitForProgress(t, h, a, solved.ID, "exiba 10")
-	submitForProgress(t, h, a, solved.ID, "exiba 10")
+	first := submitForProgress(t, h, a, solved.ID, "escreva 10")
+	submitForProgress(t, h, a, solved.ID, "escreva 10")
 	if _, _, err := store.PutReview(t.Context(), first.ID, attempts.ReviewValues{
 		ReviewerUserID: bia.ID, ReviewerName: bia.Name, Comment: "Revise a solução.", Verdict: attempts.VerdictNeedsRevision,
 	}); err != nil {
@@ -54,19 +54,19 @@ func TestPersonalProgressUsesSnapshotsAndSeparatesReviews(t *testing.T) {
 	if _, err := catalog.Update(t.Context(), solved.ID, changed); err != nil {
 		t.Fatal(err)
 	}
-	submitForProgress(t, h, a, solved.ID, "exiba 10")
+	submitForProgress(t, h, a, solved.ID, "escreva 10")
 	if _, err := catalog.SetStatus(t.Context(), solved.ID, challenges.StatusArchived); err != nil {
 		t.Fatal(err)
 	}
 
-	wrong := submitForProgress(t, h, a, unsolved.ID, "exiba 7")
+	wrong := submitForProgress(t, h, a, unsolved.ID, "escreva 7")
 	if _, _, err := store.PutReview(t.Context(), wrong.ID, attempts.ReviewValues{
 		ReviewerUserID: bia.ID, ReviewerName: bia.Name, Comment: "Parecer manual.", Verdict: attempts.VerdictApproved,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	submitForProgress(t, h, b, unsolved.ID, "exiba 10")
-	submitForProgress(t, h, guest, unsolved.ID, "exiba 10")
+	submitForProgress(t, h, b, unsolved.ID, "escreva 10")
+	submitForProgress(t, h, guest, unsolved.ID, "escreva 10")
 
 	// Only the store can produce partial states directly. Cover saved progress
 	// with all cases passed before completion, and older empty snapshots.
@@ -78,7 +78,7 @@ func TestPersonalProgressUsesSnapshotsAndSeparatesReviews(t *testing.T) {
 			snapshot.TestCases = nil
 			results = []attempts.CaseResult{}
 		}
-		value, err := store.Create(t.Context(), snapshot.ID, "exiba 10", author)
+		value, err := store.Create(t.Context(), snapshot.ID, "escreva 10", author)
 		if err != nil {
 			t.Fatal(err)
 		}
