@@ -13,7 +13,7 @@ func TestHTTPOutputLimitPreservesAcceptedOutput(t *testing.T) {
 	// Two complete writes reach exactly 64 KiB. The second write remains in
 	// output even though its callback returns the limit error.
 	text := strings.Repeat("a", execution.MaxOutputBytes/2-1)
-	program := "var s = \"" + text + "\"\nexiba s\nexiba s\nexiba s\n"
+	program := "var s = \"" + text + "\"\nescreva s\nescreva s\nescreva s\n"
 	status, got := source(t, program, nil)
 	if status != 422 || got.Error == nil || got.Error.Code != "output_limit_exceeded" || !got.Started || got.Succeeded || got.Cancelled || len(got.Output) != execution.MaxOutputBytes {
 		t.Fatalf("status=%d output=%d result=%+v", status, len(got.Output), got)
@@ -53,13 +53,13 @@ func TestHTTPLargeEventsStopAtByteLimit(t *testing.T) {
 func TestHTTPDeadlineAppliesAfterValidation(t *testing.T) {
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
-	for _, program := range []string{"exiba @\n", "var =\n", "exiba ausente\n"} {
+	for _, program := range []string{"escreva @\n", "var =\n", "escreva ausente\n"} {
 		status, got := source(t, program, ctx)
 		if status != 200 || got.Started || got.Cancelled || got.Error != nil || (len(got.LexicalDiagnostics)+len(got.SyntacticDiagnostics)+len(got.SemanticDiagnostics) == 0) {
 			t.Fatalf("validation with expired context: status=%d result=%+v", status, got)
 		}
 	}
-	status, got := source(t, "exiba 1\n", ctx)
+	status, got := source(t, "escreva 1\n", ctx)
 	if status != 408 || !got.Cancelled || got.Error == nil || got.Error.Code != "cancelled" || got.Output != "" {
 		t.Fatalf("execution with expired context: status=%d result=%+v", status, got)
 	}
