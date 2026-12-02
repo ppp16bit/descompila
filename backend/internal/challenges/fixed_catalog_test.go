@@ -36,7 +36,7 @@ func TestFixedCatalogSyncIsIdempotentAndItsCasesAreSolvable(t *testing.T) {
 			levels[entry.Difficulty]++
 		}
 	}
-	if levels[challenges.DifficultyEasy] != 8 || levels[challenges.DifficultyMedium] != 6 || levels[challenges.DifficultyHard] != 3 {
+	if levels[challenges.DifficultyEasy] != 9 || levels[challenges.DifficultyMedium] != 7 || levels[challenges.DifficultyHard] != 5 {
 		t.Fatalf("unexpected challenge distribution: %+v", levels)
 	}
 
@@ -57,6 +57,17 @@ func TestFixedCatalogSyncIsIdempotentAndItsCasesAreSolvable(t *testing.T) {
 	evaluator := attempts.NewEvaluator(execution.NewService(func(event caminho.Event) (any, error) {
 		return event.Category, nil
 	}))
+	files := map[string]string{"above_average": "notas_acima_da_media.cam", "robot_grid": "robo_com_obstaculos.cam", "savings_menu": "menu_do_cofrinho.cam"}
+	var progression []string
+	for _, item := range catalog.Items {
+		key := active[item.Title]
+		if key == "withdrawal_rule" || files[key] != "" {
+			progression = append(progression, key)
+		}
+	}
+	if !reflect.DeepEqual(progression, []string{"withdrawal_rule", "above_average", "robot_grid", "savings_menu"}) {
+		t.Fatalf("learning progression: %v", progression)
+	}
 	for _, item := range catalog.Items {
 		t.Run(item.Title, func(t *testing.T) {
 			key, ok := active[item.Title]
@@ -72,7 +83,17 @@ func TestFixedCatalogSyncIsIdempotentAndItsCasesAreSolvable(t *testing.T) {
 			}
 			source := challenge.InitialSource
 			if key == "triple" {
-				source += "exiba valor * 3\n"
+				source += "escreva valor * 3\n"
+			}
+			if key == "withdrawal_rule" {
+				source += "escreva valor > 0 e valor <= saldo\n"
+			}
+			if file := files[key]; file != "" {
+				example, err := os.ReadFile(filepath.Join("..", "..", "..", "caminho", "examples", "v2", file))
+				if err != nil {
+					t.Fatal(err)
+				}
+				source = string(example)
 			}
 			result, err := evaluator.Evaluate(ctx, source, challenge.TestCases, nil)
 			if err != nil || result.State != attempts.StateCompleted || result.PassedCount != len(challenge.TestCases) {
