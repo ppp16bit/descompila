@@ -30,7 +30,7 @@ func TestCLIProcessHandlesInterrupt(t *testing.T) {
 	for _, test := range []struct {
 		name, source, ready string
 	}{
-		{name: "running loop", source: "enquanto verdadeiro:\n    exiba 1", ready: "Iteração 1 de enquanto iniciada"},
+		{name: "running loop", source: "enquanto verdadeiro:\n    escreva 1", ready: "Iteração 1 de enquanto iniciada"},
 		{name: "waiting for leia", source: "var valor: texto\nleia valor", ready: "Aguardando um valor texto"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
