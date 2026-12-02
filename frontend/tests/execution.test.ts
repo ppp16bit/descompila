@@ -18,7 +18,7 @@ function item(id: number, value: string): ProgramInput {
 
 describe('entradas da execução', () => {
   test('distingue nenhuma entrada de uma entrada vazia', () => {
-    expect(createExecutionPayload('exiba 1', [])).toEqual({ source: 'exiba 1', inputs: [] });
+    expect(createExecutionPayload('escreva 1', [])).toEqual({ source: 'escreva 1', inputs: [] });
     expect(createExecutionPayload('leia nome', [item(1, '')])).toEqual({ source: 'leia nome', inputs: [''] });
   });
 
