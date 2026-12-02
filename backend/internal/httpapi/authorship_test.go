@@ -179,7 +179,7 @@ func TestAttemptHistoryIsPrivateToItsAuthor(t *testing.T) {
 	guest := &http.Client{Timeout: 10 * time.Second}
 	challenge := h.challenge(t)
 	target := "/api/challenges/" + challenge.ID + "/attempts"
-	source := "var n: numero\nleia n\nexiba n * 2\n"
+	source := "var n: numero\nleia n\nescreva n * 2\n"
 	var ids []string
 	for _, value := range []struct {
 		client *http.Client
@@ -262,15 +262,15 @@ func TestAuthorshipHTTPRejectsIdentitySpoofingAndInvalidSessions(t *testing.T) {
 	challenge := h.challenge(t)
 	target := "/api/challenges/" + challenge.ID + "/attempts"
 	for _, field := range []string{"userId", "author", "authorUserId", "role"} {
-		h.call(t, a, "POST", target, "", map[string]any{"source": "exiba 10", field: bia.ID}, 400)
+		h.call(t, a, "POST", target, "", map[string]any{"source": "escreva 10", field: bia.ID}, 400)
 	}
-	accepted := decodeAuthorship[attemptDTO](t, h.call(t, b, "POST", target, "", map[string]string{"source": "exiba 10"}, 201, map[string]string{"X-User-ID": ana.ID, "X-Role": "professor"}))
+	accepted := decodeAuthorship[attemptDTO](t, h.call(t, b, "POST", target, "", map[string]string{"source": "escreva 10"}, 201, map[string]string{"X-User-ID": ana.ID, "X-Role": "professor"}))
 	if accepted.Author == nil || accepted.Author.UserID != bia.ID {
 		t.Fatal("headers established identity")
 	}
 	reviewPath := "/api/attempts/" + accepted.ID + "/review"
 	h.call(t, a, "PUT", reviewPath, "", map[string]string{"reviewerUserId": bia.ID, "comment": "Spoof", "verdict": "approved"}, 400)
-	h.call(t, a, "POST", target, "", map[string]string{"source": "exiba 10"}, 403, map[string]string{"Origin": "https://attacker.test"})
+	h.call(t, a, "POST", target, "", map[string]string{"source": "escreva 10"}, 403, map[string]string{"Origin": "https://attacker.test"})
 	h.call(t, a, "PUT", reviewPath, "", map[string]string{"comment": "Cross origin", "verdict": "approved"}, 403, map[string]string{"Origin": "https://attacker.test"})
 	if _, err := h.db.SQL().Exec("UPDATE user_sessions SET created_at=1,expires_at=2 WHERE user_id=?", ana.ID); err != nil {
 		t.Fatal(err)
@@ -279,7 +279,7 @@ func TestAuthorshipHTTPRejectsIdentitySpoofingAndInvalidSessions(t *testing.T) {
 		method, path string
 		body         any
 	}{
-		{"POST", target, map[string]string{"source": "exiba 10"}},
+		{"POST", target, map[string]string{"source": "escreva 10"}},
 		{"GET", target, nil},
 		{"GET", "/api/attempts/" + accepted.ID, nil},
 		{"GET", reviewPath, nil},
@@ -292,9 +292,9 @@ func TestAuthorshipHTTPRejectsIdentitySpoofingAndInvalidSessions(t *testing.T) {
 	if _, err := h.db.SQL().Exec("DELETE FROM user_sessions WHERE user_id=?", bia.ID); err != nil {
 		t.Fatal(err)
 	}
-	h.call(t, b, "POST", target, "", map[string]string{"source": "exiba 10"}, 401)
+	h.call(t, b, "POST", target, "", map[string]string{"source": "escreva 10"}, 401)
 	for _, value := range []string{"caminho_session", "caminho_session=", "caminho_session=bad\\value", "caminho_session=bad; caminho_session=other"} {
-		h.call(t, guest, "POST", target, "", map[string]string{"source": "exiba 10"}, 401, map[string]string{"Cookie": value})
+		h.call(t, guest, "POST", target, "", map[string]string{"source": "escreva 10"}, 401, map[string]string{"Cookie": value})
 	}
 	var count int
 	if err := h.db.SQL().QueryRow("SELECT count(*) FROM attempts").Scan(&count); err != nil || count != 1 {
@@ -304,7 +304,7 @@ func TestAuthorshipHTTPRejectsIdentitySpoofingAndInvalidSessions(t *testing.T) {
 		t.Fatal("rejected write created review", count, err)
 	}
 	// No cookie remains compatible with intentional guest use.
-	created := decodeAuthorship[attemptDTO](t, h.call(t, guest, "POST", target, "", map[string]string{"source": "exiba 10"}, 201))
+	created := decodeAuthorship[attemptDTO](t, h.call(t, guest, "POST", target, "", map[string]string{"source": "escreva 10"}, 201))
 	if created.Author != nil {
 		t.Fatal("guest acquired a stale actor")
 	}
@@ -381,11 +381,11 @@ func TestAuthorshipStorageFailureDoesNotDowngradeToGuest(t *testing.T) {
 	guest := &http.Client{Timeout: 10 * time.Second}
 	challenge := h.challenge(t)
 	target := "/api/challenges/" + challenge.ID + "/attempts"
-	existing := decodeAuthorship[attemptDTO](t, h.call(t, guest, "POST", target, "", map[string]string{"source": "exiba 10"}, 201))
+	existing := decodeAuthorship[attemptDTO](t, h.call(t, guest, "POST", target, "", map[string]string{"source": "escreva 10"}, 201))
 	if _, err := h.db.SQL().Exec("DROP TABLE user_sessions"); err != nil {
 		t.Fatal(err)
 	}
-	h.call(t, a, "POST", target, "", map[string]string{"source": "exiba 10"}, 500)
+	h.call(t, a, "POST", target, "", map[string]string{"source": "escreva 10"}, 500)
 	h.call(t, a, "PUT", "/api/attempts/"+existing.ID+"/review", "", map[string]string{"comment": "Cannot authenticate", "verdict": "approved"}, 500)
 	h.call(t, a, "POST", "/api/rooms/join", "", map[string]string{"accessCode": "none", "name": "Ana"}, 500)
 	var count int
