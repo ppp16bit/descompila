@@ -36,7 +36,7 @@ func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
 	}
 	exercise, err := challenges.NewSQLite(seed).Create(ctx, challenges.Values{
 		Title:       "Exercício do teste de integração",
-		Description: "Exiba 7.",
+		Description: "Escreva 7.",
 		TestCases:   []challenges.TestCase{{ExpectedOutput: "7\n"}},
 	})
 	if err != nil {
@@ -135,7 +135,7 @@ func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
 	if err := json.Unmarshal(data, &catalog); err != nil || catalog.Total <= 1 {
 		t.Fatal("startup catalog", string(data), err)
 	}
-	request, err := http.NewRequest("POST", address+"/api/challenges/"+exercise.ID+"/attempts", strings.NewReader(`{"source":"exiba 7"}`))
+	request, err := http.NewRequest("POST", address+"/api/challenges/"+exercise.ID+"/attempts", strings.NewReader(`{"source":"escreva 7"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
