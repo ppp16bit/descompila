@@ -1,0 +1,13 @@
+var limite: numero
+var soma = 0
+
+escreva "Digite um limite:"
+leia limite
+
+se limite < 1:
+    escreva "O limite deve ser um inteiro positivo."
+senao:
+    para i em 1..limite:
+        soma = soma + i
+
+    escreva "A soma de 1 ate $limite e $soma."
