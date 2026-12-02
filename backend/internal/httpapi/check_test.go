@@ -15,11 +15,11 @@ func TestCheckReportsStaticDiagnosticsWithoutRunning(t *testing.T) {
 		name, source                 string
 		lexical, syntactic, semantic bool
 	}{
-		{name: "lexical", source: `exiba "`, lexical: true, syntactic: true},
-		{name: "syntactic", source: "exiba", syntactic: true},
-		{name: "semantic", source: "exiba desconhecido", semantic: true},
-		{name: "mixed", source: "exiba pontos\nexiba \"\nexiba saldo", lexical: true, syntactic: true, semantic: true},
-		{name: "requires runtime", source: "var n: numero\nleia n\nexiba n"},
+		{name: "lexical", source: `escreva "`, lexical: true, syntactic: true},
+		{name: "syntactic", source: "escreva", syntactic: true},
+		{name: "semantic", source: "escreva desconhecido", semantic: true},
+		{name: "mixed", source: "escreva pontos\nescreva \"\nescreva saldo", lexical: true, syntactic: true, semantic: true},
+		{name: "requires runtime", source: "var n: numero\nleia n\nescreva n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			body, err := json.Marshal(map[string]string{"source": tt.source})
@@ -60,7 +60,7 @@ func TestCheckReportsStaticDiagnosticsWithoutRunning(t *testing.T) {
 }
 
 func TestCheckAttachesHintsToTheRightDiagnostic(t *testing.T) {
-	source := "var idade = 11\nse idade >= \"dez\"\n    exiba pontos\nexiba \""
+	source := "var idade = 11\nse idade >= \"dez\"\n    escreva pontos\nescreva \""
 	body, err := json.Marshal(map[string]string{"source": source})
 	if err != nil {
 		t.Fatal(err)
@@ -80,11 +80,11 @@ func TestCheckAttachesHintsToTheRightDiagnostic(t *testing.T) {
 		line    int
 		example string
 	}{
-		"missing_block_colon":  {line: 2, example: "se 11 >= 10:\n    exiba \"Pode participar\""},
+		"missing_block_colon":  {line: 2, example: "se 11 >= 10:\n    escreva \"Pode participar\""},
 		"incompatible_types":   {line: 2, example: "10 >= 2"},
 		"undeclared_variable":  {line: 3, example: "var pontos = 0"},
-		"unterminated_string":  {line: 4, example: `exiba "Olá!"`},
-		"missing_output_value": {line: 4, example: `exiba "Olá!"`},
+		"unterminated_string":  {line: 4, example: `escreva "Olá!"`},
+		"missing_output_value": {line: 4, example: `escreva "Olá!"`},
 	}
 	for _, stage := range []string{"lexicalDiagnostics", "syntacticDiagnostics", "semanticDiagnostics"} {
 		for _, issue := range report[stage] {
