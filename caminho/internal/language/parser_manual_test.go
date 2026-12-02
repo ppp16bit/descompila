@@ -59,9 +59,9 @@ func TestParserManual(t *testing.T) {
 			}
 		})
 
-		// Exiba aceita qualquer expressão primária: número, texto e valor lógico.
-		t.Run("exiba/numero_texto_booleano", func(t *testing.T) {
-			program := manualValid(t, "exiba 10\nexiba \"Olá\"\nexiba verdadeiro", "Cada linha produz ShowStatement com NumberLiteral, StringLiteral ou BooleanLiteral.")
+		// Escreva aceita qualquer expressão primária: número, texto e valor lógico.
+		t.Run("escreva/numero_texto_booleano", func(t *testing.T) {
+			program := manualValid(t, "escreva 10\nescreva \"Olá\"\nescreva verdadeiro", "Cada linha produz ShowStatement com NumberLiteral, StringLiteral ou BooleanLiteral.")
 			if manualExpr[*NumberLiteral](t, manualNode[*ShowStatement](t, program.Statements[0]).Expression).Raw != "10" {
 				t.Fatal("literal numérico inesperado")
 			}
@@ -75,7 +75,7 @@ func TestParserManual(t *testing.T) {
 
 		// Multiplicação pertence ao nível Produto, mais profundo que Soma.
 		t.Run("expressoes/precedencia_soma_produto", func(t *testing.T) {
-			program := manualValid(t, "exiba 2 + 3 * 4", "A raiz é PLUS; seu lado direito é STAR, portanto a multiplicação agrupa primeiro.")
+			program := manualValid(t, "escreva 2 + 3 * 4", "A raiz é PLUS; seu lado direito é STAR, portanto a multiplicação agrupa primeiro.")
 			root := manualExpr[*BinaryExpression](t, manualNode[*ShowStatement](t, program.Statements[0]).Expression)
 			if root.Operator.Type != TokenPlus || manualExpr[*BinaryExpression](t, root.Right).Operator.Type != TokenStar {
 				t.Fatalf("precedência inesperada: %#v", root)
@@ -84,7 +84,7 @@ func TestParserManual(t *testing.T) {
 
 		// Parênteses mantêm um GroupingExpression visível na AST.
 		t.Run("expressoes/agrupamento", func(t *testing.T) {
-			program := manualValid(t, "exiba (2 + 3) * 4", "A raiz é STAR e o operando esquerdo preserva o agrupamento de 2 + 3.")
+			program := manualValid(t, "escreva (2 + 3) * 4", "A raiz é STAR e o operando esquerdo preserva o agrupamento de 2 + 3.")
 			root := manualExpr[*BinaryExpression](t, manualNode[*ShowStatement](t, program.Statements[0]).Expression)
 			if root.Operator.Type != TokenStar {
 				t.Fatalf("raiz = %s, esperado STAR", root.Operator.Type)
@@ -97,7 +97,7 @@ func TestParserManual(t *testing.T) {
 
 		// Os loops das continuações constroem operações à esquerda para os dois operadores.
 		t.Run("expressoes/associatividade_esquerda", func(t *testing.T) {
-			program := manualValid(t, "exiba 10 - 3 - 2\nexiba 20 / 5 / 2", "Cada raiz binária tem outra operação do mesmo nível em Left.")
+			program := manualValid(t, "escreva 10 - 3 - 2\nescreva 20 / 5 / 2", "Cada raiz binária tem outra operação do mesmo nível em Left.")
 			subtract := manualExpr[*BinaryExpression](t, manualNode[*ShowStatement](t, program.Statements[0]).Expression)
 			divide := manualExpr[*BinaryExpression](t, manualNode[*ShowStatement](t, program.Statements[1]).Expression)
 			if subtract.Operator.Type != TokenMinus || manualExpr[*BinaryExpression](t, subtract.Left).Operator.Type != TokenMinus {
@@ -110,7 +110,7 @@ func TestParserManual(t *testing.T) {
 
 		// Prefixos unários agrupam antes de Produto, e e/ou aparecem em níveis inferiores.
 		t.Run("expressoes/unarios_com_e_ou", func(t *testing.T) {
-			program := manualValid(t, "exiba nao -idade ou +2 e falso", "A raiz OU contém à direita E; os operadores unários ficam nos operandos.")
+			program := manualValid(t, "escreva nao -idade ou +2 e falso", "A raiz OU contém à direita E; os operadores unários ficam nos operandos.")
 			root := manualExpr[*BinaryExpression](t, manualNode[*ShowStatement](t, program.Statements[0]).Expression)
 			if root.Operator.Type != TokenOu {
 				t.Fatalf("raiz = %s, esperado OU", root.Operator.Type)
@@ -128,7 +128,7 @@ func TestParserManual(t *testing.T) {
 
 		// A gramática coloca NAO acima da comparação; aqui verificamos somente os agrupamentos sintáticos.
 		t.Run("expressoes/nao_e_comparacao", func(t *testing.T) {
-			program := manualValid(t, "exiba nao idade >= 18\nexiba nao (idade >= 18)", "No primeiro caso NAO é o lado esquerdo de GREATER_EQUAL; no segundo envolve GroupingExpression.")
+			program := manualValid(t, "escreva nao idade >= 18\nescreva nao (idade >= 18)", "No primeiro caso NAO é o lado esquerdo de GREATER_EQUAL; no segundo envolve GroupingExpression.")
 			first := manualExpr[*BinaryExpression](t, manualNode[*ShowStatement](t, program.Statements[0]).Expression)
 			if first.Operator.Type != TokenGreaterEqual || manualExpr[*UnaryExpression](t, first.Left).Operator.Type != TokenNao {
 				t.Fatal("nao idade >= 18 não tem o agrupamento esperado")
@@ -158,7 +158,7 @@ func TestParserManual(t *testing.T) {
 
 		// Alternativas no mesmo nível viram ElseIfs e um bloco Else opcional.
 		t.Run("decisoes/se_senao_se_senao", func(t *testing.T) {
-			source := "se idade < 10:\n    exiba 1\nsenao se idade < 18:\n    exiba 2\nsenao:\n    exiba 3"
+			source := "se idade < 10:\n    escreva 1\nsenao se idade < 18:\n    escreva 2\nsenao:\n    escreva 3"
 			program := manualValid(t, source, "IfStatement contém Then, uma cláusula ElseIf e o bloco Else.")
 			decision := manualNode[*IfStatement](t, program.Statements[0])
 			if len(decision.ElseIfs) != 1 || decision.Else == nil || len(decision.Then.Statements) != 1 {
@@ -171,7 +171,7 @@ func TestParserManual(t *testing.T) {
 
 		// O senao interno fica ligado ao se mais próximo; as outras alternativas pertencem ao se externo.
 		t.Run("decisoes/aninhadas_associacao_senao", func(t *testing.T) {
-			source := "se verdadeiro:\n    se falso:\n        exiba 1\n    senao:\n        exiba 2\nsenao se verdadeiro:\n    exiba 3\nsenao:\n    exiba 4"
+			source := "se verdadeiro:\n    se falso:\n        escreva 1\n    senao:\n        escreva 2\nsenao se verdadeiro:\n    escreva 3\nsenao:\n    escreva 4"
 			program := manualValid(t, source, "O IfStatement interno possui Else; o externo possui ElseIf e Else próprios.")
 			outer := manualNode[*IfStatement](t, program.Statements[0])
 			inner := manualNode[*IfStatement](t, outer.Then.Statements[0])
@@ -182,7 +182,7 @@ func TestParserManual(t *testing.T) {
 
 		// Os dois cabeçalhos de para mantêm limites como expressões sem avaliar direção ou valores.
 		t.Run("repeticoes/para_crescente_decrescente", func(t *testing.T) {
-			program := manualValid(t, "para i em 1..3:\n    exiba i\npara j em 3..1:\n    exiba j", "Cada ForStatement preserva contador, Start, End e bloco; o parser não calcula o sentido do laço.")
+			program := manualValid(t, "para i em 1..3:\n    escreva i\npara j em 3..1:\n    escreva j", "Cada ForStatement preserva contador, Start, End e bloco; o parser não calcula o sentido do laço.")
 			up := manualNode[*ForStatement](t, program.Statements[0])
 			down := manualNode[*ForStatement](t, program.Statements[1])
 			if up.Iterator != "i" || manualExpr[*NumberLiteral](t, up.Start).Raw != "1" || manualExpr[*NumberLiteral](t, up.End).Raw != "3" {
@@ -195,7 +195,7 @@ func TestParserManual(t *testing.T) {
 
 		// Enquanto guarda condição e corpo; não há avaliação nem limite de iterações no parser.
 		t.Run("repeticoes/enquanto", func(t *testing.T) {
-			program := manualValid(t, "enquanto idade <= 10:\n    exiba idade", "WhileStatement contém comparação e bloco indentado.")
+			program := manualValid(t, "enquanto idade <= 10:\n    escreva idade", "WhileStatement contém comparação e bloco indentado.")
 			loop := manualNode[*WhileStatement](t, program.Statements[0])
 			if manualExpr[*BinaryExpression](t, loop.Condition).Operator.Type != TokenLessEqual || len(loop.Body.Statements) != 1 {
 				t.Fatalf("enquanto inesperado: %#v", loop)
@@ -204,7 +204,7 @@ func TestParserManual(t *testing.T) {
 
 		// Repita armazena o bloco primeiro e a condição final de enquanto separadamente.
 		t.Run("repeticoes/repita_condicao_final", func(t *testing.T) {
-			program := manualValid(t, "repita:\n    exiba tentativa\nenquanto tentativa <= 3", "RepeatStatement contém Body e Condition; a condição final não tem dois-pontos.")
+			program := manualValid(t, "repita:\n    escreva tentativa\nenquanto tentativa <= 3", "RepeatStatement contém Body e Condition; a condição final não tem dois-pontos.")
 			loop := manualNode[*RepeatStatement](t, program.Statements[0])
 			if len(loop.Body.Statements) != 1 || manualExpr[*BinaryExpression](t, loop.Condition).Operator.Type != TokenLessEqual {
 				t.Fatalf("repita inesperado: %#v", loop)
@@ -226,7 +226,7 @@ func TestParserManual(t *testing.T) {
 
 		// A string preserva sua grafia completa e também estrutura os trechos interpolados.
 		t.Run("textos/interpolacao_estruturada", func(t *testing.T) {
-			program := manualValid(t, "exiba \"Olá, $nome; resultado: ${1 + 2}\"", "StringLiteral preserva Value e Raw e separa texto, referência curta e expressão interpolada.")
+			program := manualValid(t, "escreva \"Olá, $nome; resultado: ${1 + 2}\"", "StringLiteral preserva Value e Raw e separa texto, referência curta e expressão interpolada.")
 			text := manualExpr[*StringLiteral](t, manualNode[*ShowStatement](t, program.Statements[0]).Expression)
 			if text.Value != "Olá, $nome; resultado: ${1 + 2}" || text.Raw != `"Olá, $nome; resultado: ${1 + 2}"` {
 				t.Fatalf("interpolação foi alterada: %#v", text)
@@ -246,7 +246,7 @@ func TestParserManual(t *testing.T) {
 
 		// O lexer emite NEWLINE para a última linha com código, mesmo sem quebra física.
 		t.Run("linhas/ultima_sem_quebra_fisica", func(t *testing.T) {
-			program := manualValid(t, "exiba 1\nexiba 2", "As duas linhas produzem ShowStatement; o lexer completa a última com NEWLINE.")
+			program := manualValid(t, "escreva 1\nescreva 2", "As duas linhas produzem ShowStatement; o lexer completa a última com NEWLINE.")
 			if len(program.Statements) != 2 || manualExpr[*NumberLiteral](t, manualNode[*ShowStatement](t, program.Statements[1]).Expression).Raw != "2" {
 				t.Fatalf("última linha não foi analisada: %#v", program)
 			}
@@ -260,9 +260,9 @@ func TestParserManual(t *testing.T) {
 			manualRecoveredShow(t, program, 1, "99")
 		})
 
-		// Exiba exige uma expressão e a recuperação mantém o próximo comando.
-		t.Run("exiba/expressao_ausente", func(t *testing.T) {
-			program := manualInvalid(t, "exiba", "expressão", "Exibicao deriva Expr, que não pode desaparecer neste contexto.", true)
+		// Escreva exige uma expressão e a recuperação mantém o próximo comando.
+		t.Run("escreva/expressao_ausente", func(t *testing.T) {
+			program := manualInvalid(t, "escreva", "expressão", "Exibicao deriva Expr, que não pode desaparecer neste contexto.", true)
 			manualRecoveredShow(t, program, 1, "99")
 		})
 
@@ -274,19 +274,19 @@ func TestParserManual(t *testing.T) {
 
 		// Parênteses vazios não formam Primario, mas a linha seguinte é preservada.
 		t.Run("expressoes/parenteses_vazios", func(t *testing.T) {
-			program := manualInvalid(t, "exiba ()", "incompleta", "LEFT_PAREN Expr RIGHT_PAREN exige conteúdo entre os delimitadores.", true)
+			program := manualInvalid(t, "escreva ()", "incompleta", "LEFT_PAREN Expr RIGHT_PAREN exige conteúdo entre os delimitadores.", true)
 			manualRecoveredShow(t, program, 1, "99")
 		})
 
 		// Um agrupamento sem fechamento é inválido e não absorve o comando seguinte.
 		t.Run("expressoes/parentese_de_fechamento_ausente", func(t *testing.T) {
-			program := manualInvalid(t, "exiba (1 + 2", "fechar a expressão", "Primario exige RIGHT_PAREN para encerrar o agrupamento.", true)
+			program := manualInvalid(t, "escreva (1 + 2", "fechar a expressão", "Primario exige RIGHT_PAREN para encerrar o agrupamento.", true)
 			manualRecoveredShow(t, program, 1, "99")
 		})
 
 		// Uma operação binária não pode ficar sem o operando direito.
 		t.Run("expressoes/operando_direito_ausente", func(t *testing.T) {
-			program := manualInvalid(t, "exiba 1 +", "operando à direita", "SomaResto introduz Produto depois de PLUS.", true)
+			program := manualInvalid(t, "escreva 1 +", "operando à direita", "SomaResto introduz Produto depois de PLUS.", true)
 			manualRecoveredShow(t, program, 1, "99")
 		})
 
@@ -295,11 +295,11 @@ func TestParserManual(t *testing.T) {
 			name   string
 			source string
 		}{
-			{"mais", "exiba () + 1"},
-			{"vezes", "exiba () * 2"},
-			{"igual", "exiba () == 2"},
-			{"e", "exiba () e verdadeiro"},
-			{"ou", "exiba () ou falso"},
+			{"mais", "escreva () + 1"},
+			{"vezes", "escreva () * 2"},
+			{"igual", "escreva () == 2"},
+			{"e", "escreva () e verdadeiro"},
+			{"ou", "escreva () ou falso"},
 		} {
 			example := example
 			t.Run("expressoes/parenteses_vazios_mais_"+example.name, func(t *testing.T) {
@@ -314,10 +314,10 @@ func TestParserManual(t *testing.T) {
 
 		// O caso no bloco interno também verifica que a recuperação deixa DEDENT para os blocos donos.
 		t.Run("recuperacao/expressao_invalida_em_bloco_preserva_dedent", func(t *testing.T) {
-			source := "se verdadeiro:\n    exiba () * 2\nexiba 99"
+			source := "se verdadeiro:\n    escreva () * 2\nescreva 99"
 			program := manualInvalid(t, source, "incompleta", "O erro interno encerra a linha, depois o bloco consome seu DEDENT e o comando externo permanece.", false)
 			if len(program.Statements) != 2 {
-				t.Fatalf("esperados se e exiba posterior, obtidos %s", manualAST(program))
+				t.Fatalf("esperados se e escreva posterior, obtidos %s", manualAST(program))
 			}
 			decision := manualNode[*IfStatement](t, program.Statements[0])
 			if len(decision.Then.Statements) != 1 || manualNode[*ShowStatement](t, decision.Then.Statements[0]).Expression != nil {
@@ -328,7 +328,7 @@ func TestParserManual(t *testing.T) {
 
 		// Uma segunda comparação no mesmo nível não pertence à produção opcional única.
 		t.Run("expressoes/comparacao_encadeada", func(t *testing.T) {
-			program := manualInvalid(t, "exiba 1 < idade < 18", "Comparações encadeadas", "ComparacaoOpcional aceita no máximo um Comparador; o diagnóstico recomenda duas comparações completas com e.", true)
+			program := manualInvalid(t, "escreva 1 < idade < 18", "Comparações encadeadas", "ComparacaoOpcional aceita no máximo um Comparador; o diagnóstico recomenda duas comparações completas com e.", true)
 			comparison := manualExpr[*BinaryExpression](t, manualNode[*ShowStatement](t, program.Statements[0]).Expression)
 			if comparison.Operator.Type != TokenLess || manualExpr[*IdentifierExpression](t, comparison.Right).Name != "idade" {
 				t.Fatalf("AST parcial de comparação inesperada: %s", manualAST(program))
@@ -362,7 +362,7 @@ func TestParserManual(t *testing.T) {
 
 		// Um literal não termina sozinho um comando se ainda há tokens antes de NEWLINE.
 		t.Run("expressoes/continuacao_inesperada", func(t *testing.T) {
-			program := manualInvalid(t, "exiba 1 2", "após o comando", "O chamador de Expr exige o limite NEWLINE depois da expressão completa.", true)
+			program := manualInvalid(t, "escreva 1 2", "após o comando", "O chamador de Expr exige o limite NEWLINE depois da expressão completa.", true)
 			manualRecoveredShow(t, program, 1, "99")
 		})
 	})
@@ -383,11 +383,11 @@ func manualValid(t *testing.T, source, explanation string) *Program {
 }
 
 // manualInvalid garante que um exemplo léxico válido foi rejeitado sintaticamente.
-// Se recovery for true, acrescenta exiba 99 e verifica o comando que veio depois do erro.
+// Se recovery for true, acrescenta escreva 99 e verifica o comando que veio depois do erro.
 func manualInvalid(t *testing.T, source, diagnosticPart, explanation string, recovery bool) *Program {
 	t.Helper()
 	if recovery {
-		source += "\nexiba 99"
+		source += "\nescreva 99"
 	}
 	program, tokens, lexerDiagnostics, parserDiagnostics := manualParse(t, source)
 	if len(lexerDiagnostics) != 0 {
