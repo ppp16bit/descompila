@@ -13,7 +13,7 @@ func TestParserAcceptsEmptyProgramAndFinalLineWithoutPhysicalBreak(t *testing.T)
 		t.Fatalf("empty program = %#v, want valid program without statements", empty)
 	}
 
-	program := mustParseSource(t, "exiba 1")
+	program := mustParseSource(t, "escreva 1")
 	if !program.Valid || len(program.Statements) != 1 {
 		t.Fatalf("program without final break = %#v", program)
 	}
@@ -53,8 +53,8 @@ func TestParserParsesAllDeclarationForms(t *testing.T) {
 }
 
 func TestParserPreservesNumericAndStringSourceText(t *testing.T) {
-	program := mustParseSource(t, "exiba 123456789012345678901234567890.123456789\n"+
-		`exiba "Olá, $nome: ${1 + 2}"`)
+	program := mustParseSource(t, "escreva 123456789012345678901234567890.123456789\n"+
+		`escreva "Olá, $nome: ${1 + 2}"`)
 
 	number := requireExpression[*NumberLiteral](t,
 		requireStatement[*ShowStatement](t, program.Statements[0]).Expression)
@@ -70,7 +70,7 @@ func TestParserPreservesNumericAndStringSourceText(t *testing.T) {
 }
 
 func TestParserParsesAssignmentReadAndShow(t *testing.T) {
-	program := mustParseSource(t, "idade = 20\nleia idade\nexiba (idade)")
+	program := mustParseSource(t, "idade = 20\nleia idade\nescreva (idade)")
 
 	assignment := requireStatement[*Assignment](t, program.Statements[0])
 	if assignment.Name != "idade" || expressionShape(assignment.Value) != "20" {
@@ -82,7 +82,7 @@ func TestParserParsesAssignmentReadAndShow(t *testing.T) {
 	}
 	show := requireStatement[*ShowStatement](t, program.Statements[2])
 	if expressionShape(show.Expression) != "(group idade)" {
-		t.Fatalf("exiba parentheses were not parsed as grouping: %s", expressionShape(show.Expression))
+		t.Fatalf("escreva parentheses were not parsed as grouping: %s", expressionShape(show.Expression))
 	}
 }
 
@@ -136,7 +136,7 @@ func TestParserBuildsExpressionPrecedenceAndAssociativity(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			program := mustParseSource(t, "exiba "+test.source)
+			program := mustParseSource(t, "escreva "+test.source)
 			show := requireStatement[*ShowStatement](t, program.Statements[0])
 			if got := expressionShape(show.Expression); got != test.want {
 				t.Fatalf("expression shape = %q, want %q", got, test.want)
@@ -148,7 +148,7 @@ func TestParserBuildsExpressionPrecedenceAndAssociativity(t *testing.T) {
 func TestParserPlacesAllComparatorsAtOneLevel(t *testing.T) {
 	for _, operator := range []string{">", "<", ">=", "<=", "==", "!="} {
 		t.Run(operator, func(t *testing.T) {
-			program := mustParseSource(t, "exiba idade "+operator+" 18")
+			program := mustParseSource(t, "escreva idade "+operator+" 18")
 			show := requireStatement[*ShowStatement](t, program.Statements[0])
 			want := fmt.Sprintf("(%s idade 18)", operator)
 			if got := expressionShape(show.Expression); got != want {
@@ -159,7 +159,7 @@ func TestParserPlacesAllComparatorsAtOneLevel(t *testing.T) {
 }
 
 func TestParserRejectsChainedComparisons(t *testing.T) {
-	program, diagnostics := parseSourceForTest(t, "exiba 1 < idade < 18")
+	program, diagnostics := parseSourceForTest(t, "escreva 1 < idade < 18")
 
 	requireSingleDiagnosticContaining(t, diagnostics, "Comparações encadeadas")
 	if !strings.Contains(diagnostics[0].Message, "1 < idade e idade < 18") ||
@@ -169,8 +169,8 @@ func TestParserRejectsChainedComparisons(t *testing.T) {
 	if program.Valid {
 		t.Fatal("program with chained comparison was marked valid")
 	}
-	if diagnostics[0].Line != 1 || diagnostics[0].Column != 17 {
-		t.Fatalf("diagnostic position = %d:%d, want 1:17", diagnostics[0].Line, diagnostics[0].Column)
+	if diagnostics[0].Line != 1 || diagnostics[0].Column != 19 {
+		t.Fatalf("diagnostic position = %d:%d, want 1:19", diagnostics[0].Line, diagnostics[0].Column)
 	}
 	show := requireStatement[*ShowStatement](t, program.Statements[0])
 	if got := expressionShape(show.Expression); got != "(< 1 idade)" {
@@ -182,15 +182,15 @@ func TestParserParsesNestedDecisionsAndAssociatesElseWithNearestIf(t *testing.T)
 	source := strings.Join([]string{
 		"se verdadeiro:",
 		"    se falso:",
-		`        exiba "interno"`,
+		`        escreva "interno"`,
 		"    senao:",
-		`        exiba "alternativo"`,
+		`        escreva "alternativo"`,
 		"senao se falso:",
-		`    exiba "um"`,
+		`    escreva "um"`,
 		"senao se verdadeiro:",
-		`    exiba "dois"`,
+		`    escreva "dois"`,
 		"senao:",
-		`    exiba "final"`,
+		`    escreva "final"`,
 	}, "\n")
 	program := mustParseSource(t, source)
 	outer := requireStatement[*IfStatement](t, program.Statements[0])
@@ -229,7 +229,7 @@ func TestParserParsesForWhileRepeatAndBreak(t *testing.T) {
 		"para i em 1..3:",
 		"    pare",
 		"para j em 3..1:",
-		"    exiba j",
+		"    escreva j",
 		"enquanto verdadeiro:",
 		"    repita:",
 		"        enquanto falso:",
@@ -264,7 +264,7 @@ func TestParserRecognizesBreakWithoutDoingSemanticValidation(t *testing.T) {
 }
 
 func TestParserLeavesTypeCompatibilityForSemanticAnalysis(t *testing.T) {
-	program := mustParseSource(t, `exiba 1 + "texto"`)
+	program := mustParseSource(t, `escreva 1 + "texto"`)
 	show := requireStatement[*ShowStatement](t, program.Statements[0])
 	if got := expressionShape(show.Expression); got != `(+ 1 "texto")` {
 		t.Fatalf("syntactically valid mixed-type expression = %q", got)
@@ -272,7 +272,7 @@ func TestParserLeavesTypeCompatibilityForSemanticAnalysis(t *testing.T) {
 }
 
 func TestParserRestrictsRangeToForHeader(t *testing.T) {
-	program, diagnostics := parseSourceForTest(t, "exiba 1..3")
+	program, diagnostics := parseSourceForTest(t, "escreva 1..3")
 	requireSingleDiagnosticContaining(t, diagnostics, "após o comando")
 	if program.Valid {
 		t.Fatal("range outside para was marked valid")
@@ -285,14 +285,14 @@ func TestParserReportsMissingDelimitersAndIncompleteExpressions(t *testing.T) {
 		source      string
 		messagePart string
 	}{
-		{name: "missing close parenthesis", source: "exiba (2 + 3", messagePart: "fechar a expressão"},
-		{name: "empty grouping", source: "exiba ()", messagePart: "incompleta"},
-		{name: "missing right operand", source: "exiba 2 +", messagePart: "operando à direita"},
+		{name: "missing close parenthesis", source: "escreva (2 + 3", messagePart: "fechar a expressão"},
+		{name: "empty grouping", source: "escreva ()", messagePart: "incompleta"},
+		{name: "missing right operand", source: "escreva 2 +", messagePart: "operando à direita"},
 		{name: "missing declaration initializer", source: "var idade =", messagePart: "expressão após '='"},
 		{name: "missing assignment operator", source: "idade 10", messagePart: "'='"},
-		{name: "missing block colon", source: "se verdadeiro\n    exiba 1", messagePart: "':'"},
-		{name: "missing indented block", source: "se verdadeiro:\nexiba 1", messagePart: "bloco indentado"},
-		{name: "empty block", source: "se verdadeiro:\n    # sem comandos\nexiba 1", messagePart: "bloco indentado"},
+		{name: "missing block colon", source: "se verdadeiro\n    escreva 1", messagePart: "':'"},
+		{name: "missing indented block", source: "se verdadeiro:\nescreva 1", messagePart: "bloco indentado"},
+		{name: "empty block", source: "se verdadeiro:\n    # sem comandos\nescreva 1", messagePart: "bloco indentado"},
 		{name: "repeat colon after condition", source: "repita:\n    pare\nenquanto falso:", messagePart: "após o comando"},
 	}
 
@@ -313,7 +313,7 @@ func TestParserReportsMissingDelimitersAndIncompleteExpressions(t *testing.T) {
 }
 
 func TestParserRecoveryPreservesFollowingTopLevelCommand(t *testing.T) {
-	program, diagnostics := parseSourceForTest(t, "var = 1\nexiba \"continua\"")
+	program, diagnostics := parseSourceForTest(t, "var = 1\nescreva \"continua\"")
 
 	requireSingleDiagnosticContaining(t, diagnostics, "nome de variável")
 	if program.Valid {
@@ -330,7 +330,7 @@ func TestParserRecoveryDoesNotConsumeCallersDedent(t *testing.T) {
 	source := strings.Join([]string{
 		"se verdadeiro:",
 		"    var = 1",
-		`exiba "depois"`,
+		`escreva "depois"`,
 	}, "\n")
 	program, diagnostics := parseSourceForTest(t, source)
 
@@ -350,7 +350,7 @@ func TestParserReportsUnexpectedBlockStartOnceAndPreservesDedent(t *testing.T) {
 	source := strings.Join([]string{
 		"se verdadeiro:",
 		"    42",
-		`exiba "depois"`,
+		`escreva "depois"`,
 	}, "\n")
 	program, diagnostics := parseSourceForTest(t, source)
 
@@ -370,7 +370,7 @@ func TestParserReportsUnexpectedBlockStartOnceAndPreservesDedent(t *testing.T) {
 }
 
 func TestParserRecoversOneUnexpectedIndentationRegion(t *testing.T) {
-	program, diagnostics := parseSourceForTest(t, "    exiba 1\nexiba 2")
+	program, diagnostics := parseSourceForTest(t, "    escreva 1\nescreva 2")
 
 	requireSingleDiagnosticContaining(t, diagnostics, "indentação não era esperada")
 	if len(program.Statements) != 1 {
@@ -384,7 +384,7 @@ func TestParserRecoversOneUnexpectedIndentationRegion(t *testing.T) {
 
 func TestParserUsesLoopsForLongCommandAndOperatorContinuations(t *testing.T) {
 	const count = 2000
-	expression := "exiba 1" + strings.Repeat(" + 1", count)
+	expression := "escreva 1" + strings.Repeat(" + 1", count)
 	commands := strings.Repeat("pare\n", count)
 	program := mustParseSource(t, expression+"\n"+commands)
 
@@ -430,7 +430,7 @@ func TestParserPropagatesMissingOperandsAndRecovers(t *testing.T) {
 			"nao () " + operator + " verdadeiro",
 		} {
 			t.Run(expression, func(t *testing.T) {
-				program, diagnostics := parseSourceForTest(t, "exiba "+expression+"\nexiba \"Depois do erro\"")
+				program, diagnostics := parseSourceForTest(t, "escreva "+expression+"\nescreva \"Depois do erro\"")
 				requireSingleDiagnosticContaining(t, diagnostics, "incompleta")
 				if program.Valid || len(program.Statements) != 2 {
 					t.Fatalf("expected invalid program with recovered command: %#v", program)
@@ -456,7 +456,7 @@ func TestParserPropagatesFailuresThroughNestedExpressions(t *testing.T) {
 		"(() + (2 * (3 + 4))) + 5", "(1 + (() * (2 + 3)))",
 	} {
 		t.Run(expression, func(t *testing.T) {
-			program, diagnostics := parseSourceForTest(t, "exiba "+expression+"\nexiba 99")
+			program, diagnostics := parseSourceForTest(t, "escreva "+expression+"\nescreva 99")
 			if len(diagnostics) != 1 || program.Valid || len(program.Statements) != 2 {
 				t.Fatalf("unexpected recovery: program=%#v, diagnostics=%#v", program, diagnostics)
 			}
@@ -476,8 +476,8 @@ func TestParserRecoversExpressionFailuresInsideBlocks(t *testing.T) {
 	for _, expression := range []string{"() + 1", "() * 2", "() == 2", "() e verdadeiro", "() ou falso", "(1 + (() * 2))"} {
 		t.Run(expression, func(t *testing.T) {
 			program, diagnostics := parseSourceForTest(t, "se verdadeiro:\n"+
-				"    se falso:\n        exiba "+expression+"\n"+
-				"    exiba 10\nsenao:\n    exiba 20\nexiba 30")
+				"    se falso:\n        escreva "+expression+"\n"+
+				"    escreva 10\nsenao:\n    escreva 20\nescreva 30")
 			requireSingleDiagnosticContaining(t, diagnostics, "incompleta")
 			if program.Valid || len(program.Statements) != 2 {
 				t.Fatalf("unexpected partial program: %#v", program)
@@ -529,7 +529,7 @@ func TestParserRecoversExpressionFailuresInHeaders(t *testing.T) {
 		"repita:\n    pare\nenquanto () ou falso",
 	} {
 		t.Run(source, func(t *testing.T) {
-			program, diagnostics := parseSourceForTest(t, source+"\nexiba 99")
+			program, diagnostics := parseSourceForTest(t, source+"\nescreva 99")
 			requireSingleDiagnosticContaining(t, diagnostics, "incompleta")
 			if program.Valid || len(program.Statements) != 2 {
 				t.Fatalf("unexpected header recovery: %#v", program)
@@ -543,7 +543,7 @@ func TestParserRecoversExpressionFailuresInHeaders(t *testing.T) {
 }
 
 func TestProgramValidOnlyReportsParserDiagnostics(t *testing.T) {
-	tokens, lexicalDiagnostics := Lex("exiba 1 @")
+	tokens, lexicalDiagnostics := Lex("escreva 1 @")
 	if len(lexicalDiagnostics) == 0 {
 		t.Fatal("expected a lexical error")
 	}
@@ -554,7 +554,7 @@ func TestProgramValidOnlyReportsParserDiagnostics(t *testing.T) {
 	}
 	// Types remain the responsibility of a future semantic stage.
 	for _, expression := range []string{"1 < idade e idade < 18", "(1 < idade) < 18"} {
-		mustParseSource(t, "exiba "+expression)
+		mustParseSource(t, "escreva "+expression)
 	}
 }
 
@@ -563,17 +563,17 @@ func TestParserDelegatesContinuationValidationToCallers(t *testing.T) {
 		source  string
 		message string
 	}{
-		{"exiba 1 2", "após o comando"},
-		{"exiba 1 * 2 3", "após o comando"},
-		{"exiba 1 + 2 3", "após o comando"},
-		{"exiba 1 < 2 3", "após o comando"},
-		{"exiba verdadeiro e falso 3", "após o comando"},
-		{"exiba verdadeiro ou falso 3", "após o comando"},
-		{"exiba 1..3", "após o comando"},
-		{"exiba 1:", "após o comando"},
-		{"exiba 1)", "após o comando"},
-		{"exiba (1 2)", "fechar a expressão"},
-		{"exiba (1..2)", "fechar a expressão"},
+		{"escreva 1 2", "após o comando"},
+		{"escreva 1 * 2 3", "após o comando"},
+		{"escreva 1 + 2 3", "após o comando"},
+		{"escreva 1 < 2 3", "após o comando"},
+		{"escreva verdadeiro e falso 3", "após o comando"},
+		{"escreva verdadeiro ou falso 3", "após o comando"},
+		{"escreva 1..3", "após o comando"},
+		{"escreva 1:", "após o comando"},
+		{"escreva 1)", "após o comando"},
+		{"escreva (1 2)", "fechar a expressão"},
+		{"escreva (1..2)", "fechar a expressão"},
 		{"var x numero", "após o comando"},
 		{"var x: numero 1", "após o comando"},
 		{"se verdadeiro 1:\n    pare", "':'"},
@@ -584,7 +584,7 @@ func TestParserDelegatesContinuationValidationToCallers(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.source, func(t *testing.T) {
-			program, diagnostics := parseSourceForTest(t, test.source+"\nexiba 99")
+			program, diagnostics := parseSourceForTest(t, test.source+"\nescreva 99")
 			requireSingleDiagnosticContaining(t, diagnostics, test.message)
 			if program.Valid {
 				t.Fatal("unexpected continuation was silently accepted")
