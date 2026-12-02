@@ -19,8 +19,8 @@ func TestInterpreterExecutesWhile(t *testing.T) {
 			source: strings.Join([]string{
 				"var contador = 1",
 				"enquanto contador < 1:",
-				"    exiba contador",
-				`exiba "Fim"`,
+				"    escreva contador",
+				`escreva "Fim"`,
 			}, "\n"),
 			want: "Fim\n",
 		},
@@ -29,7 +29,7 @@ func TestInterpreterExecutesWhile(t *testing.T) {
 			source: strings.Join([]string{
 				"var contador = 0",
 				"enquanto contador < 1:",
-				"    exiba contador",
+				"    escreva contador",
 				"    contador = contador + 1",
 			}, "\n"),
 			want: "0\n",
@@ -39,9 +39,9 @@ func TestInterpreterExecutesWhile(t *testing.T) {
 			source: strings.Join([]string{
 				"var contador = 1",
 				"enquanto contador <= 3:",
-				"    exiba contador",
+				"    escreva contador",
 				"    contador = contador + 1",
-				`exiba "Fim"`,
+				`escreva "Fim"`,
 			}, "\n"),
 			want: "1\n2\n3\nFim\n",
 		},
@@ -64,7 +64,7 @@ func TestInterpreterWhileRecreatesIterationScopeAndDiscardsLocals(t *testing.T) 
 		"var contador = 0",
 		"enquanto contador < 3:",
 		"    var local = contador",
-		"    exiba local",
+		"    escreva local",
 		"    contador = contador + 1",
 	}, "\n"))
 	host := newMemoryExecutionHost()
@@ -101,9 +101,9 @@ func TestInterpreterReadsAndInterpolatesInsideWhile(t *testing.T) {
 		`var nome = "antes"`,
 		"enquanto continuar:",
 		"    leia nome",
-		`    exiba "Olá, $nome"`,
+		`    escreva "Olá, $nome"`,
 		"    continuar = falso",
-		"exiba nome",
+		"escreva nome",
 	}, "\n"), host.callbacks())
 
 	requireSuccessfulExecution(t, result)
@@ -116,10 +116,10 @@ func TestInterpreterWhileStopsOnConditionOrBodyError(t *testing.T) {
 	t.Run("condition", func(t *testing.T) {
 		host := newMemoryExecutionHost()
 		result := Run(context.Background(), strings.Join([]string{
-			`exiba "antes"`,
+			`escreva "antes"`,
 			"enquanto 1 / 0 == 0:",
-			`    exiba "corpo"`,
-			`exiba "depois"`,
+			`    escreva "corpo"`,
+			`escreva "depois"`,
 		}, "\n"), host.callbacks())
 		requireRuntimeDiagnosticContaining(t, result, "dividir um número por zero")
 		if host.output() != "antes\n" || len(eventsOfCategory(host.events, EventLoopCondition)) != 0 {
@@ -132,7 +132,7 @@ func TestInterpreterWhileStopsOnConditionOrBodyError(t *testing.T) {
 			"var valor = 0",
 			"enquanto valor < 1:",
 			"    valor = valor + 1",
-			"    exiba 1 / 0",
+			"    escreva 1 / 0",
 		}, "\n"))
 		root := NewEnvironment(nil)
 		runner := &interpreter{
@@ -157,7 +157,7 @@ func TestInterpreterExecutesWhileWithoutEventCallback(t *testing.T) {
 	result := Run(context.Background(), strings.Join([]string{
 		"var contador = 0",
 		"enquanto contador < 2:",
-		"    exiba contador",
+		"    escreva contador",
 		"    contador = contador + 1",
 	}, "\n"), Host{
 		Write: func(_ context.Context, text string) error {
@@ -177,8 +177,8 @@ func TestInterpreterBreakStopsNearestWhile(t *testing.T) {
 		result := Run(context.Background(), strings.Join([]string{
 			"enquanto verdadeiro:",
 			"    pare",
-			`    exiba "ignorado"`,
-			`exiba "depois"`,
+			`    escreva "ignorado"`,
+			`escreva "depois"`,
 		}, "\n"), host.callbacks())
 		requireSuccessfulExecution(t, result)
 		if host.output() != "depois\n" {
@@ -199,9 +199,9 @@ func TestInterpreterBreakStopsNearestWhile(t *testing.T) {
 			"    se contador == 3:",
 			"        se verdadeiro:",
 			"            pare",
-			"        exiba 100",
-			"    exiba contador",
-			`exiba "Terminou"`,
+			"        escreva 100",
+			"    escreva contador",
+			`escreva "Terminou"`,
 		}, "\n"), host.callbacks())
 		requireSuccessfulExecution(t, result)
 		if host.output() != "1\n2\nTerminou\n" {
@@ -223,8 +223,8 @@ func TestInterpreterBreakStopsNearestWhile(t *testing.T) {
 			"    enquanto verdadeiro:",
 			"        interno = interno + 1",
 			"        pare",
-			`    exiba "${externo}:${interno}"`,
-			`exiba "Fim"`,
+			`    escreva "${externo}:${interno}"`,
+			`escreva "Fim"`,
 		}, "\n"), host.callbacks())
 		requireSuccessfulExecution(t, result)
 		if host.output() != "1:1\n2:1\nFim\n" {
@@ -351,7 +351,7 @@ func TestInterpreterLoopEventFailuresStopExecution(t *testing.T) {
 			result := Run(context.Background(), strings.Join([]string{
 				"enquanto verdadeiro:",
 				"    pare",
-				"exiba 1",
+				"escreva 1",
 			}, "\n"), Host{
 				Write: func(context.Context, string) error {
 					t.Fatal("command after failed loop event was executed")
@@ -382,7 +382,7 @@ func TestInterpreterLoopEventCancellationPreservesIndependentCause(t *testing.T)
 	cause := errors.New("falha independente no evento de laço")
 	failed := false
 	writes := 0
-	result := Run(ctx, "enquanto verdadeiro:\n    exiba 1", Host{
+	result := Run(ctx, "enquanto verdadeiro:\n    escreva 1", Host{
 		Write: func(context.Context, string) error {
 			writes++
 			return nil
@@ -411,7 +411,7 @@ func TestInterpreterCancelsInfiniteWhileDeterministically(t *testing.T) {
 		iterations := 0
 		writes := 0
 		var events []Event
-		result := Run(ctx, "enquanto verdadeiro:\n    exiba 1", Host{
+		result := Run(ctx, "enquanto verdadeiro:\n    escreva 1", Host{
 			Write: func(context.Context, string) error {
 				writes++
 				return nil
@@ -438,7 +438,7 @@ func TestInterpreterCancelsInfiniteWhileDeterministically(t *testing.T) {
 	t.Run("Write without Emit", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		writes := 0
-		result := Run(ctx, "enquanto verdadeiro:\n    exiba 1", Host{
+		result := Run(ctx, "enquanto verdadeiro:\n    escreva 1", Host{
 			Write: func(context.Context, string) error {
 				writes++
 				if writes == 3 {
@@ -458,7 +458,7 @@ func TestInterpreterWhileRestoresEnvironmentAfterCancellation(t *testing.T) {
 		"var contador = 0",
 		"enquanto verdadeiro:",
 		"    contador = contador + 1",
-		"    exiba contador",
+		"    escreva contador",
 	}, "\n"))
 	ctx, cancel := context.WithCancel(context.Background())
 	root := NewEnvironment(nil)
@@ -511,7 +511,7 @@ func TestInterpreterWhileRestoresEnvironmentAfterBreak(t *testing.T) {
 
 func TestInterpreterLoopEventsPreserveOrder(t *testing.T) {
 	host := newMemoryExecutionHost()
-	result := Run(context.Background(), "enquanto falso:\n    exiba 1", host.callbacks())
+	result := Run(context.Background(), "enquanto falso:\n    escreva 1", host.callbacks())
 	requireSuccessfulExecution(t, result)
 	want := []EventCategory{
 		EventExecutionStarted,
