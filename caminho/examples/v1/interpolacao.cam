@@ -1,0 +1,7 @@
+# Interpolação de identificadores e de expressões.
+var nome = "Ana"
+var primeiro = 2
+var segundo = 3
+
+exiba "Ola, $nome"
+exiba "Resultado: ${primeiro + segundo}"
