@@ -7,7 +7,7 @@ import (
 )
 
 func TestInterpreterNestedReadFailurePreservesUpdateAndUnwindsLoops(t *testing.T) {
-	program := parseAndAnalyzeForExecution(t, "var valor = 1\nrepita:\n    var local = falso\n    enquanto verdadeiro:\n        se verdadeiro:\n            leia valor\n            exiba 1 / 0\nenquanto local\nexiba 99")
+	program := parseAndAnalyzeForExecution(t, "var valor = 1\nrepita:\n    var local = falso\n    enquanto verdadeiro:\n        se verdadeiro:\n            leia valor\n            escreva 1 / 0\nenquanto local\nescreva 99")
 	root := NewEnvironment(nil)
 	host := &readExecutionHost{inputs: []string{"9"}}
 	runner := &interpreter{
@@ -34,7 +34,7 @@ func TestInterpreterNestedReadFailurePreservesUpdateAndUnwindsLoops(t *testing.T
 }
 
 func TestInterpreterRepeatConditionCancellationPreservesCauseAndUnwinds(t *testing.T) {
-	program := parseAndAnalyzeForExecution(t, "var valor = 0\nrepita:\n    var local = 2\n    valor = 1\nenquanto local > 0\nexiba 99")
+	program := parseAndAnalyzeForExecution(t, "var valor = 0\nrepita:\n    var local = 2\n    valor = 1\nenquanto local > 0\nescreva 99")
 	ctx, cancel := context.WithCancel(context.Background())
 	cause := errors.New("falha independente na condição final")
 	root := NewEnvironment(nil)
@@ -74,7 +74,7 @@ func TestInterpreterRepeatConditionCancellationPreservesCauseAndUnwinds(t *testi
 
 func TestInterpreterCombinesReadInterpolationSkippedBranchAndInnerBreak(t *testing.T) {
 	host := &readExecutionHost{inputs: []string{"7"}}
-	result := Run(context.Background(), "var valor = 0\nrepita:\n    var continuar = falso\n    enquanto verdadeiro:\n        leia valor\n        se valor > 0:\n            pare\n        senao se 1 / 0 == 0:\n            exiba 99\n    exiba \"$valor $continuar\"\nenquanto continuar\nexiba valor", host.callbacks())
+	result := Run(context.Background(), "var valor = 0\nrepita:\n    var continuar = falso\n    enquanto verdadeiro:\n        leia valor\n        se valor > 0:\n            pare\n        senao se 1 / 0 == 0:\n            escreva 99\n    escreva \"$valor $continuar\"\nenquanto continuar\nescreva valor", host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if host.readCalls != 1 || host.output() != "7 falso\n7\n" {
 		t.Fatalf("integrated effects: reads=%d output=%q", host.readCalls, host.output())
