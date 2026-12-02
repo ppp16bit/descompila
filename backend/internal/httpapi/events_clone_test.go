@@ -35,6 +35,11 @@ func cloneEventFixture() []any {
 		eventDTO{Category: caminho.EventOutput, Data: outputData{Value: valueDTO{Type: caminho.TypeText, Value: " á\n"}}},
 		eventDTO{Category: caminho.EventRuntimeError, Data: failureData{Message: "falha"}},
 		eventDTO{Category: "future_event", Position: positionDTO{9, 2}},
+		eventDTO{Category: caminho.EventDeclaration, Data: declarationData{Name: "grade", Dimensions: []int64{2, 3}}},
+		eventDTO{Category: caminho.EventElementRead, Data: elementData{Name: "grade", Indices: []int64{1, 2}, Value: number}},
+		eventDTO{Category: caminho.EventFunctionCall, Data: functionData{Name: "dobro", Arguments: []argumentData{{Name: "n", Value: number}}}},
+		eventDTO{Category: caminho.EventFunctionReturn, Data: functionData{Name: "dobro", Result: &number}},
+		eventDTO{Category: caminho.EventChoice, Data: choiceData{Selector: number, Branch: "caso"}},
 	}
 }
 
@@ -49,6 +54,10 @@ func mutateProjectedEvents(events []any) {
 	operation := events[12].(eventDTO).Data.(operationData)
 	operation.Operands[0].Value = "changed"
 	operation.Operands[1] = valueDTO{}
+	events[17].(eventDTO).Data.(declarationData).Dimensions[0] = 99
+	events[18].(eventDTO).Data.(elementData).Indices[0] = 99
+	events[19].(eventDTO).Data.(functionData).Arguments[0].Value.Value = "changed"
+	events[20].(eventDTO).Data.(functionData).Result.Value = "changed"
 	events[0] = eventDTO{Category: "changed"}
 }
 
@@ -170,7 +179,7 @@ func TestProjectedCloneHandlesNestedExtensionDataAndNilPointers(t *testing.T) {
 
 func TestSharedExecutionCopiesRealOperationAssignmentAndLoopEvents(t *testing.T) {
 	m, h, r, p, _ := roomHTTP(t, nil)
-	source := "var valor = 0\npara i em 2..1:\n    valor = valor + i\n    se i == 1:\n        exiba valor"
+	source := "var valor = 0\npara i em 2..1:\n    valor = valor + i\n    se i == 1:\n        escreva valor"
 	roomCode(t, m, r, p, source)
 	path := "/api/rooms/" + r.RoomID + "/executions"
 	response := roomCall(h, "POST", path, p.ResumeToken, roomBody(map[string]any{"expectedSource": source, "inputsRevision": 0}))
