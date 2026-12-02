@@ -14,11 +14,11 @@ func TestInterpreterExecutesInclusiveForIntervals(t *testing.T) {
 		source string
 		want   string
 	}{
-		{name: "increasing", source: "para i em 1..3:\n    exiba i", want: "1\n2\n3\n"},
-		{name: "decreasing", source: "para i em 3..1:\n    exiba i", want: "3\n2\n1\n"},
-		{name: "equal bounds", source: "para i em 2..2:\n    exiba i", want: "2\n"},
-		{name: "negative through zero", source: "para i em -2..2:\n    exiba i", want: "-2\n-1\n0\n1\n2\n"},
-		{name: "integral decimal", source: "para i em 10.0..10.0:\n    exiba i", want: "10\n"},
+		{name: "increasing", source: "para i em 1..3:\n    escreva i", want: "1\n2\n3\n"},
+		{name: "decreasing", source: "para i em 3..1:\n    escreva i", want: "3\n2\n1\n"},
+		{name: "equal bounds", source: "para i em 2..2:\n    escreva i", want: "2\n"},
+		{name: "negative through zero", source: "para i em -2..2:\n    escreva i", want: "-2\n-1\n0\n1\n2\n"},
+		{name: "integral decimal", source: "para i em 10.0..10.0:\n    escreva i", want: "10\n"},
 	}
 
 	for _, test := range tests {
@@ -40,8 +40,8 @@ func TestInterpreterForRejectsFractionalBounds(t *testing.T) {
 		line   int
 		column int
 	}{
-		{name: "start", source: "para i em 2.5..3:\n    exiba i", line: 1, column: 11},
-		{name: "end", source: "para i em 1..2.5:\n    exiba i", line: 1, column: 14},
+		{name: "start", source: "para i em 2.5..3:\n    escreva i", line: 1, column: 11},
+		{name: "end", source: "para i em 1..2.5:\n    escreva i", line: 1, column: 14},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			host := newMemoryExecutionHost()
@@ -66,7 +66,7 @@ func TestInterpreterForEvaluatesBoundsOnceFromLeftToRight(t *testing.T) {
 		"para i em inicio + 0..fim * 1:",
 		"    inicio = 100",
 		"    fim = 0",
-		"    exiba i",
+		"    escreva i",
 	}, "\n"), host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if got := host.output(); got != "1\n2\n3\n" {
@@ -85,7 +85,7 @@ func TestInterpreterForEvaluatesBoundsOnceFromLeftToRight(t *testing.T) {
 
 func TestInterpreterForStartFailureSkipsEnd(t *testing.T) {
 	host := newMemoryExecutionHost()
-	result := Run(context.Background(), "para i em 1 / 0..2 + 3:\n    exiba i", host.callbacks())
+	result := Run(context.Background(), "para i em 1 / 0..2 + 3:\n    escreva i", host.callbacks())
 	requireRuntimeDiagnosticContaining(t, result, "dividir um número por zero")
 	if len(eventsOfCategory(host.events, EventBinaryOperation)) != 0 ||
 		len(eventsOfCategory(host.events, EventForRange)) != 0 ||
@@ -102,7 +102,7 @@ func TestInterpreterForIteratorScopeAndCanonicalName(t *testing.T) {
 		"para " + composed + " em 1..3:",
 		"    var local = " + decomposed,
 		"    total = total + local",
-		"    exiba \"$" + decomposed + "\"",
+		"    escreva \"$" + decomposed + "\"",
 	}, "\n"))
 	host := newMemoryExecutionHost()
 	root := NewEnvironment(nil)
@@ -190,7 +190,7 @@ func TestInterpreterForSemanticCollisionsBlockExecution(t *testing.T) {
 	result := Run(context.Background(), strings.Join([]string{
 		"var " + composed + " = 10",
 		"para " + decomposed + " em 1..2:",
-		"    exiba " + decomposed,
+		"    escreva " + decomposed,
 	}, "\n"), Host{
 		Write: func(context.Context, string) error {
 			callbackCalls++
@@ -213,8 +213,8 @@ func TestInterpreterBreakStopsForAndFollowingCommandsContinue(t *testing.T) {
 		"para i em 1..3:",
 		"    se i == 2:",
 		"        pare",
-		"    exiba i",
-		`exiba "fim"`,
+		"    escreva i",
+		`escreva "fim"`,
 	}, "\n"), host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if host.output() != "1\nfim\n" {
@@ -239,7 +239,7 @@ func TestInterpreterNestedForWhileAndRepeatConsumeNearestBreak(t *testing.T) {
 		"    repita:",
 		"        pare",
 		"    enquanto falso",
-		"    exiba i",
+		"    escreva i",
 	}, "\n"), host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if host.output() != "1\n2\n" {
@@ -280,7 +280,7 @@ func TestInterpreterInnerForBreakDoesNotStopOuterWhile(t *testing.T) {
 		"    para i em 1..3:",
 		"        contador = contador + 1",
 		"        pare",
-		"    exiba contador",
+		"    escreva contador",
 	}, "\n"), host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if host.output() != "1\n2\n" {
@@ -293,7 +293,7 @@ func TestInterpreterForPreservesOuterUpdatesAndRestoresAfterError(t *testing.T) 
 		"var total = 0",
 		"para i em 1..3:",
 		"    total = total + i",
-		"    exiba 1 / 0",
+		"    escreva 1 / 0",
 	}, "\n"))
 	root := NewEnvironment(nil)
 	host := newMemoryExecutionHost()
@@ -314,7 +314,7 @@ func TestInterpreterForPreservesOuterUpdatesAndRestoresAfterError(t *testing.T) 
 
 func TestInterpreterForEventsDescribeRangeIterationsAndExit(t *testing.T) {
 	host := newMemoryExecutionHost()
-	result := Run(context.Background(), "para i em 2..3:\n    exiba i", host.callbacks())
+	result := Run(context.Background(), "para i em 2..3:\n    escreva i", host.callbacks())
 	requireSuccessfulExecution(t, result)
 
 	ranges := eventsOfCategory(host.events, EventForRange)
@@ -372,7 +372,7 @@ func TestInterpreterForEventsDescribeRangeIterationsAndExit(t *testing.T) {
 
 	t.Run("decreasing range", func(t *testing.T) {
 		host := newMemoryExecutionHost()
-		result := Run(context.Background(), "para i em 2..1:\n    exiba i", host.callbacks())
+		result := Run(context.Background(), "para i em 2..1:\n    escreva i", host.callbacks())
 		requireSuccessfulExecution(t, result)
 		ranges := eventsOfCategory(host.events, EventForRange)
 		if len(ranges) != 1 || ranges[0].ForRange == nil ||
@@ -389,7 +389,7 @@ func TestInterpreterForEventFailuresStopBeforeFollowingEffects(t *testing.T) {
 			failed := false
 			laterCallbacks := 0
 			writes := 0
-			result := Run(context.Background(), "para i em 1..1:\n    exiba i\nexiba 99", Host{
+			result := Run(context.Background(), "para i em 1..1:\n    escreva i\nescreva 99", Host{
 				Write: func(context.Context, string) error {
 					if failed {
 						laterCallbacks++
@@ -428,7 +428,7 @@ func TestInterpreterForEventCancellationPreservesIndependentCause(t *testing.T) 
 	ctx, cancel := context.WithCancel(context.Background())
 	cause := errors.New("falha independente no evento de intervalo")
 	writes := 0
-	result := Run(ctx, "para i em 1..2:\n    exiba i", Host{
+	result := Run(ctx, "para i em 1..2:\n    escreva i", Host{
 		Write: func(context.Context, string) error {
 			writes++
 			return nil
@@ -450,7 +450,7 @@ func TestInterpreterForEventCancellationPreservesIndependentCause(t *testing.T) 
 
 func TestInterpreterExecutesForWithoutEventCallback(t *testing.T) {
 	var output string
-	result := Run(context.Background(), "para i em 1..2:\n    exiba i", Host{
+	result := Run(context.Background(), "para i em 1..2:\n    escreva i", Host{
 		Write: func(_ context.Context, text string) error {
 			output += text
 			return nil
@@ -465,7 +465,7 @@ func TestInterpreterExecutesForWithoutEventCallback(t *testing.T) {
 func TestInterpreterCancelsForWithoutEventCallback(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	writes := 0
-	result := Run(ctx, "para i em 1..10:\n    exiba i", Host{
+	result := Run(ctx, "para i em 1..10:\n    escreva i", Host{
 		Write: func(context.Context, string) error {
 			writes++
 			if writes == 3 {
@@ -507,7 +507,7 @@ func TestInterpreterForRestoresEnvironmentAfterBreakAndCancellation(t *testing.T
 			"var total = 0",
 			"para i em 1..3:",
 			"    total = total + i",
-			"    exiba i",
+			"    escreva i",
 		}, "\n"))
 		ctx, cancel := context.WithCancel(context.Background())
 		root := NewEnvironment(nil)
@@ -536,7 +536,7 @@ func TestInterpreterForRestoresEnvironmentAfterBreakAndCancellation(t *testing.T
 func TestInterpreterForHandlesFloat64PrecisionLimits(t *testing.T) {
 	t.Run("large equal bounds need no advancement", func(t *testing.T) {
 		host := newMemoryExecutionHost()
-		result := Run(context.Background(), "para i em 9007199254740992..9007199254740992:\n    exiba i", host.callbacks())
+		result := Run(context.Background(), "para i em 9007199254740992..9007199254740992:\n    escreva i", host.callbacks())
 		requireSuccessfulExecution(t, result)
 		if host.output() != "9007199254740992\n" {
 			t.Fatalf("large equal output = %q", host.output())
@@ -545,7 +545,7 @@ func TestInterpreterForHandlesFloat64PrecisionLimits(t *testing.T) {
 
 	t.Run("no progress", func(t *testing.T) {
 		host := newMemoryExecutionHost()
-		result := Run(context.Background(), "para i em 9007199254740992..9007199254740994:\n    exiba i", host.callbacks())
+		result := Run(context.Background(), "para i em 9007199254740992..9007199254740994:\n    escreva i", host.callbacks())
 		requireRuntimeDiagnosticContaining(t, result, "não pode avançar uma unidade")
 		if host.output() != "9007199254740992\n" || len(eventsOfCategory(host.events, EventLoopExit)) != 0 {
 			t.Fatalf("no-progress effects: output=%q events=%#v", host.output(), host.events)
@@ -554,7 +554,7 @@ func TestInterpreterForHandlesFloat64PrecisionLimits(t *testing.T) {
 
 	t.Run("incorrect unit advancement", func(t *testing.T) {
 		host := newMemoryExecutionHost()
-		result := Run(context.Background(), "para i em 9007199254740994..9007199254740996:\n    exiba i", host.callbacks())
+		result := Run(context.Background(), "para i em 9007199254740994..9007199254740996:\n    escreva i", host.callbacks())
 		requireRuntimeDiagnosticContaining(t, result, "representar exatamente o avanço de uma unidade")
 		if host.output() != "9007199254740994\n" || len(eventsOfCategory(host.events, EventLoopExit)) != 0 {
 			t.Fatalf("incorrect-progress effects: output=%q events=%#v", host.output(), host.events)
