@@ -274,7 +274,7 @@ try {
       method, headers: { Authorization: `Bearer ${c.membership!.resumeToken}`, ...(value === undefined ? {} : {'Content-Type':'application/json'}) },
       body: value === undefined ? undefined : JSON.stringify(value),
     });
-    const source = 'var valor: numero\nleia valor\nexiba valor * 2';
+    const source = 'var valor: numero\nleia valor\nescreva valor * 2';
     runner.text.insert(0, source); await converged('execution', [runner, observer]);
     const saved = await request(runner, '/inputs', 'PUT', { revision:0, inputs:['5'] }); assert.equal(saved.status,200);
     assert.deepEqual(await saved.json(), { revision:1, inputs:['5'] });
@@ -311,13 +311,13 @@ try {
     const second: RoomExecutionStatus = await secondStart.json(); assert.notEqual(first.id,second.id);
     assert.equal((await request(runner,'/executions/'+first.id+'/cancel','POST')).status,404);
     assert.equal((await complete(runner,second.id)).result!.output,'16\n');
-    runner.doc.transact(()=>{runner.text.delete(0,runner.text.length);runner.text.insert(0,'exiba "antes"\nvar valor: texto\nleia valor');});
+    runner.doc.transact(()=>{runner.text.delete(0,runner.text.length);runner.text.insert(0,'escreva "antes"\nvar valor: texto\nleia valor');});
     await converged('execution',[runner,observer]);
     assert.equal((await request(observer,'/inputs','PUT',{revision:2,inputs:[]})).status,200);
     const exhausted = await request(runner,'/executions','POST',{expectedSource:runner.text.toString(),inputsRevision:3});assert.equal(exhausted.status,202);
     const exhaustedResult=await complete(observer,(await exhausted.json()).id);
     assert.equal(exhaustedResult.result!.output,'antes\n');assert.equal(exhaustedResult.result!.error?.code,'input_exhausted');
-    runner.doc.transact(()=>{runner.text.delete(0,runner.text.length);runner.text.insert(0,'exiba ausente');});
+    runner.doc.transact(()=>{runner.text.delete(0,runner.text.length);runner.text.insert(0,'escreva ausente');});
     await converged('execution',[runner,observer]);
     const invalid = await request(runner,'/executions','POST',{expectedSource:runner.text.toString(),inputsRevision:3});assert.equal(invalid.status,202);
     const invalidResult=await complete(observer,(await invalid.json()).id);
