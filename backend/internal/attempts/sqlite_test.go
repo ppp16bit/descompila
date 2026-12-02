@@ -33,7 +33,7 @@ func createSnapshot(t *testing.T, store *challenges.SQLiteStore) challenges.Chal
 func TestSQLiteAttemptPersistsSnapshotResultsAndSurvivesReopen(t *testing.T) {
 	db, store, challengeStore, path := openAttemptStores(t)
 	snapshot := createSnapshot(t, challengeStore)
-	created, err := store.Create(t.Context(), snapshot.ID, "exiba 10")
+	created, err := store.Create(t.Context(), snapshot.ID, "escreva 10")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestSQLiteAttemptPersistsSnapshotResultsAndSurvivesReopen(t *testing.T) {
 	if err != nil || completed.CompletedAt == nil {
 		t.Fatalf("completed=%+v err=%v", completed, err)
 	}
-	changed := challenges.Values{Title: "Alterado", Description: "Novo", InitialSource: "exiba 0",
+	changed := challenges.Values{Title: "Alterado", Description: "Novo", InitialSource: "escreva 0",
 		TestCases: []challenges.TestCase{{Inputs: []string{}, ExpectedOutput: "0\n"}}}
 	if _, err := challengeStore.Update(t.Context(), snapshot.ID, changed); err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func TestSQLiteInterruptRunningPreservesProgressAndMarksRemainder(t *testing.T) 
 	db, store, challengeStore, _ := openAttemptStores(t)
 	defer db.Close()
 	snapshot := createSnapshot(t, challengeStore)
-	created, err := store.Create(t.Context(), snapshot.ID, "exiba 10")
+	created, err := store.Create(t.Context(), snapshot.ID, "escreva 10")
 	if err != nil {
 		t.Fatal(err)
 	}
