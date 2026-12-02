@@ -28,7 +28,7 @@ func TestMigration005PreservesLegacyDataAndAddsOnlyEmptyIdentityTables(t *testin
 		`INSERT INTO programs VALUES ('p','Programa',' código ','["á", ""]','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
 		`INSERT INTO challenges VALUES ('c','Título','Descrição','','active','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
 		`INSERT INTO challenge_test_cases VALUES ('c',0,'["5"]','10\n')`,
-		`INSERT INTO attempts VALUES ('a','c','exiba 10','{"title":"Título"}','completed','[]',1,1,'','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
+		`INSERT INTO attempts VALUES ('a','c','escreva 10','{"title":"Título"}','completed','[]',1,1,'','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
 		`INSERT INTO attempt_reviews VALUES ('a','Ana','Original','approved','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
 	} {
 		if _, err := old.Exec(statement); err != nil {
