@@ -11,7 +11,7 @@ import (
 func TestFreeEvaluationComparesIndependentCases(t *testing.T) {
 	handler := httpapi.NewHandler(nil)
 	response := serve(t, handler, http.MethodPost, "/api/free/evaluate", `{
-		"source":"var valor: numero\nleia valor\nexiba valor * 2",
+		"source":"var valor: numero\nleia valor\nescreva valor * 2",
 		"cases":[{"inputs":["2"],"expectedOutput":"4\n"},{"inputs":["3"],"expectedOutput":"7\n"}]
 	}`)
 	var body struct {
