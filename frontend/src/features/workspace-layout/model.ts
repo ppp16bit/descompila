@@ -16,6 +16,7 @@ const MIN_RATIO = .1;
 const MAX_RATIO = .9;
 export const MIN_RAIL_WIDTH = 56;
 export const MAX_RAIL_WIDTH = 240;
+export const CONSOLE_EXPANSION_SPLIT = 'console-expanded';
 const panelMinimums: Record<PanelId, { width: number; height: number }> = {
   editor: { width: 400, height: 280 },
   context: { width: 228, height: 200 },
@@ -194,6 +195,22 @@ function removePanel(tree: LayoutNode, id: PanelId): LayoutNode | null {
   if (!first) return second;
   if (!second) return first;
   return first === tree.first && second === tree.second ? tree : { ...tree, first, second };
+}
+
+export function expandedConsoleLayout(tree: LayoutNode, editorRatio: number): LayoutNode {
+  const remaining = removePanel(tree, 'console');
+  if (!remaining) return tree;
+  function visit(node: LayoutNode): LayoutNode {
+    if (node.kind === 'panel') {
+      return node.id === 'editor'
+        ? split(CONSOLE_EXPANSION_SPLIT, 'vertical', editorRatio, node, panel('console'))
+        : node;
+    }
+    const first = visit(node.first);
+    const second = visit(node.second);
+    return first === node.first && second === node.second ? node : { ...node, first, second };
+  }
+  return visit(remaining);
 }
 
 /** Moves a leaf beside another leaf while preserving every panel, including the editor. */
