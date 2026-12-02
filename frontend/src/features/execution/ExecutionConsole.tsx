@@ -24,13 +24,16 @@ function RunStatus({ state }: { state: ExecutionState }) {
   return <p className="execution-status" data-tone={tone} role="status">{label}</p>;
 }
 
-export function ExecutionFeedback({ state }: { state: ExecutionState }) {
-  const { message, phase, result } = state;
+export function ExecutionFeedback({ state, inputPromptVisible = false }: {
+  state: ExecutionState; inputPromptVisible?: boolean;
+}) {
+  const { message, phase } = state;
+  const error = inputPromptVisible && isWaitingForInput(state) ? null : state.result?.error;
   return <>
     {message && <p className="execution-message" data-tone={phase === 'error' ? 'warning' : 'neutral'}
       role={phase === 'error' ? 'alert' : 'status'}>{message}</p>}
-    {result?.error && <div className="execution-error"><p className="execution-message" data-tone="warning"
-      role="alert">{apiErrorMessage(result.error)}</p>{result.error.hint && <DiagnosticHint hint={result.error.hint}/>}</div>}
+    {error && <div className="execution-error"><p className="execution-message" data-tone="warning"
+      role="alert">{apiErrorMessage(error)}</p>{error.hint && <DiagnosticHint hint={error.hint}/>}</div>}
   </>;
 }
 
@@ -60,7 +63,7 @@ function OutputText({ state }: { state: ExecutionState }) {
 export function ExecutionConsole({ state, navigate, inputs, onInputs, nextID, controls, continuation,
   waiting = false, sourceChanged = false, inputsChanged = false }: {
   state: ExecutionState; navigate: (destination: ExecutionDestination) => void;
-  inputs: ProgramInput[]; onInputs: (inputs: ProgramInput[]) => void; nextID: () => number;
+  inputs: ProgramInput[]; onInputs?: (inputs: ProgramInput[]) => void; nextID: () => number;
   controls?: ReactNode; continuation?: ContinueInput; waiting?: boolean;
   sourceChanged?: boolean; inputsChanged?: boolean;
 }) {
@@ -84,7 +87,7 @@ export function ExecutionConsole({ state, navigate, inputs, onInputs, nextID, co
       <RunStatus state={state}/>
       {!continuation && <NextExecutionAction state={state} navigate={navigate}/>}
     </header>
-    <ExecutionFeedback state={state}/>
+    <ExecutionFeedback state={state} inputPromptVisible={!!continuation}/>
     <div className="execution-flow" data-tone={flowTone}>
       <div className="execution-flow-pane execution-flow-input">
         <InputsEditor compact inputs={inputs} onChange={onInputs} nextID={nextID}
