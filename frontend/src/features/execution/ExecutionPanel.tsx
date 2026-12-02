@@ -39,7 +39,7 @@ export function ExecutionPanel({ state, inputs, onInputs, nextID, tab, setTab, l
   traceOutputLine?: number;
   shared?: boolean; positionsAvailable?: boolean;
   sourceChanged?: boolean; inputsChanged?: boolean;
-  state: ExecutionState; inputs: ProgramInput[]; onInputs: (inputs: ProgramInput[]) => void; nextID: () => number;
+  state: ExecutionState; inputs: ProgramInput[]; onInputs?: (inputs: ProgramInput[]) => void; nextID: () => number;
   tab: ExecutionTab; setTab: (tab: ExecutionTab) => void; locate: (line: number, column: number) => void;
   close: () => void; cancel: () => void;
 }) {
