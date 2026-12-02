@@ -129,7 +129,7 @@ func TestTestSolutionUsesOfficialEvaluatorWithoutCreatingAttempt(t *testing.T) {
 	defer db.Close()
 	challenge := createEvaluationChallenge(t, store)
 	base := "/api/challenges/" + challenge.ID
-	source := "var valor: numero\nleia valor\nexiba valor * 2"
+	source := "var valor: numero\nleia valor\nescreva valor * 2"
 	payload := map[string]any{"source": source, "customCases": []map[string]any{
 		{"inputs": []string{"8"}, "expectedOutput": "16"},
 	}}
@@ -176,7 +176,7 @@ func TestChallengeLogicHintIsReturnedAndPersisted(t *testing.T) {
 	defer db.Close()
 	challenge := createEvaluationChallenge(t, store)
 	base := "/api/challenges/" + challenge.ID
-	source := "var valor: numero\nleia valor\nse valor > 10:\n    exiba valor * 2\nsenao:\n    exiba 0"
+	source := "var valor: numero\nleia valor\nse valor > 10:\n    escreva valor * 2\nsenao:\n    escreva 0"
 	encoded, err := json.Marshal(map[string]string{"source": source})
 	if err != nil {
 		t.Fatal(err)
@@ -207,7 +207,7 @@ func TestAttemptsHTTPRealFlowAndRestart(t *testing.T) {
 	_, cookie := attemptTestSession(t, db)
 	server := httptest.NewServer(withAttemptSession(handler, cookie))
 	challenge := createEvaluationChallenge(t, challengeStore)
-	source := "var valor: numero\nleia valor\nexiba valor * 2"
+	source := "var valor: numero\nleia valor\nescreva valor * 2"
 	body, _ := json.Marshal(map[string]string{"source": source})
 	response, err := http.Post(server.URL+"/api/challenges/"+challenge.ID+"/attempts", "application/json", strings.NewReader(string(body)))
 	if err != nil {
@@ -263,7 +263,7 @@ func TestAttemptsHTTPRealFlowAndRestart(t *testing.T) {
 		t.Fatalf("snapshot changed=%+v", persisted.Snapshot)
 	}
 
-	wrongResponse := serve(t, restartedHandler, http.MethodPost, "/api/challenges/"+challenge.ID+"/attempts", `{"source":"exiba 0"}`)
+	wrongResponse := serve(t, restartedHandler, http.MethodPost, "/api/challenges/"+challenge.ID+"/attempts", `{"source":"escreva 0"}`)
 	wrong := decodeAttempt(t, wrongResponse.Body.String())
 	if wrongResponse.Code != http.StatusCreated || wrong.PassedCount != 0 || len(wrong.Results) != 1 || wrong.Results[0].Status != "wrong_output" {
 		t.Fatalf("status=%d wrong=%+v", wrongResponse.Code, wrong)
@@ -364,7 +364,7 @@ func TestAttemptPersistenceFailureKeepsIDAndHidesInternalDetails(t *testing.T) {
 	challenge := createEvaluationChallenge(t, challengeStore)
 	store := &failingAttemptStore{challenge: challenge}
 	handler := httpapi.NewHandlerWithAttempts(programs.NewSQLite(db), challengeStore, store)
-	response := serve(t, handler, http.MethodPost, "/api/challenges/"+challenge.ID+"/attempts", `{"source":"exiba 0"}`)
+	response := serve(t, handler, http.MethodPost, "/api/challenges/"+challenge.ID+"/attempts", `{"source":"escreva 0"}`)
 	if response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), `"attemptId":"kept-id"`) || strings.Contains(response.Body.String(), "SQL") || strings.Contains(response.Body.String(), "/private") {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
