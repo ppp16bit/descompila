@@ -1,0 +1,9 @@
+# Tipos explícitos, inferência pelo inicializador e atribuição.
+var idade: numero = 11
+var nome = "Ana"
+var aprovado: logico
+
+aprovado = verdadeiro
+idade = idade + 1
+
+exiba "$nome tem $idade anos. Aprovada: $aprovado"
