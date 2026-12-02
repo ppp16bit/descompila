@@ -59,7 +59,7 @@ func TestChallengesRealHTTPFlow(t *testing.T) {
 	}
 
 	changes := map[string]any{
-		"title": "Fluxo editado", "description": "Nova descrição", "initialSource": "exiba 2",
+		"title": "Fluxo editado", "description": "Nova descrição", "initialSource": "escreva 2",
 		"testCases": []map[string]any{{"inputs": []string{"x"}, "expectedOutput": "2\n"}},
 	}
 	path := "/api/challenges/" + exercise.ID
