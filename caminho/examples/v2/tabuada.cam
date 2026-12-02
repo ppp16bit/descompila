@@ -3,4 +3,4 @@ var fator: numero
 leia fator
 
 para i em 1..10:
-    exiba "${fator} x ${i} = ${fator * i}"
+    escreva "${fator} x ${i} = ${fator * i}"
