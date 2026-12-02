@@ -256,7 +256,7 @@ func TestSavedProgramCanBeReopenedAndExecuted(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := httpapi.NewHandler(store)
-	createdResponse := serve(t, handler, http.MethodPost, "/api/programs", `{"name":"Leitura","source":"var idade: numero\nleia idade\nexiba idade","inputs":["10"]}`)
+	createdResponse := serve(t, handler, http.MethodPost, "/api/programs", `{"name":"Leitura","source":"var idade: numero\nleia idade\nescreva idade","inputs":["10"]}`)
 	created := decodeProgram(t, createdResponse)
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
