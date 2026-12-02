@@ -36,13 +36,24 @@ const (
 	TokenRepita     TokenType = "REPITA"
 	TokenPare       TokenType = "PARE"
 	TokenLeia       TokenType = "LEIA"
-	TokenExiba      TokenType = "EXIBA"
+	TokenEscreva    TokenType = "ESCREVA"
+	TokenEscolha    TokenType = "ESCOLHA"
+	TokenCaso       TokenType = "CASO"
+	TokenOutro      TokenType = "OUTRO"
+	TokenFuncao     TokenType = "FUNCAO"
+	TokenComo       TokenType = "COMO"
+	TokenRetorne    TokenType = "RETORNE"
 	TokenE          TokenType = "E"
 	TokenOu         TokenType = "OU"
 	TokenNao        TokenType = "NAO"
 
 	// Operators and delimiters represent grammar symbols. Two-character
 	// operators, such as >= and !=, are emitted as a single token.
+	TokenLeftBracket  TokenType = "LEFT_BRACKET"
+	TokenRightBracket TokenType = "RIGHT_BRACKET"
+	TokenLeftBrace    TokenType = "LEFT_BRACE"
+	TokenRightBrace   TokenType = "RIGHT_BRACE"
+	TokenComma        TokenType = "COMMA"
 	TokenPlus         TokenType = "PLUS"
 	TokenMinus        TokenType = "MINUS"
 	TokenStar         TokenType = "STAR"
@@ -73,11 +84,11 @@ const (
 // For example, this code:
 //
 //	se verdadeiro:
-//	    exiba "Olá"
+//	    escreva "Olá"
 //
 // produces, in simplified form:
 //
-//	SE VERDADEIRO COLON NEWLINE INDENT EXIBA STRING NEWLINE DEDENT EOF
+//	SE VERDADEIRO COLON NEWLINE INDENT ESCREVA STRING NEWLINE DEDENT EOF
 //
 // INDENT and DEDENT make whitespace-defined blocks explicit, allowing the
 // parser to work without counting indentation again.
@@ -106,7 +117,13 @@ var keywords = map[string]TokenType{
 	"repita":     TokenRepita,
 	"pare":       TokenPare,
 	"leia":       TokenLeia,
-	"exiba":      TokenExiba,
+	"escreva":    TokenEscreva,
+	"escolha":    TokenEscolha,
+	"caso":       TokenCaso,
+	"outro":      TokenOutro,
+	"funcao":     TokenFuncao,
+	"como":       TokenComo,
+	"retorne":    TokenRetorne,
 	"e":          TokenE,
 	"ou":         TokenOu,
 	"nao":        TokenNao,
