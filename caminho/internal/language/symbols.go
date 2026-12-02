@@ -9,6 +9,7 @@ type Symbol struct {
 	CanonicalName string
 	Type          TypeName
 	Initialized   bool
+	Dimensions    []int64 // Zero denotes a dimension that is only known during execution.
 	// ForIterator marks a local counter whose value is controlled by para.
 	// Student code may read it, but assignment and leia cannot write to it.
 	ForIterator bool
