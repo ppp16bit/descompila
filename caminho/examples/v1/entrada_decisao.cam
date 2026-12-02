@@ -1,0 +1,9 @@
+var idade: numero
+
+exiba "Digite sua idade:"
+leia idade
+
+se idade >= 18:
+    exiba "Maior de idade"
+senao:
+    exiba "Menor de idade"
