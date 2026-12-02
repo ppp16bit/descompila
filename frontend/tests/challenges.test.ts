@@ -4,14 +4,14 @@ import { groupedChallenges } from '../src/features/challenges/difficulty';
 import { ChallengeSelection } from '../src/features/challenges/selection';
 import { ExecutionSession } from '../src/features/execution/session';
 import type { ExecutionResult } from '../src/api';
-const challenge = (id: string): Challenge => ({ id, title: id, difficulty: 'easy', status: 'active', description: '<script>não executar</script>\nTexto', initialSource: 'se verdadeiro:\n    exiba "á"', testCases: [{ inputs: ['', '  á\n😀  '], expectedOutput: 'á\n' }], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' });
+const challenge = (id: string): Challenge => ({ id, title: id, difficulty: 'easy', status: 'active', description: '<script>não executar</script>\nTexto', initialSource: 'se verdadeiro:\n    escreva "á"', testCases: [{ inputs: ['', '  á\n😀  '], expectedOutput: 'á\n' }], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' });
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
 test('seleção consulta o enunciado sem alterar código vazio ou editado', async () => {
   let source = ''; const applied: string[] = [];
   const selection = new ChallengeSelection(c => applied.push(c.id), async id => { if (id === 'missing') throw new ChallengeError('Inexistente'); return challenge(id); });
   await selection.select('A'); expect(source).toBe('');
-  source = 'exiba "rascunho"'; await selection.select('B');
-  expect(source).toBe('exiba "rascunho"'); expect(selection.getSnapshot().selected?.initialSource).toBe(challenge('B').initialSource);
+  source = 'escreva "rascunho"'; await selection.select('B');
+  expect(source).toBe('escreva "rascunho"'); expect(selection.getSnapshot().selected?.initialSource).toBe(challenge('B').initialSource);
   await selection.select('missing'); expect(selection.getSnapshot().selected?.id).toBe('B'); expect(applied).toEqual(['A', 'B']);
 });
 test('resposta antiga e consulta cancelada não substituem seleção mais recente', async () => {
