@@ -6,7 +6,7 @@ import (
 )
 
 func TestLexerRecognizesReservedWords(t *testing.T) {
-	source := "var numero texto logico verdadeiro falso se senao para em enquanto repita pare leia exiba e ou nao fim Var"
+	source := "var numero texto logico verdadeiro falso se senao para em enquanto repita pare leia escreva e ou nao fim Var"
 	tokens, diagnostics := Lex(source)
 
 	assertNoDiagnostics(t, diagnostics)
@@ -25,7 +25,7 @@ func TestLexerRecognizesReservedWords(t *testing.T) {
 		TokenRepita,
 		TokenPare,
 		TokenLeia,
-		TokenExiba,
+		TokenEscreva,
 		TokenE,
 		TokenOu,
 		TokenNao,
@@ -45,7 +45,7 @@ func TestLexerRecognizesLiteralsAndDistinguishesDecimalFromRange(t *testing.T) {
 		`var idade: numero = 10`,
 		`var altura = 1.5`,
 		`para i em 1..3:`,
-		`    exiba "Olá, $nome ${1 + 2}" # comentário ignorado`,
+		`    escreva "Olá, $nome ${1 + 2}" # comentário ignorado`,
 	}, "\n")
 
 	tokens, diagnostics := Lex(source)
@@ -55,7 +55,7 @@ func TestLexerRecognizesLiteralsAndDistinguishesDecimalFromRange(t *testing.T) {
 		TokenVar, TokenIdentifier, TokenColon, TokenNumero, TokenAssign, TokenNumber, TokenNewline,
 		TokenVar, TokenIdentifier, TokenAssign, TokenNumber, TokenNewline,
 		TokenPara, TokenIdentifier, TokenEm, TokenNumber, TokenRange, TokenNumber, TokenColon, TokenNewline,
-		TokenIndent, TokenExiba, TokenString, TokenNewline,
+		TokenIndent, TokenEscreva, TokenString, TokenNewline,
 		TokenDedent, TokenEOF,
 	})
 
@@ -96,7 +96,7 @@ func TestLexerRecognizesAllOperatorsAndDelimiters(t *testing.T) {
 }
 
 func TestLexerProducesIndentationTokens(t *testing.T) {
-	source := "se idade >= 18:\n    exiba \"Maior de idade\"\nsenao:\n    exiba \"Menor de idade\""
+	source := "se idade >= 18:\n    escreva \"Maior de idade\"\nsenao:\n    escreva \"Menor de idade\""
 	tokens, diagnostics := Lex(source)
 
 	assertNoDiagnostics(t, diagnostics)
@@ -108,7 +108,7 @@ func TestLexerProducesIndentationTokens(t *testing.T) {
 		TokenColon,
 		TokenNewline,
 		TokenIndent,
-		TokenExiba,
+		TokenEscreva,
 		TokenString,
 		TokenNewline,
 		TokenDedent,
@@ -116,7 +116,7 @@ func TestLexerProducesIndentationTokens(t *testing.T) {
 		TokenColon,
 		TokenNewline,
 		TokenIndent,
-		TokenExiba,
+		TokenEscreva,
 		TokenString,
 		TokenNewline,
 		TokenDedent,
@@ -137,11 +137,11 @@ func TestLexerIgnoresBlankAndCommentOnlyLinesForIndentation(t *testing.T) {
 		"# comentário inicial",
 		"se verdadeiro:",
 		"    # comentário dentro do bloco",
-		"    exiba \"a\"",
+		"    escreva \"a\"",
 		"",
 		"    se falso:",
-		"        exiba \"b\"",
-		"exiba \"fim\"",
+		"        escreva \"b\"",
+		"escreva \"fim\"",
 	}, "\n")
 
 	tokens, diagnostics := Lex(source)
@@ -149,10 +149,10 @@ func TestLexerIgnoresBlankAndCommentOnlyLinesForIndentation(t *testing.T) {
 	assertNoDiagnostics(t, diagnostics)
 	assertTokenTypes(t, tokens, []TokenType{
 		TokenSe, TokenVerdadeiro, TokenColon, TokenNewline,
-		TokenIndent, TokenExiba, TokenString, TokenNewline,
+		TokenIndent, TokenEscreva, TokenString, TokenNewline,
 		TokenSe, TokenFalso, TokenColon, TokenNewline,
-		TokenIndent, TokenExiba, TokenString, TokenNewline,
-		TokenDedent, TokenDedent, TokenExiba, TokenString, TokenNewline,
+		TokenIndent, TokenEscreva, TokenString, TokenNewline,
+		TokenDedent, TokenDedent, TokenEscreva, TokenString, TokenNewline,
 		TokenEOF,
 	})
 }
@@ -167,16 +167,16 @@ func TestLexerReportsClearDiagnostics(t *testing.T) {
 	}{
 		{
 			name:        "unknown symbol",
-			source:      "exiba @",
+			source:      "escreva @",
 			wantLine:    1,
-			wantColumn:  7,
+			wantColumn:  9,
 			messagePart: "não é reconhecido",
 		},
 		{
 			name:        "unterminated string",
-			source:      `exiba "texto`,
+			source:      `escreva "texto`,
 			wantLine:    1,
-			wantColumn:  7,
+			wantColumn:  9,
 			messagePart: "não foi fechado",
 		},
 		{
@@ -184,8 +184,8 @@ func TestLexerReportsClearDiagnostics(t *testing.T) {
 			source: strings.Join([]string{
 				"se verdadeiro:",
 				"    se falso:",
-				"        exiba \"x\"",
-				"      exiba \"y\"",
+				"        escreva \"x\"",
+				"      escreva \"y\"",
 			}, "\n"),
 			wantLine:    4,
 			wantColumn:  1,
@@ -321,31 +321,31 @@ func TestLexerSupportsLineEndingsAndMissingFinalBreak(t *testing.T) {
 	}{
 		{
 			name:           "LF",
-			source:         "exiba 1\nexiba 2\n",
+			source:         "escreva 1\nescreva 2\n",
 			wantSecondLine: 2,
 			wantEOFLine:    3,
 			wantEOFColumn:  1,
 		},
 		{
 			name:           "CRLF",
-			source:         "exiba 1\r\nexiba 2\r\n",
+			source:         "escreva 1\r\nescreva 2\r\n",
 			wantSecondLine: 2,
 			wantEOFLine:    3,
 			wantEOFColumn:  1,
 		},
 		{
 			name:           "bare CR",
-			source:         "exiba 1\rexiba 2\r",
+			source:         "escreva 1\rescreva 2\r",
 			wantSecondLine: 2,
 			wantEOFLine:    3,
 			wantEOFColumn:  1,
 		},
 		{
 			name:           "without final break",
-			source:         "exiba 1\nexiba 2",
+			source:         "escreva 1\nescreva 2",
 			wantSecondLine: 2,
 			wantEOFLine:    2,
-			wantEOFColumn:  8,
+			wantEOFColumn:  10,
 		},
 	}
 
@@ -354,7 +354,7 @@ func TestLexerSupportsLineEndingsAndMissingFinalBreak(t *testing.T) {
 			tokens, diagnostics := Lex(test.source)
 			assertNoDiagnostics(t, diagnostics)
 
-			shows := tokensOfType(tokens, TokenExiba)
+			shows := tokensOfType(tokens, TokenEscreva)
 			if len(shows) != 2 {
 				t.Fatalf("show token count = %d, want 2", len(shows))
 			}
@@ -378,19 +378,19 @@ func TestLexerSupportsLineEndingsAndMissingFinalBreak(t *testing.T) {
 
 func TestLexerBlankAndCommentOnlyLinesDoNotChangeIndentation(t *testing.T) {
 	source := "se verdadeiro:\n" +
-		"    exiba \"a\"\n" +
+		"    escreva \"a\"\n" +
 		"\n" +
 		"        # comentário com indentação diferente\n" +
-		"    exiba \"b\"\n" +
-		"exiba \"fim\""
+		"    escreva \"b\"\n" +
+		"escreva \"fim\""
 	tokens, diagnostics := Lex(source)
 
 	assertNoDiagnostics(t, diagnostics)
 	assertTokenTypes(t, tokens, []TokenType{
 		TokenSe, TokenVerdadeiro, TokenColon, TokenNewline,
-		TokenIndent, TokenExiba, TokenString, TokenNewline,
-		TokenExiba, TokenString, TokenNewline,
-		TokenDedent, TokenExiba, TokenString, TokenNewline,
+		TokenIndent, TokenEscreva, TokenString, TokenNewline,
+		TokenEscreva, TokenString, TokenNewline,
+		TokenDedent, TokenEscreva, TokenString, TokenNewline,
 		TokenEOF,
 	})
 }
@@ -398,16 +398,16 @@ func TestLexerBlankAndCommentOnlyLinesDoNotChangeIndentation(t *testing.T) {
 func TestLexerEmitsMultipleIndentAndDedentTokens(t *testing.T) {
 	source := "se verdadeiro:\n" +
 		"    se falso:\n" +
-		"        exiba \"interno\"\n" +
-		"exiba \"fim\""
+		"        escreva \"interno\"\n" +
+		"escreva \"fim\""
 	tokens, diagnostics := Lex(source)
 
 	assertNoDiagnostics(t, diagnostics)
 	assertTokenTypes(t, tokens, []TokenType{
 		TokenSe, TokenVerdadeiro, TokenColon, TokenNewline,
 		TokenIndent, TokenSe, TokenFalso, TokenColon, TokenNewline,
-		TokenIndent, TokenExiba, TokenString, TokenNewline,
-		TokenDedent, TokenDedent, TokenExiba, TokenString, TokenNewline,
+		TokenIndent, TokenEscreva, TokenString, TokenNewline,
+		TokenDedent, TokenDedent, TokenEscreva, TokenString, TokenNewline,
 		TokenEOF,
 	})
 
@@ -419,7 +419,7 @@ func TestLexerEmitsMultipleIndentAndDedentTokens(t *testing.T) {
 }
 
 func TestLexerPreservesTabIndentationBehavior(t *testing.T) {
-	source := "se verdadeiro:\n\texiba 1\n        exiba 2\nexiba 3"
+	source := "se verdadeiro:\n\tescreva 1\n        escreva 2\nescreva 3"
 	tokens, diagnostics := Lex(source)
 
 	assertNoDiagnostics(t, diagnostics)
@@ -429,15 +429,15 @@ func TestLexerPreservesTabIndentationBehavior(t *testing.T) {
 		t.Fatalf("indent/dedent count = %d/%d, want 1/1", len(indents), len(dedents))
 	}
 
-	shows := tokensOfType(tokens, TokenExiba)
+	shows := tokensOfType(tokens, TokenEscreva)
 	assertPosition(t, shows[0], 2, 2)
 	assertPosition(t, shows[1], 3, 9)
 }
 
 func TestLexerAcceptsSpecifiedUnicodePrograms(t *testing.T) {
 	programs := []string{
-		"var média = 8.5\nvar aprovação = média >= 7\nexiba \"Resultado\"",
-		"var ação = verdadeiro\nse ação:\n    exiba \"Executando\"",
+		"var média = 8.5\nvar aprovação = média >= 7\nescreva \"Resultado\"",
+		"var ação = verdadeiro\nse ação:\n    escreva \"Executando\"",
 	}
 
 	for _, source := range programs {
@@ -450,7 +450,7 @@ func TestLexerAcceptsSpecifiedUnicodePrograms(t *testing.T) {
 }
 
 func TestLexerReportsInvalidUTF8AndContinues(t *testing.T) {
-	source := "var ação = " + string([]byte{0xff}) + "\nexiba 1"
+	source := "var ação = " + string([]byte{0xff}) + "\nescreva 1"
 	tokens, diagnostics := Lex(source)
 
 	if len(diagnostics) != 1 {
@@ -467,7 +467,7 @@ func TestLexerReportsInvalidUTF8AndContinues(t *testing.T) {
 		t.Fatalf("unexpected diagnostic: %#v", diagnostics[0])
 	}
 
-	shows := tokensOfType(tokens, TokenExiba)
+	shows := tokensOfType(tokens, TokenEscreva)
 	if len(shows) != 1 {
 		t.Fatalf("lexer did not continue on the next line: %#v", tokens)
 	}
@@ -475,7 +475,7 @@ func TestLexerReportsInvalidUTF8AndContinues(t *testing.T) {
 }
 
 func TestLexerAccumulatesSafeDiagnostics(t *testing.T) {
-	source := "exiba @\nvar x = " + string([]byte{0xff})
+	source := "escreva @\nvar x = " + string([]byte{0xff})
 	_, diagnostics := Lex(source)
 
 	if len(diagnostics) != 2 {
