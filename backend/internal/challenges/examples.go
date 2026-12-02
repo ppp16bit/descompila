@@ -109,7 +109,7 @@ func explainSingleNumber(key string, example TestCase, value float64) *ExampleEx
 		if key == "triple" {
 			factor, title = 3, "Multiplique por três"
 		}
-		return calculation(example, title, fmt.Sprintf("Multiplique %s por %d e exiba o resultado.", text, factor),
+		return calculation(example, title, fmt.Sprintf("Multiplique %s por %d e escreva o resultado.", text, factor),
 			[]string{text, "×", strconv.Itoa(factor)}, numberText(value*float64(factor)))
 	case "table":
 		var rows []string
