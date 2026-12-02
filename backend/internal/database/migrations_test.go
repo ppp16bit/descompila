@@ -102,7 +102,7 @@ func TestMigration004RealConnectionPreservesData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := db.SQL().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&versionCount); err != nil || versionCount != 13 {
+	if err := db.SQL().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&versionCount); err != nil || versionCount != 14 {
 		t.Fatalf("versions=%d err=%v", versionCount, err)
 	}
 	if after := read(db.SQL()); !reflect.DeepEqual(before, after) {
@@ -151,7 +151,7 @@ func TestMigrationAddsChallengesWithoutChangingPrograms(t *testing.T) {
 		t.Fatalf("program was not preserved: name=%q err=%v", name, err)
 	}
 	var migrations int
-	if err := db.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 13 {
+	if err := db.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 14 {
 		t.Fatalf("migration count=%d err=%v", migrations, err)
 	}
 }

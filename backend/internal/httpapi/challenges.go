@@ -21,6 +21,7 @@ type challengeDTO struct {
 	InitialSource string                          `json:"initialSource"`
 	Status        challenges.Status               `json:"status"`
 	TestCases     []testCaseDTO                   `json:"testCases"`
+	Visualization int                             `json:"visualization,omitempty"`
 	Examples      []challenges.ExampleExplanation `json:"examples,omitempty"`
 	CreatedAt     string                          `json:"createdAt"`
 	UpdatedAt     string                          `json:"updatedAt"`
@@ -115,8 +116,8 @@ func challengeListParameters(query url.Values) (int, int, challenges.Status, *re
 
 func mapChallenge(challenge challenges.Challenge) challengeDTO {
 	return challengeDTO{ID: challenge.ID, Title: challenge.Title, Difficulty: challenge.Difficulty, Description: challenge.Description,
-		InitialSource: challenge.InitialSource, Status: challenge.Status, TestCases: mapTestCases(challenge.TestCases),
-		Examples:  challenge.Examples,
+		InitialSource: challenge.InitialSource, Status: challenge.Status, TestCases: mapTestCases(challenge.PublicCases()),
+		Examples: challenge.Examples, Visualization: challenge.Visualization,
 		CreatedAt: formatResponseTime(challenge.CreatedAt), UpdatedAt: formatResponseTime(challenge.UpdatedAt)}
 }
 

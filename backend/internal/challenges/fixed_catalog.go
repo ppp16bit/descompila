@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -78,7 +79,15 @@ func (entry catalogEntry) validate() error {
 	if len(entry.InitialSource) > execution.MaxSourceBytes {
 		return errors.New("initial source exceeds the execution limit")
 	}
+	if entry.TestCases[0].Hidden {
+		return errors.New("at least one public example must precede hidden cases")
+	}
+	hidden := false
 	for index, testCase := range entry.TestCases {
+		if hidden && !testCase.Hidden {
+			return errors.New("public examples must precede all hidden cases")
+		}
+		hidden = hidden || testCase.Hidden
 		if err := execution.ValidateInputs(testCase.Inputs); err != nil {
 			return fmt.Errorf("test case %d: %w", index+1, err)
 		}
@@ -87,6 +96,19 @@ func (entry catalogEntry) validate() error {
 		}
 	}
 	return nil
+}
+
+func visualizationNumber(key string) int {
+	if key == "hello" {
+		return 1
+	}
+	suffix, matches := strings.CutPrefix(key, "lesson-")
+	if matches {
+		if number, err := strconv.Atoi(suffix); err == nil && number >= 2 && number <= 30 {
+			return number
+		}
+	}
+	return 0
 }
 
 func syncCatalogEntry(ctx context.Context, tx *sql.Tx, entry catalogEntry, now time.Time) error {
@@ -113,7 +135,7 @@ func syncCatalogEntry(ctx context.Context, tx *sql.Tx, entry catalogEntry, now t
 		return err
 	}
 	casesMatch := slices.EqualFunc(current.TestCases, entry.TestCases, func(previous, next TestCase) bool {
-		return previous.ExpectedOutput == next.ExpectedOutput && slices.Equal(previous.Inputs, next.Inputs)
+		return previous.Hidden == next.Hidden && previous.ExpectedOutput == next.ExpectedOutput && slices.Equal(previous.Inputs, next.Inputs)
 	})
 	if !casesMatch || current.Title != entry.Title || current.Difficulty != entry.Difficulty || current.Description != entry.Description ||
 		current.InitialSource != entry.InitialSource || current.Status != entry.Status {

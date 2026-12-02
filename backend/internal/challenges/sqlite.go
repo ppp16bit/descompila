@@ -94,7 +94,7 @@ func (s *SQLiteStore) List(ctx context.Context, status Status, limit, offset int
 		return Page{}, fmt.Errorf("contar desafios do catálogo: %w", err)
 	}
 	query := `SELECT c.id, c.title, c.difficulty, c.status, COUNT(tc.position), c.created_at, c.updated_at
-        FROM challenges c LEFT JOIN challenge_test_cases tc ON tc.challenge_id = c.id
+        FROM challenges c LEFT JOIN challenge_test_cases tc ON tc.challenge_id = c.id AND tc.hidden = 0
         LEFT JOIN challenge_catalog_templates template ON template.key = c.catalog_key` + where +
 		` GROUP BY c.id, c.title, c.difficulty, c.status, c.created_at, c.updated_at, template.position
         ORDER BY CASE c.difficulty WHEN 'easy' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END,
@@ -215,7 +215,8 @@ func ReadSnapshot(ctx context.Context, tx *sql.Tx, id string) (Challenge, error)
 	if err != nil {
 		return Challenge{}, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT inputs_json, expected_output FROM challenge_test_cases
+	challenge.Visualization = visualizationNumber(catalogKey)
+	rows, err := tx.QueryContext(ctx, `SELECT inputs_json, expected_output, hidden FROM challenge_test_cases
         WHERE challenge_id = ? ORDER BY position ASC`, id)
 	if err != nil {
 		return Challenge{}, fmt.Errorf("listar casos do desafio: %w", err)
@@ -226,14 +227,16 @@ func ReadSnapshot(ctx context.Context, tx *sql.Tx, id string) (Challenge, error)
 	for rows.Next() {
 		var item TestCase
 		var inputs string
-		if err := rows.Scan(&inputs, &item.ExpectedOutput); err != nil {
+		if err := rows.Scan(&inputs, &item.ExpectedOutput, &item.Hidden); err != nil {
 			return Challenge{}, fmt.Errorf("ler caso do desafio: %w", err)
 		}
 		if err := json.Unmarshal([]byte(inputs), &item.Inputs); err != nil {
 			return Challenge{}, fmt.Errorf("decodificar entradas do caso: %w", err)
 		}
 		challenge.TestCases = append(challenge.TestCases, item)
-		challenge.Examples = append(challenge.Examples, explainExample(catalogKey, item))
+		if !item.Hidden {
+			challenge.Examples = append(challenge.Examples, explainExample(catalogKey, item))
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return Challenge{}, fmt.Errorf("percorrer casos do desafio: %w", err)
@@ -255,8 +258,8 @@ func insertTestCases(ctx context.Context, tx *sql.Tx, id string, cases []TestCas
 			return fmt.Errorf("encode test case inputs: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO challenge_test_cases
-            (challenge_id, position, inputs_json, expected_output) VALUES (?, ?, ?, ?)`,
-			id, position, string(inputs), item.ExpectedOutput); err != nil {
+            (challenge_id, position, inputs_json, expected_output, hidden) VALUES (?, ?, ?, ?, ?)`,
+			id, position, string(inputs), item.ExpectedOutput, item.Hidden); err != nil {
 			return fmt.Errorf("insert challenge test case: %w", err)
 		}
 	}

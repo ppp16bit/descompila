@@ -16,6 +16,7 @@ const (
 type TestCase struct {
 	Inputs         []string
 	ExpectedOutput string
+	Hidden         bool `json:",omitempty"`
 }
 
 type Values struct {
@@ -34,9 +35,21 @@ type Challenge struct {
 	InitialSource string
 	Status        Status
 	TestCases     []TestCase
+	Visualization int                  `json:",omitempty"`
 	Examples      []ExampleExplanation `json:",omitempty"`
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+}
+
+// PublicCases keeps hidden validation inputs on the server.
+func (c Challenge) PublicCases() []TestCase {
+	cases := make([]TestCase, 0, len(c.TestCases))
+	for _, item := range c.TestCases {
+		if !item.Hidden {
+			cases = append(cases, item)
+		}
+	}
+	return cases
 }
 
 type Page struct {

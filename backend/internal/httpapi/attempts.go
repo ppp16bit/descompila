@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ppp16bit/descompila/backend/internal/attempts"
+	"github.com/ppp16bit/descompila/backend/internal/challenges"
 	"github.com/ppp16bit/descompila/backend/internal/execution"
 )
 
@@ -213,7 +214,7 @@ func (s *Server) listAttempts(w http.ResponseWriter, r *http.Request, challengeI
 func mapAttempt(source attempts.Attempt, responseError *apiError) attemptDTO {
 	return attemptDTO{
 		evaluationDTO: evaluationDTO{ChallengeID: source.ChallengeID, Source: source.Source,
-			Snapshot: mapChallenge(source.Snapshot), State: source.State, Results: mapCaseResults(source.Results),
+			Snapshot: mapChallenge(source.Snapshot), State: source.State, Results: mapVisibleCaseResults(source.Results, source.Snapshot.TestCases),
 			PassedCount: source.PassedCount, TotalCount: source.TotalCount, InterruptionReason: source.InterruptionReason, Error: responseError},
 		ID: source.ID, Author: mapAttemptAuthor(source.Author),
 		CreatedAt: formatResponseTime(source.CreatedAt), CompletedAt: formatOptionalResponseTime(source.CompletedAt),
@@ -222,8 +223,15 @@ func mapAttempt(source attempts.Attempt, responseError *apiError) attemptDTO {
 }
 
 func mapCaseResults(source []attempts.CaseResult) []caseResultDTO {
+	return mapVisibleCaseResults(source, nil)
+}
+
+func mapVisibleCaseResults(source []attempts.CaseResult, cases []challenges.TestCase) []caseResultDTO {
 	results := make([]caseResultDTO, 0, len(source))
 	for _, result := range source {
+		if result.Index >= 0 && result.Index < len(cases) && cases[result.Index].Hidden {
+			continue
+		}
 		results = append(results, caseResultDTO{Index: result.Index, Status: result.Status, Output: result.Output,
 			FirstDifference:    result.FirstDifference,
 			LogicHints:         result.LogicHints,

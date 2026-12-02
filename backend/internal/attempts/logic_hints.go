@@ -28,6 +28,9 @@ func addLogicHints(results []CaseResult, cases []challenges.TestCase, observatio
 	var eligible []int
 	var wrong bool
 	for index, result := range results {
+		if cases[index].Hidden {
+			continue
+		}
 		if result.Status == CasePassed || result.Status == CaseWrongOutput {
 			eligible = append(eligible, index)
 		}
@@ -102,7 +105,7 @@ func addLogicHints(results []CaseResult, cases []challenges.TestCase, observatio
 			Message: fmt.Sprintf("Nos %d casos executados, a condição da linha %d deu sempre %s, inclusive com entradas diferentes. Se você esperava caminhos diferentes, confira os valores e a comparação dessa linha.", len(eligible), position.line, outcome)})
 	}
 	for index := range results {
-		if results[index].Status == CaseWrongOutput && results[index].FirstDifference != nil && results[index].FirstDifference.Kind != "line_break" {
+		if !cases[index].Hidden && results[index].Status == CaseWrongOutput && results[index].FirstDifference != nil && results[index].FirstDifference.Kind != "line_break" {
 			results[index].LogicHints = slices.Clone(hints)
 		}
 	}

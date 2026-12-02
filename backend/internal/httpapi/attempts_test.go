@@ -67,6 +67,46 @@ type savedReview struct {
 	UpdatedAt    string `json:"updatedAt"`
 }
 
+func TestHiddenChallengeCasesStayOnTheServer(t *testing.T) {
+	handler, db, catalog := newAttemptsHandler(t, filepath.Join(t.TempDir(), "hidden.db"))
+	defer db.Close()
+	_, session := attemptTestSession(t, db)
+	handler = withAttemptSession(handler, session)
+	challenge, err := catalog.Create(t.Context(), challenges.Values{Title: "Eco", TestCases: []challenges.TestCase{
+		{Inputs: []string{"amostra"}, ExpectedOutput: "amostra\n"},
+		{Inputs: []string{"entrada-reservada"}, ExpectedOutput: "resposta-reservada\n", Hidden: true},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const request = `{"source":"var palavra: texto\nleia palavra\nescreva palavra"}`
+	path := "/api/challenges/" + challenge.ID
+	public := serve(t, handler, http.MethodGet, path, "")
+	if public.Code != 200 || len(decodeChallenge(t, public).TestCases) != 1 || strings.Contains(public.Body.String(), "-reservada") {
+		t.Fatalf("public challenge reveals hidden data: %s", public.Body.String())
+	}
+	preview := serve(t, handler, http.MethodPost, path+"/evaluate", request)
+	published := decodeAttempt(t, preview.Body.String())
+	if preview.Code != 200 || published.PassedCount != 1 || published.TotalCount != 1 || len(published.Results) != 1 {
+		t.Fatalf("preview should evaluate only the public example: %s", preview.Body.String())
+	}
+	response := serve(t, handler, http.MethodPost, path+"/attempts", request)
+	submitted := decodeAttempt(t, response.Body.String())
+	if response.Code != 201 || submitted.PassedCount != 1 || submitted.TotalCount != 2 {
+		t.Fatalf("submission did not evaluate the hidden test: %s", response.Body.String())
+	}
+	history := serve(t, handler, http.MethodGet, "/api/attempts/"+submitted.ID, "")
+	if history.Code != 200 {
+		t.Fatalf("saved attempt: %s", history.Body.String())
+	}
+	for _, body := range []string{preview.Body.String(), response.Body.String(), history.Body.String()} {
+		attempt := decodeAttempt(t, body)
+		if len(attempt.Snapshot.TestCases) != 1 || len(attempt.Results) != 1 || strings.Contains(body, "-reservada") {
+			t.Fatalf("hidden test inputs, outputs or differences were exposed: %s", body)
+		}
+	}
+}
+
 func newAttemptsHandler(t *testing.T, path string) (http.Handler, *database.SQLite, *challenges.SQLiteStore) {
 	t.Helper()
 	db, err := database.OpenSQLite(t.Context(), path)

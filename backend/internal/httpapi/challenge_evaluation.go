@@ -67,7 +67,7 @@ func (s *Server) evaluateChallenge(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 
-	cases := slices.Concat(snapshot.TestCases, custom)
+	cases := slices.Concat(snapshot.PublicCases(), custom)
 	completion, err := s.evaluator.Evaluate(r.Context(), *request.Source, cases, nil)
 	if err != nil {
 		writeInternalError(w)
