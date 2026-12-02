@@ -1,0 +1,29 @@
+var numero1: numero
+var numero2: numero
+var operacao: texto
+var resultado: numero
+
+escreva "digite o primeiro numero"
+leia numero1
+
+escreva "digite o segundo numero"
+leia numero2
+
+escreva "digite a operacao (+, -, *, /):"
+leia operacao
+
+# Cada ramo escolhe a operação indicada pelo usuário.
+se operacao == "+":
+    resultado = numero1 + numero2
+    escreva "$numero1 + $numero2 = $resultado"
+senao se operacao == "-":
+    resultado = numero1 - numero2
+    escreva "$numero1 - $numero2 = $resultado"
+senao se operacao == "*":
+    resultado = numero1 * numero2
+    escreva "$numero1 x $numero2 = $resultado"
+senao se operacao == "/":
+    resultado = numero1 / numero2
+    escreva "$numero1 / $numero2 = $resultado"
+senao:
+    escreva "operacao invalida"
