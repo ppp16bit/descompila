@@ -11,17 +11,30 @@ type Counts struct {
 }
 
 type Summary struct {
-	ChallengeCount       int    `json:"challengeCount"`
-	SolvedChallengeCount int    `json:"solvedChallengeCount"`
-	Counts               Counts `json:"counts"`
+	ChallengeCount       int               `json:"challengeCount"`
+	SolvedChallengeCount int               `json:"solvedChallengeCount"`
+	ByDifficulty         DifficultySummary `json:"byDifficulty"`
+	Counts               Counts            `json:"counts"`
+}
+
+type DifficultyCounts struct {
+	Total  int `json:"total"`
+	Solved int `json:"solved"`
+}
+
+type DifficultySummary struct {
+	Easy   DifficultyCounts `json:"easy"`
+	Medium DifficultyCounts `json:"medium"`
+	Hard   DifficultyCounts `json:"hard"`
 }
 
 type Challenge struct {
-	ID     string            `json:"challengeId"`
-	Title  string            `json:"title"`
-	Status challenges.Status `json:"status"`
-	Solved bool              `json:"solved"`
-	Counts Counts            `json:"counts"`
+	ID         string                `json:"challengeId"`
+	Title      string                `json:"title"`
+	Status     challenges.Status     `json:"status"`
+	Difficulty challenges.Difficulty `json:"difficulty"`
+	Solved     bool                  `json:"solved"`
+	Counts     Counts                `json:"counts"`
 }
 
 type PersonalPage struct {

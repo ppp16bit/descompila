@@ -26,7 +26,7 @@ const summedCounts = `
 
 const visibleChallenges = `
     WITH visible AS (
-        SELECT c.id, c.title, c.status, c.updated_at
+        SELECT c.id, c.title, c.status, c.difficulty, c.updated_at
         FROM challenges c
         WHERE c.class_id IS NULL
     )`
@@ -51,10 +51,16 @@ func (s *SQLiteStore) Personal(ctx context.Context, userID string, limit, offset
 	author := sql.Named("user_id", userID)
 	counts := &page.Summary.Counts
 	if err := tx.QueryRowContext(ctx, visibleChallenges+`, scoped AS (SELECT id FROM visible)`+personalCounts+`
-        SELECT (SELECT COUNT(*) FROM visible), COUNT(*) FILTER (WHERE passed > 0), `+summedCounts+`
-        FROM totals`, author).Scan(
+        SELECT COUNT(c.id), COUNT(*) FILTER (WHERE t.passed > 0), `+summedCounts+`,
+               COUNT(*) FILTER (WHERE c.difficulty = 'easy'), COUNT(*) FILTER (WHERE c.difficulty = 'easy' AND t.passed > 0),
+               COUNT(*) FILTER (WHERE c.difficulty = 'medium'), COUNT(*) FILTER (WHERE c.difficulty = 'medium' AND t.passed > 0),
+               COUNT(*) FILTER (WHERE c.difficulty = 'hard'), COUNT(*) FILTER (WHERE c.difficulty = 'hard' AND t.passed > 0)
+        FROM visible c LEFT JOIN totals t ON t.challenge_id = c.id`, author).Scan(
 		&page.Summary.ChallengeCount, &page.Summary.SolvedChallengeCount, &counts.AttemptCount,
 		&counts.CompletedAttemptCount, &counts.PassedAttemptCount, &counts.ApprovedReviewCount, &counts.NeedsRevisionReviewCount,
+		&page.Summary.ByDifficulty.Easy.Total, &page.Summary.ByDifficulty.Easy.Solved,
+		&page.Summary.ByDifficulty.Medium.Total, &page.Summary.ByDifficulty.Medium.Solved,
+		&page.Summary.ByDifficulty.Hard.Total, &page.Summary.ByDifficulty.Hard.Solved,
 	); err != nil {
 		return PersonalPage{}, err
 	}
@@ -63,7 +69,7 @@ func (s *SQLiteStore) Personal(ctx context.Context, userID string, limit, offset
         , scoped AS (
             SELECT * FROM visible ORDER BY updated_at DESC, id ASC LIMIT @limit OFFSET @offset
         )`+personalCounts+`
-        SELECT c.id, c.title, c.status, COALESCE(t.passed > 0, 0),
+        SELECT c.id, c.title, c.status, c.difficulty, COALESCE(t.passed > 0, 0),
                COALESCE(t.attempts, 0), COALESCE(t.completed, 0), COALESCE(t.passed, 0),
                COALESCE(t.approved, 0), COALESCE(t.needs_revision, 0)
         FROM scoped c LEFT JOIN totals t ON t.challenge_id = c.id
@@ -75,7 +81,7 @@ func (s *SQLiteStore) Personal(ctx context.Context, userID string, limit, offset
 	for rows.Next() {
 		var item Challenge
 		counts := &item.Counts
-		if err := rows.Scan(&item.ID, &item.Title, &item.Status, &item.Solved,
+		if err := rows.Scan(&item.ID, &item.Title, &item.Status, &item.Difficulty, &item.Solved,
 			&counts.AttemptCount, &counts.CompletedAttemptCount, &counts.PassedAttemptCount, &counts.ApprovedReviewCount, &counts.NeedsRevisionReviewCount); err != nil {
 			return PersonalPage{}, err
 		}

@@ -133,3 +133,55 @@ func TestRoomHTTPHistoryLastLeaveAndRestart(t *testing.T) {
 	h.call(t, a, "POST", "/api/auth/logout", "", nil, 204)
 	h.call(t, a, "GET", resultPath, "", nil, 401)
 }
+
+func TestRoomHTTPIdentifiesCreatorByAdmission(t *testing.T) {
+	h := newAuthorshipAPI(t, filepath.Join(t.TempDir(), "room-creator.db"))
+	guest := &http.Client{Timeout: 10 * time.Second}
+	type creation struct {
+		membershipDTO
+		AccessCode string `json:"accessCode"`
+	}
+	create := func(client *http.Client, name string) creation {
+		return decodeAuthorship[creation](t, h.call(t, client, "POST", "/api/rooms", "", map[string]string{"name": name}, 201))
+	}
+	join := func(client *http.Client, code, name string) membershipDTO {
+		return decodeAuthorship[membershipDTO](t, h.call(t, client, "POST", "/api/rooms/join", "", map[string]string{"accessCode": code, "name": name}, 200))
+	}
+	check := func(observer membershipDTO, creatorID string) {
+		t.Helper()
+		state := decodeAuthorship[struct {
+			Participants []participantDTO `json:"participants"`
+		}](t, h.call(t, guest, "GET", "/api/rooms/"+observer.RoomID, observer.ResumeToken, nil, 200))
+		if len(state.Participants) != 2 {
+			t.Fatalf("want 2 participants, got %d", len(state.Participants))
+		}
+		for _, person := range state.Participants {
+			if person.IsCreator != (person.ParticipantID == creatorID) {
+				t.Fatalf("unexpected creator classification for participant %s", person.ParticipantID)
+			}
+		}
+	}
+	h.call(t, guest, "POST", "/api/rooms", "", map[string]string{"name": "   "}, 400)
+	h.call(t, guest, "POST", "/api/rooms", "", map[string]string{"name": "Ana", "title": "Sala"}, 401)
+	anonymous := create(guest, "Ana")
+	if anonymous.Name != "Ana" || anonymous.UserID != nil || anonymous.ResumeToken == "" || anonymous.ParticipantID == "" {
+		t.Fatal("guest creation did not return a guest membership")
+	}
+	// Matching names have no effect on creator identity.
+	observer := join(guest, anonymous.AccessCode, "Ana")
+	check(observer, anonymous.ParticipantID)
+	h.call(t, guest, "POST", "/api/rooms/"+anonymous.RoomID+"/close", anonymous.ResumeToken, nil, 401)
+
+	owner, account := h.account(t, "Bia", identity.RoleStudent)
+	owned := create(account, "Nome ignorado")
+	if owned.Name != "Bia" || owned.UserID == nil || *owned.UserID != owner.ID {
+		t.Fatal("account creation did not use the authenticated identity")
+	}
+	observer = join(guest, owned.AccessCode, "Bia")
+	check(observer, owned.ParticipantID)
+	rejoined := join(account, owned.AccessCode, "Nome ignorado")
+	if rejoined.ParticipantID == owned.ParticipantID {
+		t.Fatal("the room did not renew account membership")
+	}
+	check(observer, rejoined.ParticipantID)
+}

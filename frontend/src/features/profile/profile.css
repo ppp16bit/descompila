@@ -62,6 +62,9 @@
 .profile-stats-metrics { flex:1; min-width:0; display:grid; gap:7px; margin:0; }
 .profile-stats-metrics > div { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:7px 10px; border-radius:5px; background:#2e2e2a; }
 .profile-stats-metrics dt { font-size:11px; color:var(--profile-muted); }
+.profile-stats-metrics > div[data-difficulty=easy] dt { color:var(--profile-olive); }
+.profile-stats-metrics > div[data-difficulty=medium] dt { color:var(--profile-gold); }
+.profile-stats-metrics > div[data-difficulty=hard] dt { color:var(--ws-danger); }
 .profile-stats-metrics dd { margin:0; color:var(--profile-text); font-size:13px; }
 .profile-stats-empty { margin:12px 0 0!important; text-align:center; font-size:10px; color:var(--profile-muted); }
 .profile-photo-error { max-width:360px; color:var(--ws-danger); font-size:11px; margin-bottom:10px!important; }

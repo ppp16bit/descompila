@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -275,7 +276,8 @@ func writeIdentityError(w http.ResponseWriter, err error) {
 	case errors.Is(err, identity.ErrName):
 		writeError(w, http.StatusBadRequest, "invalid_name", "Use um nome com 1 a 100 caracteres, sem caracteres de controle.")
 	case errors.Is(err, identity.ErrPassword):
-		writeError(w, http.StatusBadRequest, "invalid_password", "Use uma senha com 15 a 128 caracteres.")
+		writeError(w, http.StatusBadRequest, "invalid_password",
+			fmt.Sprintf("Use uma senha com %d a %d caracteres.", identity.MinPasswordCharacters, identity.MaxPasswordCharacters))
 	case errors.Is(err, identity.ErrRole):
 		writeError(w, http.StatusBadRequest, "invalid_role", "Selecione aluno ou professor para a identificação do perfil.")
 	case errors.Is(err, identity.ErrNameTaken):

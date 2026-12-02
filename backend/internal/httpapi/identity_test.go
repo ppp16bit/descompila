@@ -56,6 +56,7 @@ func identityRequest(t *testing.T, handler http.Handler, method, path, body stri
 }
 
 func TestIdentityRealHTTPTwoAccountsAndCookieLifecycle(t *testing.T) {
+	const boundaryPassword = "Caminho❤"
 	mux, db, _ := newIdentityHandler(t, IdentityOptions{})
 	manager := rooms.NewManager()
 	defer manager.Shutdown(context.Background())
@@ -102,7 +103,7 @@ func TestIdentityRealHTTPTwoAccountsAndCookieLifecycle(t *testing.T) {
 		client     *http.Client
 		name, role string
 	}{{ana, "Ana", "aluno"}, {pedro, "Pedro", "professor"}} {
-		response, data := request(value.client, "POST", "/api/auth/register", map[string]string{"name": value.name, "password": accessPassword, "role": value.role}, 201)
+		response, data := request(value.client, "POST", "/api/auth/register", map[string]string{"name": value.name, "password": boundaryPassword, "role": value.role}, 201)
 		var result struct {
 			User userDTO `json:"user"`
 		}
@@ -114,7 +115,7 @@ func TestIdentityRealHTTPTwoAccountsAndCookieLifecycle(t *testing.T) {
 		}
 		request(value.client, "GET", "/api/auth/session", nil, 401)
 	}
-	login, firstBody := request(ana, "POST", "/api/auth/login", map[string]string{"name": "ANA", "password": accessPassword}, 200)
+	login, firstBody := request(ana, "POST", "/api/auth/login", map[string]string{"name": "ANA", "password": boundaryPassword}, 200)
 	first := login.Cookies()[0]
 	if first.Name != SessionCookieName || !first.HttpOnly || first.Secure || first.Path != "/api" || first.Domain != "" || first.SameSite != http.SameSiteLaxMode || first.MaxAge != int(identity.SessionLifetime.Seconds()) {
 		t.Fatalf("unsafe cookie attributes: name=%s path=%s", first.Name, first.Path)
@@ -122,7 +123,7 @@ func TestIdentityRealHTTPTwoAccountsAndCookieLifecycle(t *testing.T) {
 	if login.Header.Get("Cache-Control") != "no-store" || strings.Contains(string(firstBody), first.Value) || strings.Contains(string(firstBody), "password") || strings.Contains(string(firstBody), "token") {
 		t.Fatal("session response exposed a credential or may be cached")
 	}
-	_, pedroBody := request(pedro, "POST", "/api/auth/login", map[string]string{"name": "Pedro", "password": accessPassword}, 200)
+	_, pedroBody := request(pedro, "POST", "/api/auth/login", map[string]string{"name": "Pedro", "password": boundaryPassword}, 200)
 	var anaSession, pedroSession sessionDTO
 	if err := json.Unmarshal(firstBody, &anaSession); err != nil {
 		t.Fatal(err)
@@ -138,12 +139,12 @@ func TestIdentityRealHTTPTwoAccountsAndCookieLifecycle(t *testing.T) {
 		t.Fatal("canonical identity changed")
 	}
 	_, wrong := request(ana, "POST", "/api/auth/login", map[string]string{"name": "Ana", "password": "outra senha longa"}, 401)
-	_, missing := request(ana, "POST", "/api/auth/login", map[string]string{"name": "Inexistente", "password": accessPassword}, 401)
+	_, missing := request(ana, "POST", "/api/auth/login", map[string]string{"name": "Inexistente", "password": boundaryPassword}, 401)
 	if !bytes.Equal(wrong, missing) {
 		t.Fatal("login discloses whether account exists")
 	}
 	request(ana, "GET", "/api/auth/session", nil, 200)
-	rotated, _ := request(ana, "POST", "/api/auth/login", map[string]string{"name": "Ana", "password": accessPassword}, 200)
+	rotated, _ := request(ana, "POST", "/api/auth/login", map[string]string{"name": "Ana", "password": boundaryPassword}, 200)
 	if rotated.Cookies()[0].Value == first.Value {
 		t.Fatal("session token was not rotated")
 	}
@@ -199,7 +200,7 @@ func TestIdentityHTTPValidation(t *testing.T) {
 		{"null role", "register", `{"name":"Ana","password":"uma senha longa <3","role":null}`, 400, "missing_credentials"},
 		{"name wrong type", "register", `{"name":1,"password":"uma senha longa <3","role":"aluno"}`, 400, "invalid_json"},
 		{"blank name", "register", `{"name":" ","password":"uma senha longa <3","role":"aluno"}`, 400, "invalid_name"},
-		{"password short", "register", `{"name":"Ana","password":"short","role":"aluno"}`, 400, "invalid_password"},
+		{"password short", "register", `{"name":"Ana","password":"1234567","role":"aluno"}`, 400, "invalid_password"},
 		{"role invalid", "register", `{"name":"Ana","password":"uma senha longa <3","role":"admin"}`, 400, "invalid_role"},
 		{"utf8", "register", "{\"name\":\"\xff\"}", 400, "invalid_json"},
 		{"size", "register", `{"name":"` + strings.Repeat("a", 4096) + `"}`, 413, "request_too_large"},

@@ -72,3 +72,29 @@ func TestCloneRejectsUnsupportedAndCyclicEventsWithoutSharing(t *testing.T) {
 		t.Fatal("cyclic event not rejected", err)
 	}
 }
+
+func TestCloneDetachesRuntimeGuidance(t *testing.T) {
+	source := Result{Language: caminho.ExecutionResult{RuntimeDiagnostics: []caminho.Diagnostic{{
+		Message: "Falha", Hint: &caminho.DiagnosticHint{Code: "division_by_zero", Message: "Revise a divisão"},
+	}}}}
+	copy, err := CloneResult(&source)
+	if err != nil || copy.Language.RuntimeDiagnostics[0].Hint == source.Language.RuntimeDiagnostics[0].Hint {
+		t.Fatalf("runtime guidance was shared: %v", err)
+	}
+	copy.Language.RuntimeDiagnostics[0].Hint.Message = "alterado"
+	if source.Language.RuntimeDiagnostics[0].Hint.Message != "Revise a divisão" {
+		t.Fatal("runtime guidance was mutated")
+	}
+}
+
+func TestCloneDetachesDecisionObservations(t *testing.T) {
+	source := Result{Decisions: []DecisionObservation{{Line: 3, Column: 1, Result: true}}}
+	copy, err := CloneResult(&source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy.Decisions[0].Result = false
+	if !source.Decisions[0].Result {
+		t.Fatal("decision observations were shared")
+	}
+}

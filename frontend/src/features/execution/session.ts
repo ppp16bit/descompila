@@ -1,5 +1,5 @@
 import type { ExecutionResult } from '../../api';
-import { RequestSequence, utf8Bytes, validateExecutionPayload, type ExecutionPayload } from '../../execution';
+import { MAX_SOURCE_BYTES, RequestSequence, utf8Bytes, validateExecutionPayload, type ExecutionPayload } from '../../execution';
 import { executeProgram } from '../../lib/api/execute';
 
 export type ExecutionState = {
@@ -32,7 +32,7 @@ export class ExecutionSession {
     if (this.state.phase === 'running') return;
     const snapshot = { source: payload.source, inputs: [...payload.inputs] };
     const validation = validateExecutionPayload(snapshot);
-    const message = utf8Bytes(snapshot.source) > 65536 ? 'O código excede 65.536 bytes. Reduza o programa.' : validation?.message;
+    const message = utf8Bytes(snapshot.source) > MAX_SOURCE_BYTES ? 'O código excede 65.536 bytes. Reduza o programa.' : validation?.message;
     if (message) { this.publish({ ...empty(), phase: 'error', message }); return; }
     const id = this.sequence.start();
     const controller = new AbortController(); this.controller = controller;

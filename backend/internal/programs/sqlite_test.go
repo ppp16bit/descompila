@@ -24,7 +24,7 @@ func openTestStore(t *testing.T) (*SQLiteStore, string) {
 func TestMigrationsAreAppliedOnce(t *testing.T) {
 	store, path := openTestStore(t)
 	var migrations int
-	if err := store.db.QueryRow("SELECT COUNT(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 12 {
+	if err := store.db.QueryRow("SELECT COUNT(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 13 {
 		t.Fatalf("migrations=%d err=%v", migrations, err)
 	}
 	if err := store.Close(); err != nil {
@@ -35,7 +35,7 @@ func TestMigrationsAreAppliedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	if err := reopened.db.QueryRow("SELECT COUNT(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 12 {
+	if err := reopened.db.QueryRow("SELECT COUNT(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 13 {
 		t.Fatalf("migrations after reopen=%d err=%v", migrations, err)
 	}
 }

@@ -80,32 +80,6 @@
 .board-color-menu button > span { display:block; width:22px; height:22px; border:1px solid #c2c2b030; border-radius:50%; }
 .workspace-app .board-color-menu button[aria-pressed=true] { border-color:var(--ws-accent); background:var(--ws-raised); }
 .board-eraser-cursor { opacity:.8; }
-.board-file-input { display:none; }
-.workspace-app .local-board .board-upload { position:absolute; left:50%; transform:translateX(-50%); display:grid; border:1px solid var(--ws-border); border-radius:10px; background:var(--ws-surface); font-size:13px; top:72px; width:min(320px,calc(100% - 24px)); max-height:calc(100% - 130px); overflow:auto; padding:12px; gap:12px; color:var(--ws-text); box-shadow:0 10px 24px #0003; }
-.board-popover-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-.workspace-app .board-popover-heading > button { padding:4px; min-height:30px; display:grid; place-items:center; }
-.workspace-app .board-file-choice { display:flex; align-items:center; gap:10px; padding:10px; border:1px solid var(--ws-border); border-radius:8px; background:var(--ws-bg); color:var(--ws-text); }
-.board-file-choice > span:nth-child(2) { display:grid; gap:3px; text-align:left; }
-.board-file-choice > span:last-child { margin-left:auto; color:var(--ws-muted); }
-.board-file-choice small { display:block; font-size:11px; color:var(--ws-muted); }
-.board-file-symbol { flex:none; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:3px; width:40px; height:44px; color:var(--ws-accent); background:var(--ws-raised); border-radius:6px; }
-.board-file-symbol small { font:9px var(--ws-mono); letter-spacing:.05em; }
-.board-link-form { display:flex; align-items:end; gap:6px; }
-.board-link-form label { flex:1; min-width:0; display:grid; gap:5px; font-size:11px; color:var(--ws-muted); }
-.board-link-form input { width:100%; min-width:0; font:12px var(--ws-mono); padding:9px; border:1px solid var(--ws-border); border-radius:6px; background:var(--ws-bg); color:var(--ws-text); }
-.workspace-app .board-link-form button { display:grid; place-items:center; min-height:36px; min-width:36px; padding:6px; background:var(--ws-raised); border:1px solid var(--ws-border); border-radius:6px; color:var(--ws-accent); }
-.board-attachment-error { margin:0; color:var(--ws-danger); font-size:12px; line-height:1.5; }
-.board-attachment-notice { position:absolute; z-index:3; top:78px; inset-inline:14px; display:flex; justify-content:space-between; gap:8px; padding:10px; border:1px solid var(--ws-border); border-radius:6px; background:var(--ws-surface); }
-.board-attachments { position:absolute; z-index:1; bottom:52px; left:14px; display:flex; flex-direction:column; gap:8px; width:min(310px,calc(100% - 28px)); max-height:35%; overflow:auto; overscroll-behavior:contain; }
-.board-attachment-card { display:flex; align-items:center; gap:6px; padding:8px; min-width:0; border:1px solid var(--ws-border); border-radius:9px; background:var(--ws-surface); }
-.board-attachment-card > a { display:flex; align-items:center; gap:10px; min-width:0; flex:1; color:var(--ws-text); text-decoration:none; }
-.board-attachment-card img { width:44px; height:44px; flex:none; border-radius:5px; object-fit:cover; }
-.board-attachment-name { display:block; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
-.board-attachment-name small { display:block; margin-top:4px; overflow:hidden; text-overflow:ellipsis; color:var(--ws-muted); font-size:10px; }
-.board-attachment-open { color:var(--ws-accent); font-size:16px; }
-.workspace-app .board-attachment-card > button { display:grid; place-items:center; flex:none; width:28px; min-width:28px; min-height:32px; padding:5px; background:transparent; border:0; color:var(--ws-muted); }
-.board-attachment-card > button svg { width:16px; height:16px; }
-.workspace-app .board-attachment-card:focus-within { border-color:var(--ws-accent); }
 .workspace-app .local-board :is(.board-shape-menu,.board-color-menu,.board-upload) {
  max-height:max(0px,calc(100% - var(--board-toolbar-bottom,72px) - 12px));
 }

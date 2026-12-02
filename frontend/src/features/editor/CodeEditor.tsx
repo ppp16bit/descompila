@@ -3,13 +3,15 @@ import { yCollab } from 'y-codemirror.next';
 import type * as Y from 'yjs';
 import type { WebsocketProvider } from 'y-websocket';
 import { Compartment, EditorState } from '@codemirror/state';
-import { EditorView, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, keymap, placeholder } from '@codemirror/view';
+import { EditorView, highlightActiveLine, highlightActiveLineGutter, drawSelection, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { indentUnit, syntaxHighlighting, HighlightStyle } from '@codemirror/language';
+import { syntaxHighlighting, HighlightStyle } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
-import { caminhoLanguage, positionOffset } from './language';
+import { caminhoIndentation, caminhoLanguage, positionOffset } from './language';
 import { remotePresence } from './remote-presence';
+import { liveDiagnostics } from './live-diagnostics';
 import './collaboration.css';
+import './live-diagnostics.css';
 
 export type CodeLocation = { line: number; column: number; key: number };
 export function CodeEditor({ initialSource, onChange, location, viewRef, collaboration, readOnly = false, emptyHint }: {
@@ -23,10 +25,11 @@ export function CodeEditor({ initialSource, onChange, location, viewRef, collabo
   const change = useRef(onChange); change.current = onChange;
   useEffect(() => {
     const view = new EditorView({ parent: host.current!, state: EditorState.create({ doc: collaboration ? collaboration.doc.getText('source').toString() : initialSource, extensions: [
-      editability.current.of(EditorView.editable.of(!readOnly)), lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(), ...(collaboration ? [yCollab(collaboration.doc.getText('source'), collaboration.provider.awareness),remotePresence] : [history()]),
-      keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]), indentUnit.of('    '), EditorState.tabSize.of(4), caminhoLanguage,
+      editability.current.of(EditorView.editable.of(!readOnly)), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(), ...(collaboration ? [yCollab(collaboration.doc.getText('source'), collaboration.provider.awareness),remotePresence] : [history()]),
+      keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]), caminhoLanguage, caminhoIndentation,
+      liveDiagnostics,
       ...(emptyHint ? [placeholder(emptyHint)] : []),
-      EditorView.contentAttributes.of({ 'aria-label': 'Código Caminho', spellcheck: 'false' }),
+      EditorView.contentAttributes.of({ 'aria-label': 'Código Caminho', 'aria-keyshortcuts': 'F8', spellcheck: 'false' }),
       syntaxHighlighting(HighlightStyle.define([
         { tag: tags.keyword, color: 'var(--ws-accent, #a6bb80)' }, { tag: tags.typeName, color: 'var(--ws-accent, #a6bb80)' },
         { tag: tags.string, color: 'var(--ws-gold, #d9b36c)' }, { tag: [tags.number, tags.bool], color: '#b99572' },

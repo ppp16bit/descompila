@@ -16,6 +16,7 @@ export type ValidationIssue = {
 export const MAX_INPUTS = 256;
 export const MAX_INPUT_BYTES = 4_096;
 export const MAX_TOTAL_INPUT_BYTES = 65_536;
+export const MAX_SOURCE_BYTES = 65_536;
 export const MAX_REQUEST_BYTES = 131_072;
 
 const encoder = new TextEncoder();

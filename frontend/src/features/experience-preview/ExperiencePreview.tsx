@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import type { EditorView } from '@codemirror/view';
+import { Icon as WorkspaceIcon } from '../../components/ui/Icon';
 import { CodeEditor, type CodeLocation } from '../editor/CodeEditor';
-import { InputsEditor } from '../execution/InputsEditor';
 import { useExecution } from '../execution/useExecution';
-import { resultLabel, stages } from '../execution/results';
+import { isWaitingForInput, resultLabel, stages } from '../execution/results';
+import { ExecutionConsole, type ExecutionDestination } from '../execution/ExecutionConsole';
+import { ExecutionSteps } from '../execution/ExecutionSteps';
 import { LocalProfile } from '../profile/LocalProfile';
 import { useAccount } from '../access/AccountProvider';
 import { BoardPanel } from '../board/BoardPanel';
 import { RoomChat } from '../chat/RoomChat';
 import { createExecutionPayload, inputValues, type ProgramInput } from '../../execution';
-import { ConsolePreview } from './ConsolePreview';
 import { ChallengePreview } from './ChallengePreview';
 import { ChallengeCatalog } from './ChallengeCatalog';
 import { useChallenges } from '../challenges/useChallenges';
@@ -17,12 +18,13 @@ import { ChallengeDialog } from '../challenges/ChallengeDialog';
 import type { Challenge, TestCase } from '../challenges/api';
 import { useEvaluation } from '../challenges/useEvaluation';
 import { ResultPreview, TestsPreview, type ResultTab } from './ResultPreview';
-import { ExecutionSteps } from './ExecutionSteps';
 import { useRoom } from '../rooms/useRoom';
 import { RoomEntry, RoomHeader, RoomNotice } from '../rooms/RoomControls';
+import { RoomVoice } from '../rooms/RoomVoice';
+import { RoomAttachments } from '../rooms/RoomAttachments';
 import { RoomHistoryDialog } from '../rooms/RoomHistoryDialog';
 import { RoomWorkspaceExecution } from '../rooms/RoomWorkspaceExecution';
-import type { ExecutionTab } from '../execution/ExecutionPanel';
+import { useRevealActiveExecutionTab, type ExecutionTab } from '../execution/ExecutionPanel';
 import { snapshotChanges } from '../execution/snapshot';
 import '../rooms/rooms.css';
 import { PreviewIcon as Icon } from './PreviewIcon';
@@ -50,20 +52,27 @@ export default function ExperiencePreview() {
   const { state: run, session: execution } = useExecution();
   const evaluation = useEvaluation();
   const [tab, setTab] = useState<ResultTab>('Console'), [consoleOpen, setConsoleOpen] = useState(false);
+  const [traceOutputLine, setTraceOutputLine] = useState<number | undefined>();
+  const consoleID = useId();
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
-  const [menu, setMenu] = useState(false), [boardOpen, setBoardOpen] = useState(false), [chatOpen, setChatOpen] = useState(false);
+  const [boardOpen, setBoardOpen] = useState(false), [chatOpen, setChatOpen] = useState(false);
   const room = useRoom();
   const [entry, setEntry] = useState<'create' | 'join' | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [endConfirm, setEndConfirm] = useState(false);
+  const [expandedVoiceParticipant, setExpandedVoiceParticipant] = useState<string | null>(null);
+  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const [roomSource, setRoomSource] = useState('');
-  const [sharedTab, setSharedTab] = useState<ExecutionTab>('Saída');
+  const [sharedTab, setSharedTab] = useState<ExecutionTab>('Console');
   const liveRoom = mode === 'room' && !!room.state.membership;
+  const tabList = useRevealActiveExecutionTab(liveRoom ? null : tab);
   const roomTools = liveRoom && !room.state.closed;
+  const voiceExpanded = roomTools && expandedVoiceParticipant === room.state.membership?.participantId;
   const connected = liveRoom && room.state.connection === 'Conectado';
   const roomRunning = liveRoom && (room.state.status?.state === 'running' || room.state.status?.state === 'cancelling');
   const changes = snapshotChanges(run.snapshot, source, inputValues(inputs));
-  const waiting = run.result?.error?.code === 'input_exhausted' && !changes.source && !changes.inputs;
+  const needsInput = isWaitingForInput(run);
+  const waiting = needsInput && !changes.source && !changes.inputs;
   const previousRoomRun = useRef<string | null>(null);
   const [preferredRailWidth, setRailWidth] = useState(MIN_RAIL_WIDTH);
   const [railAnimated, setRailAnimated] = useState(false);
@@ -86,12 +95,15 @@ export default function ExperiencePreview() {
   }, applySavedLayout);
   const expanded = layout.consoleExpanded;
   const [location, setLocation] = useState<CodeLocation | null>(null);
-  const editor = useRef<EditorView | null>(null), inputID = useRef(1), menuBox = useRef<HTMLDivElement>(null);
+  const editor = useRef<EditorView | null>(null), inputID = useRef(1);
   const executeButton = useRef<HTMLButtonElement>(null);
   const challenges = useChallenges(applyChallenge);
   const challenge = mode === 'challenge' ? challenges.state.selected : null;
   const tests = challenge ? [...challenge.testCases, ...customTests] : [];
   const isBusy = liveRoom ? roomRunning : run.phase === 'running' || evaluation.state.phase === 'running';
+  const runAction = isBusy ? 'Cancelar' : 'Executar';
+  const executeTitle = mode === 'room' && !connected ? 'Crie ou entre na sala para começar' : 'Executar código';
+  const canClearOutput = mode !== 'room' && !isBusy && (run.phase !== 'idle' || evaluation.state.phase !== 'idle');
   const result = liveRoom ? room.state.execution.result : run.result;
   const stale = liveRoom ? room.state.execution.snapshot?.source !== roomSource : changes.source;
   const diagnostics = result && !stale ? stages.map(([key, label]) => ({label, issues: result[key]})) : [];
@@ -101,7 +113,17 @@ export default function ExperiencePreview() {
     : run.phase === 'finished' && !run.result?.succeeded ? 'error' : run.phase;
   const phaseLabel = waiting ? 'Aguardando entrada' : run.result ? resultLabel(run.result)
     : run.phase === 'running' ? 'Executando' : run.phase === 'local_cancelled' ? 'Consulta cancelada' : 'Execução interrompida';
-  const tabs: ResultTab[] = mode === 'challenge' ? ['Console', 'Entradas', 'Testes', 'Resultado', 'Passo a passo'] : ['Console', 'Entradas', 'Passo a passo'];
+  const tabs: ResultTab[] = ['Console', 'Passo a passo'];
+  if (challenge) tabs.push('Testes', 'Resultado');
+  const tabID = (item: ResultTab) => `${consoleID}-tab-${tabs.indexOf(item)}`;
+  function navigateExecution(destination: ExecutionDestination) {
+    if (destination === 'Diagnósticos') {
+      setDiagnosticsOpen(true); setContextOpen(false);
+      return;
+    }
+    setTab(destination);
+    document.getElementById(tabID(destination))?.focus();
+  }
   function togglePanel(panel: PanelId) {
     if (!availablePanels.includes(panel)) return;
     const open = !layout.visible(panel);
@@ -187,19 +209,13 @@ export default function ExperiencePreview() {
     const id = room.state.status?.id;
     if (!liveRoom || !id || previousRoomRun.current === id) return;
     previousRoomRun.current = id;
-    setConsoleOpen(true); setSharedTab('Saída');
+    setConsoleOpen(true); setSharedTab('Console');
   }, [liveRoom, room.state.status?.id]);
-  useEffect(() => {
-    if (!menu) return;
-    const outside = (e: PointerEvent) => { if (!menuBox.current?.contains(e.target as Node)) setMenu(false); };
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [menu]);
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
-      if (menu) { setMenu(false); menuBox.current?.querySelector('button')?.focus(); }
-      else if (!collapsed && window.innerWidth <= 700) { changeRailWidth(MIN_RAIL_WIDTH); railElement.current?.querySelector<HTMLButtonElement>('.rail-toggle')?.focus(); }
+      if (voiceExpanded) { setExpandedVoiceParticipant(null); return; }
+      if (!collapsed && window.innerWidth <= 700) { changeRailWidth(MIN_RAIL_WIDTH); railElement.current?.querySelector<HTMLButtonElement>('.rail-toggle')?.focus(); }
       else if (diagnosticsOpen) { setDiagnosticsOpen(false); editor.current?.focus(); }
       else if (roomTools && chatOpen) { setChatOpen(false); editor.current?.focus(); }
       else if (roomTools && boardOpen) { setBoardOpen(false); editor.current?.focus(); }
@@ -208,31 +224,43 @@ export default function ExperiencePreview() {
     };
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
-  }, [menu, diagnosticsOpen, chatOpen, boardOpen, consoleOpen, contextOpen, collapsed, roomTools]);
+  }, [diagnosticsOpen, chatOpen, boardOpen, consoleOpen, contextOpen, collapsed, roomTools, voiceExpanded]);
   function showBoard(open: boolean) { if (open && !roomTools) return; layout.customize(); setBoardOpen(open); if (!open) editor.current?.focus(); }
   function showChat(open: boolean) { if (open && !roomTools) return; layout.customize(); setChatOpen(open); if (!open) editor.current?.focus(); }
-  function reset() { execution.invalidate(); evaluation.clear(); setDiagnosticsOpen(false); setLocation(null); }
-  function changeMode(value: Mode) { panelDrag.cancel(); challenges.selection.cancel(); requestedChallenge.current=null; layout.customize(); setMode(value); setBoardOpen(false); setChatOpen(false); setTestsOpen(false); setTab('Console'); setContextOpen(value !== 'free'); setConsoleOpen(false); setList(false); setMenu(false); reset(); }
-  function start(kind: 'run' | 'example' | 'test' | 'submit' = 'run') {
+  function reset() { execution.invalidate(); evaluation.clear(); setTraceOutputLine(undefined); setDiagnosticsOpen(false); setLocation(null); }
+  function changeMode(value: Mode) { panelDrag.cancel(); challenges.selection.cancel(); requestedChallenge.current=null; layout.customize(); if (value !== mode) setExpandedVoiceParticipant(null); setMode(value); setBoardOpen(false); setChatOpen(false); setTestsOpen(false); setTab('Console'); setContextOpen(value !== 'free'); setConsoleOpen(false); setList(false); reset(); }
+  function start(kind: 'run' | 'example' | 'test' | 'submit' = 'run', exampleInputs?: string[]) {
     if (isBusy || (mode === 'room' && !liveRoom)) return;
     const evaluating = kind === 'test' || kind === 'submit';
-    if ((evaluating || kind === 'example') && !challenge) return;
+    if (kind === 'submit' && !challenge) return;
+    if (evaluating && !challenge) return;
     if (kind === 'submit' && challenge?.status !== 'active') return;
+    setTraceOutputLine(undefined);
     layout.customize();
-    setMenu(false); setDiagnosticsOpen(false); setLocation(null); setConsoleOpen(true);
+    setDiagnosticsOpen(false); setLocation(null); setConsoleOpen(true);
     setTab(evaluating ? 'Resultado' : 'Console');
     if (matchMedia('(max-width: 1000px)').matches) setContextOpen(false);
-    if (liveRoom) { setSharedTab('Saída'); void room.session.execute(); return; }
-    if (evaluating && challenge) {
+    if (liveRoom) { setSharedTab('Console'); void room.session.execute(); return; }
+    if (evaluating) {
       execution.invalidate();
-      void evaluation.evaluate(challenge.id, source, customTests, kind === 'submit');
+      void evaluation.evaluate(challenge!.id, source, customTests, kind === 'submit');
     } else {
-      evaluation.clear();
-      const next = kind === 'example' && challenge
-        ? (challenge.testCases[0]?.inputs ?? []).map(value => ({ id: inputID.current++, value })) : inputs;
+      if (kind !== 'example') evaluation.clear();
+      const next = kind === 'example'
+        ? (exampleInputs ?? challenge?.testCases[0]?.inputs ?? []).map(value => ({ id: inputID.current++, value })) : inputs;
       if (next !== inputs) setInputs(next);
       void execution.run(createExecutionPayload(source, next));
     }
+  }
+  function traceCase(values: string[], outputLine?: number) {
+    if (mode === 'room' || isBusy) return;
+    const caseInputs = values.map(value => ({ id: inputID.current++, value }));
+    layout.customize();
+    setDiagnosticsOpen(false); setLocation(null);
+    setInputs(caseInputs); setTraceOutputLine(outputLine);
+    setConsoleOpen(true); setTab('Passo a passo');
+    if (matchMedia('(max-width: 1000px)').matches) setContextOpen(false);
+    void execution.run(createExecutionPayload(source, caseInputs));
   }
   function cancel() {
     if (liveRoom) void room.session.cancel();
@@ -240,20 +268,28 @@ export default function ExperiencePreview() {
     else execution.cancel();
   }
   function provideInput(value: string) {
-    if (!waiting) return;
+    if (!waiting || isBusy) return false;
     const next = [...inputs, { id: inputID.current++, value }];
     setInputs(next);
+    setTab('Console');
     void execution.run(createExecutionPayload(source, next));
+    return true;
   }
   function editInputs(items: ProgramInput[]) {
     setInputs(items);
     if (run.phase === 'running') execution.invalidate();
   }
   function addTest(item: TestCase) {
-    setCustomTests(items => [...items, item]);
+    if (!challenge) return;
+    setCustomTests(items => items.length < 20 ? [...items, item] : items);
     evaluation.clear();
   }
-  function locate(line: number, column = 1) { if (stale) return; showBoard(false); setDiagnosticsOpen(false); setLocation({ line, column, key: Date.now() }); if (matchMedia('(max-width: 700px)').matches) setConsoleOpen(false); }
+  function removeTest(index: number) {
+    if (challenge && index >= challenge.testCases.length)
+      setCustomTests(items => items.filter((_, position) => position !== index - challenge.testCases.length));
+    evaluation.clear();
+  }
+  function locate(line: number, column = 1) { if (stale || (liveRoom && room.state.execution.snapshot?.source !== room.session.doc?.getText('source').toString())) return; showBoard(false); setDiagnosticsOpen(false); setLocation({ line, column, key: Date.now() }); if (matchMedia('(max-width: 700px)').matches) setConsoleOpen(false); }
   function locateParticipant(position: number) {
     const view = editor.current;
     if (!view) return;
@@ -314,7 +350,7 @@ export default function ExperiencePreview() {
       <div className="rail-bottom-controls">
         <a className="rail-home" href="/" aria-label="Home, página inicial" title="Home"><Icon name="home"/><span>Home</span></a>
         <LayoutMenu context={mode} placement="rail" icon={<Icon name="layout"/>} selected={layout.preset} choose={chooseLayout} reset={restoreLayout} shown={layout.visible} toggle={togglePanel} dock={dock} storage={layoutStorage} available={availablePanels}/>
-        <div className="rail-profile"><LocalProfile expanded={!collapsed}/></div>
+        <div className="rail-profile"><LocalProfile expanded={!collapsed} onPhotoChange={setProfilePhoto}/></div>
       </div>
     <Divider label="Largura da navegação" axis="horizontal" value={railWidth} min={MIN_RAIL_WIDTH} max={maxRailWidth}
       style={{ right: -3, top: 0, bottom: 0, width: 6 }} onResizing={layout.setResizing} onChange={width => {
@@ -324,73 +360,130 @@ export default function ExperiencePreview() {
     <main className="learn-main">
       <div ref={layout.root} style={layout.style} data-layout={layout.preset} data-layout-ready={layout.ready} data-focus={layout.focus} data-compact-footer={layout.compactFooter} className={`learn-layout ${contextOpen ? 'context-is-open' : ''}`}>
         {mode === 'challenge' && <ChallengePreview open={layout.visible('context')} tools={dockHandle('context')} close={() => setContextOpen(false)} openList={openCatalog} challenge={challenges.state.selected} position={challengePosition}/>}
-        {mode === 'room' && <aside className={`learn-context glass ${layout.visible('context') ? 'is-open' : ''}`} aria-label="Sala" inert={!layout.visible('context')}>
+        {mode === 'room' && <aside className={`learn-context room-context glass ${layout.visible('context') ? 'is-open' : ''}`}
+          aria-label="Sala" aria-hidden={!layout.visible('context')} inert={!layout.visible('context')}>
           <header className="context-heading">{dockHandle('context')}<span><Icon name="people"/> Sala</span>
-            <button className="icon-button" onClick={() => setContextOpen(false)} aria-label="Recolher sala"><Icon name="sidebar"/></button>
+            <button className="icon-button" onClick={() => togglePanel('context')} aria-label="Recolher sala"><Icon name="sidebar"/></button>
           </header>
-          <div className="context-scroll"><div className="room-live-context">{room.state.membership ? <>
-            <RoomHeader session={room.session} onLocate={locateParticipant} onHistory={() => setHistoryOpen(true)}
-              onEnd={account && room.state.room?.ownerUserId === account.id ? () => setEndConfirm(true) : undefined}/>
-            <RoomNotice session={room.session}/>
-            <button className="secondary-button" onClick={() => {setConsoleOpen(true);setSharedTab('Entradas');}}>Entradas e execução</button>
-          </> : <>
-            <h2>Criar ou entrar</h2><p className="quiet-note">Compartilhe o código e programe junto.</p>
-            <div className="room-entry-actions">
-              <button className="primary-button" onClick={() => setEntry('create')}>Criar sala<Icon name="arrow"/></button>
-              <button className="secondary-button" onClick={() => setEntry('join')}>Entrar com um código</button>
+          <div className="context-scroll room-context-content">
+            <div className="room-live-context">
+              {room.state.membership ? <>
+                <RoomHeader inlineParticipants session={room.session} onLocate={locateParticipant} onHistory={() => setHistoryOpen(true)}
+                  onEnd={account && room.state.room?.ownerUserId === account.id ? () => setEndConfirm(true) : undefined}/>
+                <RoomNotice session={room.session}/>
+              </> : <>
+                <h2>Criar ou entrar</h2><p className="quiet-note">Compartilhe o código e programe junto.</p>
+                <div className="room-entry-actions">
+                  <button className="primary-button" onClick={() => setEntry('create')}>Criar sala<Icon name="arrow"/></button>
+                  <button className="secondary-button" onClick={() => setEntry('join')}>Entrar com um código</button>
+                </div>
+              </>}
             </div>
-          </>}</div></div>
+            {roomTools && room.state.membership && <div className="room-context-footer">
+              <RoomAttachments key={`attachments-${room.state.membership.participantId}`} membership={room.state.membership}
+                room={room.state.room}/>
+              <RoomVoice key={room.state.membership.participantId} membership={room.state.membership}
+                roomParticipants={room.state.room?.participants}
+                photo={profilePhoto} connected={connected} editorLayer={layout.root} expanded={voiceExpanded}
+                onExpandedChange={open => setExpandedVoiceParticipant(open ? room.state.membership!.participantId : null)}/>
+            </div>}
+          </div>
         </aside>}
         <section className={`learning-stage ${expanded && consoleOpen ? 'console-expanded' : ''}`} aria-label="Ambiente de aprendizagem">
-          <header className="learn-editor-bar"><div className="file-identity">{dockHandle('editor')}{mode !== 'free' && <button className="icon-button" title={mode === 'room' ? 'Informações da sala' : 'Enunciado'} aria-label="Alternar painel lateral" aria-expanded={layout.visible('context')} onClick={() => togglePanel('context')}><Icon name="sidebar"/></button>}<button className="file-tab file-tab-source is-active" aria-label="main.cam" title="main.cam" onClick={() => showBoard(false)}><Icon name="code"/><span>main.cam</span></button>{roomTools && <button className={`file-tab file-tab-board ${layout.visible('board') ? 'is-active' : ''}`} aria-label="Lousa" title="Lousa" aria-expanded={layout.visible('board')} onClick={() => showBoard(!layout.visible('board'))}><Icon name="board"/><span>Lousa</span></button>}</div><div className="learn-execute-actions">
+          <header className="learn-editor-bar" inert={voiceExpanded}><div className="file-identity">{dockHandle('editor')}{mode !== 'free' && <button className="icon-button" title={mode === 'room' ? 'Informações da sala' : 'Enunciado'} aria-label="Alternar painel lateral" aria-expanded={layout.visible('context')} onClick={() => togglePanel('context')}><Icon name="sidebar"/></button>}<button className="file-tab file-tab-source is-active" aria-label="main.cam" title="main.cam" onClick={() => showBoard(false)}><Icon name="code"/><span>main.cam</span></button>{roomTools && <button className={`file-tab file-tab-board ${layout.visible('board') ? 'is-active' : ''}`} aria-label="Lousa" title="Lousa" aria-expanded={layout.visible('board')} onClick={() => showBoard(!layout.visible('board'))}><Icon name="board"/><span>Lousa</span></button>}</div><div className="learn-execute-actions">
             {diagnosticCount > 0 && <button className="diagnostic-trigger icon-button" aria-label="Abrir diagnóstico de execução" title="Abrir diagnósticos da execução" onClick={() => { if(liveRoom){setSharedTab('Diagnósticos');setConsoleOpen(true);}else{setDiagnosticsOpen(true);setContextOpen(false);} }}><Icon name="alert"/><span>{diagnosticCount}</span></button>}
-            {roomTools && <button className="icon-button" aria-label="Abrir chat" title="Chat da sala" aria-expanded={layout.visible('chat')} onClick={() => showChat(!layout.visible('chat'))}><Icon name="chat"/></button>}
-            {isBusy ? <button className="primary-button run-button" aria-label="Cancelar" title="Cancelar execução" onClick={cancel}><Icon name="stop"/><span>Cancelar</span></button> : <button className="primary-button run-button" aria-label="Executar" ref={executeButton} disabled={mode === 'room' && (!liveRoom || !room.session.canExecute())} title={mode === 'room' && !connected ? 'Crie ou entre na sala para começar' : 'Executar código'} onClick={() => start()}><Icon name="play"/><span>Executar</span></button>}
-            <div className="run-menu" ref={menuBox}><button className="icon-button" aria-label="Mais ações" aria-expanded={menu} onClick={() => setMenu(v => !v)}><Icon name="dots"/></button>{menu && <div className="actions-popover glass"><span className="eyebrow">Ações da execução</span>{mode === 'room' ? <>
-                <button onClick={() => {setConsoleOpen(true);setSharedTab('Entradas');setMenu(false);}}>Entradas compartilhadas</button>
-                <button onClick={() => {setConsoleOpen(true);setSharedTab('Saída');setMenu(false);}}>Ver resultado</button>
-              </> : <>
-                <button onClick={() => {setConsoleOpen(true);setTab('Entradas');setMenu(false);}}>Entradas</button>
-                {challenge && <>
-                  <button disabled={isBusy} onClick={() => start('example')}><Icon name="play"/>Executar exemplo</button>
-                  <button disabled={isBusy} onClick={() => start('test')}><Icon name="check"/>Testar solução</button>
-                  <button disabled={isBusy || challenge.status !== 'active'} onClick={() => start('submit')}>Enviar solução</button>
-                </>}
-                {diagnosticCount > 0 && <button onClick={() => {setDiagnosticsOpen(true);setMenu(false);}}>Diagnósticos</button>}
-                <button onClick={() => {reset();setMenu(false);}}>Limpar saída</button>
-                <button disabled={isBusy} onClick={() => start()}><Icon name="reset"/>Reiniciar execução</button>
-              </>}</div>}</div>
+            {roomTools && <button type="button" className="icon-button room-chat-toggle" aria-label="Abrir chat"
+              title="Chat da sala" aria-expanded={layout.visible('chat')} onClick={() => showChat(!layout.visible('chat'))}>
+              <WorkspaceIcon name="chat"/>
+            </button>}
+            <button type="button" className="run-button" ref={executeButton}
+              aria-label={runAction} title={isBusy ? 'Cancelar execução' : executeTitle} data-running={isBusy}
+              disabled={!isBusy && mode === 'room' && (!liveRoom || !room.session.canExecute())}
+              onClick={isBusy ? cancel : () => start()}>
+              <span className="run-button-icon"><Icon name={isBusy ? 'stop' : 'play'}/></span>
+              <span className="run-button-label">{runAction}</span>
+            </button>
           </div></header>
-          <div className="learn-editor-body"><div id="learning-editor" className="learn-code-area"><div className="editor-note"><span className="editor-language">Caminho</span><span>Um lugar para transformar ideias em código.</span></div><CodeEditor key={liveRoom ? `room-${room.state.membership!.participantId}-${room.state.generation}` : 'individual'} initialSource={source} emptyHint="# Bem-vindo! <3" onChange={editCode} location={location} viewRef={editor} collaboration={liveRoom && room.session.doc && room.session.provider ? {doc:room.session.doc,provider:room.session.provider} : undefined} readOnly={liveRoom && (room.state.blocked || room.state.closed)}/></div>{!liveRoom && run.phase!=='idle'&&<div className="editor-bottomline"><span><span className={`state-dot phase-${phase}`}/>{phaseLabel}</span></div>}</div>
+          <div className="learn-editor-body" inert={voiceExpanded}><div id="learning-editor" className="learn-code-area"><div className="editor-note"><span className="editor-language">Caminho</span><span>Um lugar para transformar ideias em código.</span></div><CodeEditor key={liveRoom ? `room-${room.state.membership!.participantId}-${room.state.generation}` : 'individual'} initialSource={source} emptyHint="# Bem-vindo! <3" onChange={editCode} location={location} viewRef={editor} collaboration={liveRoom && room.session.doc && room.session.provider ? {doc:room.session.doc,provider:room.session.provider} : undefined} readOnly={liveRoom && (room.state.blocked || room.state.closed)}/></div>{!liveRoom && run.phase!=='idle'&&<div className="editor-bottomline"><span><span className={`state-dot phase-${phase}`}/>{phaseLabel}</span></div>}</div>
           <section className={`bottom-console glass ${layout.visible('console') ? 'is-open' : ''}`} aria-label="Painel de execução" aria-hidden={!layout.visible('console')} inert={!layout.visible('console')}>
             {liveRoom ? <RoomWorkspaceExecution session={room.session} source={roomSource} tab={sharedTab} setTab={setSharedTab} tools={dockHandle('console')} close={() => setConsoleOpen(false)} locate={locate}/> : <>
-            <header className="console-header">{dockHandle('console')}<div className="bottom-tabs" role="tablist" aria-label="Resultados da execução">{tabs.map(item => <button role="tab" key={item} aria-selected={item === tab} tabIndex={item === tab ? 0 : -1} onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const next = tabs[(tabs.indexOf(item) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; setTab(next); e.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)?.focus(); }} data-tab={item} onClick={() => setTab(item)}>{item === 'Console' && <Icon name="terminal"/>}{item}{item === 'Resultado' && outcomes.length > 0 && <span className="tab-count">{evaluation.state.passed}/{evaluation.state.total}</span>}</button>)}</div><div className="console-window-actions"><button className="icon-button" aria-label={expanded ? 'Reduzir console' : 'Expandir console'} onClick={() => {
-              layout.expandConsole(!expanded);
-              if (!expanded) { setContextOpen(false); setTestsOpen(false); setDiagnosticsOpen(false); setBoardOpen(false); setChatOpen(false); }
-            }}><Icon name={expanded ? 'collapse' : 'expand'}/></button><button className="icon-button" aria-label="Recolher console" onClick={() => { setConsoleOpen(false); executeButton.current?.focus(); }}><Icon name="close"/></button></div></header>
-            <div className="bottom-content" role="tabpanel" aria-label={tab}>{tab === 'Console' && <ConsolePreview run={run} provideInput={waiting ? provideInput : undefined}/>}
-              {tab === 'Entradas' && <InputsEditor inputs={inputs} nextID={() => inputID.current++} onChange={editInputs}/>}
-              {tab === 'Passo a passo' && <ExecutionSteps events={run.result?.events ?? []} locate={stale ? undefined : locate}/>}
-              {tab === 'Testes' && <TestsPreview key={challenge?.id} tests={tests} onAdd={challenge ? addTest : undefined}/>}
-              {tab === 'Resultado' && <ResultPreview evaluation={evaluation.state}/>}
+            <header className="console-header">{dockHandle('console')}
+              <div ref={tabList} className="bottom-tabs" role="tablist" aria-label="Resultados da execução">
+                {tabs.map((item, i) => <button role="tab" key={item} id={tabID(item)} aria-controls={`${consoleID}-panel`}
+                  aria-selected={item === tab} tabIndex={item === tab ? 0 : -1} onKeyDown={event => {
+                    const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+                    const target = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+                      : offset ? (i + offset + tabs.length) % tabs.length : -1;
+                    if (target < 0) return;
+                    event.preventDefault(); setTab(tabs[target]); document.getElementById(tabID(tabs[target]))?.focus();
+                  }} data-tab={item} onClick={() => setTab(item)}>
+                  {item === 'Console' && <Icon name="terminal"/>}{item}
+                  {item === 'Resultado' && outcomes.length > 0 && <span className="tab-count">{evaluation.state.passed}/{evaluation.state.total}</span>}
+                </button>)}
+              </div>
+              <div className="console-window-actions">
+                {canClearOutput && <button type="button" className="icon-button" aria-label="Limpar saída" title="Limpar saída"
+                  onClick={() => { reset(); document.getElementById(tabID(tab))?.focus(); }}>
+                  <Icon name="trash"/>
+                </button>}
+                <button type="button" className="icon-button" aria-label={expanded ? 'Reduzir console' : 'Expandir console'} onClick={() => {
+                  layout.expandConsole(!expanded);
+                  if (!expanded) { setContextOpen(false); setTestsOpen(false); setDiagnosticsOpen(false); setBoardOpen(false); setChatOpen(false); }
+                }}><Icon name={expanded ? 'collapse' : 'expand'}/></button>
+                <button type="button" className="icon-button" aria-label="Recolher console" onClick={() => {
+                  setConsoleOpen(false);
+                  executeButton.current?.focus();
+                }}><Icon name="close"/></button>
+              </div>
+            </header>
+            <div className="bottom-content" id={`${consoleID}-panel`} role="tabpanel" aria-labelledby={tabID(tab)} tabIndex={0}>
+              {tab === 'Console' && <ExecutionConsole state={run} navigate={navigateExecution}
+                inputs={inputs} onInputs={editInputs} nextID={() => inputID.current++}
+                waiting={needsInput} continuation={waiting && run.snapshot ? {
+                  snapshot: run.snapshot, submit: provideInput, disabled: isBusy,
+                } : undefined}
+                sourceChanged={changes.source} inputsChanged={changes.inputs}
+                />}
+              <ExecutionSteps state={run} active={tab === 'Passo a passo'} locate={stale ? undefined : locate} targetOutputLine={traceOutputLine}/>
+              {challenge && tab === 'Testes' && <TestsPreview key={challenge.id} tests={tests} onAdd={addTest}
+                onRemove={removeTest} removableFrom={challenge?.testCases.length ?? 0}
+                canAdd={customTests.length < 20}
+                onRun={test => start('example', test.inputs)} runDisabled={isBusy}/>}
+              {challenge && tab === 'Resultado' && <ResultPreview evaluation={evaluation.state} onTrace={traceCase} traceBusy={isBusy}/>}
             </div>
-            <footer className="console-footer">{changes.source && <span className="execution-stale">O código mudou após esta execução.</span>}{changes.inputs && <span className="execution-stale">As entradas foram alteradas após esta execução.</span>}{run.snapshot && <details><summary>Ver código executado</summary><pre>{run.snapshot.source}</pre></details>}</footer></>}
+            {run.snapshot && tab !== 'Console' && (changes.source || changes.inputs) && <footer className="console-footer">
+              {changes.source && <span className="execution-stale">O código mudou após esta execução.</span>}
+              {changes.inputs && <span className="execution-stale">As entradas foram alteradas após esta execução.</span>}
+            </footer>}</>}
           </section>
-          <footer className="learn-stage-footer"><button className="text-button" aria-expanded={layout.visible('console')} onClick={() => togglePanel('console')}><Icon name="terminal"/>{layout.visible('console') ? 'Recolher console' : 'Abrir console'}<span className={`state-dot phase-${phase}`}/></button>{challenge ? <div><button className="text-button" disabled={isBusy} onClick={() => start('example')}>Executar exemplo</button><button className="secondary-button" disabled={isBusy} onClick={() => start('test')}>Testar solução <Icon name="check"/></button><button className="text-button submit-action" disabled={isBusy || challenge.status !== 'active'} onClick={() => start('submit')}>Enviar solução <Icon name="arrow"/></button></div> : mode === 'room' && <span className="quiet-note">{connected ? 'Sala conectada' : 'Sala desconectada'}</span>}</footer>
+          <footer className="learn-stage-footer" inert={voiceExpanded}>
+            <button className="text-button" aria-expanded={layout.visible('console')} onClick={() => togglePanel('console')}>
+              <Icon name="terminal"/>{layout.visible('console') ? 'Recolher console' : 'Abrir console'}<span className={`state-dot phase-${phase}`}/>
+            </button>
+            {challenge && <div>
+              <button className="secondary-button" disabled={isBusy} onClick={() => start('test')}>Testar solução <Icon name="check"/></button>
+              <button className="text-button submit-action" disabled={isBusy || challenge.status !== 'active'} onClick={() => start('submit')}>Enviar solução <Icon name="arrow"/></button>
+            </div>}
+            {liveRoom && !connected && <span className="quiet-note">Sala desconectada</span>}
+          </footer>
         </section>
         {roomTools && room.state.membership && <>
           <section className="workspace-board" aria-label="Painel da lousa" hidden={!layout.visible('board')} inert={!layout.visible('board')}>
             <BoardPanel key={room.state.membership.participantId}
               membership={room.state.membership} connected={connected} provider={room.session.provider ?? undefined}
-              hidden={!layout.visible('board')} tools={dockHandle('board')}/>
+              hidden={!layout.visible('board')} tools={dockHandle('board')}
+              hideAttachments/>
           </section>
           <div className="preview-chat workspace-chat" hidden={!layout.visible('chat')} inert={!layout.visible('chat')}>
             <RoomChat key={room.state.membership.participantId} membership={room.state.membership} hidden={!layout.visible('chat')} offline={!connected} online={room.state.room?.participants.filter(item => item.connected).length} tools={dockHandle('chat')} close={() => showChat(false)}/>
           </div>
         </>}
-        {mode === 'challenge' && <section className="workspace-tests glass" aria-label="Painel de testes" hidden={!layout.visible('tests')}>
+        {challenge && <section className="workspace-tests glass" aria-label="Painel de testes" hidden={!layout.visible('tests')}>
           <header className="context-heading">{dockHandle('tests')}<span>Testes</span><button className="icon-button" aria-label="Recolher testes" onClick={() => setTestsOpen(false)}><Icon name="close"/></button></header>
-          <div className="context-scroll"><TestsPreview key={challenge?.id} tests={tests} onAdd={challenge ? addTest : undefined}/></div>
+          <div className="context-scroll"><TestsPreview key={challenge.id} tests={tests} onAdd={addTest}
+            onRemove={removeTest} removableFrom={challenge?.testCases.length ?? 0}
+            canAdd={customTests.length < 20}
+            onRun={test => start('example', test.inputs)} runDisabled={isBusy}/></div>
         </section>}
         <aside className="learn-diagnostics glass" aria-label="Diagnósticos" hidden={!layout.visible('diagnostics')}>
           <header className="context-heading">{dockHandle('diagnostics')}<span><Icon name="alert"/>Diagnósticos</span><button className="icon-button" aria-label="Fechar diagnósticos" onClick={() => { setDiagnosticsOpen(false); editor.current?.focus(); }}><Icon name="close"/></button></header><div className="context-scroll">{diagnosticCount === 0 && <p className="quiet-note">{result && stale ? 'O código mudou. Execute novamente para atualizar os diagnósticos.' : 'Nenhum diagnóstico nesta execução.'}</p>}

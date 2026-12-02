@@ -62,20 +62,23 @@ try {
   const surface=await json(`(()=>{const r=document.querySelector('.board-canvas').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()`);
   await stroke(surface.x+surface.width*.5,surface.y+surface.height*.45,60,45);await until(()=>evaluate('Boolean(document.querySelector(".board-canvas ellipse"))'),'ellipse renders');
   await click('Mais formas');await click('Triângulo');await stroke(surface.x+surface.width*.5,surface.y+surface.height*.6,70,50);await until(()=>evaluate('Boolean(document.querySelector(".board-canvas polygon"))'),'triangle renders');
-  await click('Adicionar à lousa');assert.ok(await evaluate('Boolean(document.querySelector(".board-upload"))'));
-  const pop=await json(`(()=>{const r=document.querySelector('.board-upload').getBoundingClientRect(),toolbar=document.querySelector('.board-tools').getBoundingClientRect();return {x:r.x,right:r.right,y:r.y,bottom:r.bottom,toolbarBottom:toolbar.bottom,position:getComputedStyle(document.querySelector('.board-upload')).position}})()`);assert.equal(pop.position,'absolute');assert.ok(pop.y>=pop.toolbarBottom,'attachment menu stays below the toolbar');assert.ok(pop.x>=0&&pop.right<=width&&pop.bottom<=900,JSON.stringify({width,pop}));
+  await click('Links (0)');await until(()=>evaluate('Boolean(document.querySelector("dialog[open] .room-attachments-dialog"))'),'room attachments');
+  const pop=await json(`(()=>{const r=document.querySelector('dialog[open]').getBoundingClientRect();return {x:r.x,right:r.right,y:r.y,bottom:r.bottom}})()`);
+  assert.ok(pop.x>=0&&pop.right<=width&&pop.y>=0&&pop.bottom<=900,JSON.stringify({width,pop}));
   const menuShot=await send('browsingContext.captureScreenshot',{context,origin:'viewport'});await writeFile(`.taste-skill/board-attachments-${width}.png`,Buffer.from(menuShot.data,'base64'));
-  await evaluate(`(()=>{const input=document.querySelector('.board-link-form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'https://example.org/atividade.pdf');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
-  await click('Adicionar link');assert.equal(await evaluate('document.querySelector(".board-attachment-card.is-link a")?.href'),'https://example.org/atividade.pdf');
-  await click('Remover example.org');await click('Limpar lousa');report.push({viewportWidth:width,...fit,shapesAndLinks:true});
+  await evaluate(`(()=>{const input=document.querySelector('.room-link-form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'https://example.org/atividade.pdf');input.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+  await click('Adicionar link');await until(()=>evaluate('document.querySelector(".attachment-card.is-link a")?.href === "https://example.org/atividade.pdf"'),'link syncs');
+  await click('Remover example.org');await until(()=>evaluate('!document.querySelector(".attachment-card.is-link")'),'link is removed');await click('Fechar Anexos da sala');await click('Limpar lousa');report.push({viewportWidth:width,...fit,shapesAndLinks:true});
  }
- await click('Adicionar à lousa');
- await evaluate(`(()=>{window.boardRevoked=[];const revoke=URL.revokeObjectURL.bind(URL);URL.revokeObjectURL=url=>{window.boardRevoked.push(url);return revoke(url)};const transfer=new DataTransfer();transfer.items.add(new File(['%PDF-1.4'], 'aula.pdf',{type:'application/pdf'}));const input=document.querySelector('.board-file-input');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
- await until(()=>evaluate('Boolean(document.querySelector(".board-attachment-card.is-pdf"))'),'pdf');assert.ok(await evaluate('document.querySelector(".board-attachment-card a").href.startsWith("blob:")'));
- await click('Remover aula.pdf');assert.equal(await evaluate('window.boardRevoked.length'),1);
- await click('Adicionar à lousa');
- await evaluate(`(()=>{const transfer=new DataTransfer();transfer.items.add(new File(['%PDF-1.4'],'outro.pdf',{type:'application/pdf'}));const input=document.querySelector('.board-file-input');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
- await until(()=>evaluate('Boolean(document.querySelector(".board-attachment-card.is-pdf"))'),'second pdf');await click('Limpar lousa');await until(()=>evaluate('document.querySelectorAll(".board-attachment-card").length===0'),'clear attachments');assert.equal(await evaluate('window.boardRevoked.length'),2);
+ await click('PDFs (0)');
+ await evaluate(`(()=>{const transfer=new DataTransfer();for(const name of ['aula.pdf','roteiro.pdf'])transfer.items.add(new File(['%PDF-1.4'],name,{type:'application/pdf'}));const input=document.querySelector('.room-attachments-dialog input[type=file]');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+ await click('Enviar 2 arquivos');
+ await until(()=>evaluate('document.querySelectorAll(".room-attachments-dialog .is-pdf").length === 2'),'both PDFs are shared');
+ await click('Fechar Anexos da sala');await click('Limpar lousa');await click('PDFs (2)');
+ assert.equal(await evaluate('document.querySelectorAll(".attachment-card.is-pdf").length'),2,'clearing the whiteboard preserves both attachments');
+ await click('Remover aula.pdf');await until(()=>evaluate('document.querySelectorAll(".attachment-card.is-pdf").length === 1'),'one PDF is removed');
+ await click('Remover roteiro.pdf');await until(()=>evaluate('!document.querySelector(".attachment-card.is-pdf")'),'both PDFs are removed');
+ await click('Fechar Anexos da sala');
  await send('browsingContext.setViewport',{context,viewport:{width:1280,height:900},devicePixelRatio:1});await settled();
  await click('Mais formas');await click('Linha');await click('Cor do desenho');await click('Cor Dourado');
  const surface=await json(`(()=>{const r=document.querySelector('.board-canvas').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()`);
@@ -122,5 +125,5 @@ try {
  await evaluate(`(()=>{const input=document.querySelector('.board-text-form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Texto colorido');input.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);await click('Inserir texto');
  assert.equal(await evaluate('document.querySelector(".board-shape-ink text").style.fill'),'rgb(194, 194, 176)');
  await mkdir('.taste-skill',{recursive:true});const shot=await send('browsingContext.captureScreenshot',{context,origin:'viewport'});await writeFile('.taste-skill/board-tools.png',Buffer.from(shot.data,'base64'));
- console.log(JSON.stringify({passed:true,report,pdfURLRevoked:true,partialEraser:pixels,perObjectColors:true,toolbar:await json(`(()=>{const el=document.querySelector('.board-tools'),s=getComputedStyle(el);return {width:el.getBoundingClientRect().width,max:s.maxWidth,padding:s.padding,gap:s.gap,inner:el.clientWidth}})()`),tools:await json(`Array.from(document.querySelectorAll('.board-tools button'),el=>({label:el.ariaLabel,cls:el.className,w:el.getBoundingClientRect().width,min:getComputedStyle(el).minWidth,pad:getComputedStyle(el).padding}))`)}));
+ console.log(JSON.stringify({passed:true,report,boardClearPreservesPDF:true,partialEraser:pixels,perObjectColors:true,toolbar:await json(`(()=>{const el=document.querySelector('.board-tools'),s=getComputedStyle(el);return {width:el.getBoundingClientRect().width,max:s.maxWidth,padding:s.padding,gap:s.gap,inner:el.clientWidth}})()`),tools:await json(`Array.from(document.querySelectorAll('.board-tools button'),el=>({label:el.ariaLabel,cls:el.className,w:el.getBoundingClientRect().width,min:getComputedStyle(el).minWidth,pad:getComputedStyle(el).padding}))`)}));
 }finally{socket?.close();browser.kill();await browser.exited;await rm(profile,{recursive:true,force:true});}

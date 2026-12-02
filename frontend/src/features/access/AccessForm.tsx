@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type FormEvent } from 'react';
 import { accessMessage } from './api';
 import { useAccount } from './AccountProvider';
-import { accessErrors, accessName, type AccessErrors, type AccessMode, type AccessRole } from './model';
+import { accessErrors, accessName, passwordLengthHint, type AccessErrors, type AccessMode, type AccessRole } from './model';
 
 const modes: AccessMode[] = ['login', 'register'];
 
@@ -128,7 +128,7 @@ export function AccessForm() {
             </button>
           </div>
           {errors.password && <p className="access-field-error" id={`${id}-password-error`}>{errors.password}</p>}
-          {registering && !errors.password && <p className="access-field-hint" id={`${id}-password-hint`}>De 15 a 128 caracteres.</p>}
+          {registering && !errors.password && <p className="access-field-hint" id={`${id}-password-hint`}>{passwordLengthHint}</p>}
         </div>
         <button className="access-submit" type="submit" disabled={busy}>
           <span>{account.action === 'register' ? 'Criando conta…' : account.action === 'login' ? 'Entrando…' : registering ? 'Criar conta' : 'Entrar'}</span>

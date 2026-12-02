@@ -26,8 +26,8 @@ export function RoomEntry({session,close,profile,initialCreate=false}:{
     <button type="button" disabled={state.busy} onClick={()=>setCreate(!create)}>{create?'Entrar com um código':'Criar uma sala'}</button>
   </form></ChallengeDialog>;
 }
-export function RoomHeader({session,profile,onLocate,onHistory,onEnd}:{
- session:RoomSession;profile?:LocalProfileValue;onLocate?:(position:number)=>void;onHistory?:()=>void;onEnd?:()=>void;
+export function RoomHeader({session,profile,onLocate,onHistory,onEnd,inlineParticipants=false}:{
+ session:RoomSession;profile?:LocalProfileValue;onLocate?:(position:number)=>void;onHistory?:()=>void;onEnd?:()=>void;inlineParticipants?:boolean;
 }) {
  const s=session.getSnapshot(),m=s.membership!,role=profile?.role??s.role;
  const root=useRef<HTMLDivElement>(null),participants=useRef<HTMLDetailsElement>(null),options=useRef<HTMLDetailsElement>(null);
@@ -63,13 +63,13 @@ export function RoomHeader({session,profile,onLocate,onHistory,onEnd}:{
     panel.style.top=`${Math.max(12,Math.min(top,window.innerHeight-height-12))}px`;
    }
   }
-  const details=[participants.current!,options.current!];
+  const details=[participants.current,options.current].filter(element=>element!==null);
   details.forEach(element=>element.addEventListener('toggle',positionMenus));
   window.addEventListener('resize',positionMenus);window.addEventListener('scroll',positionMenus,true);
   const observer=new ResizeObserver(positionMenus);observer.observe(root.current);
   details.forEach(element=>{const panel=element.querySelector('.room-popover');if(panel)observer.observe(panel);});
   return ()=>{details.forEach(element=>element.removeEventListener('toggle',positionMenus));window.removeEventListener('resize',positionMenus);window.removeEventListener('scroll',positionMenus,true);observer.disconnect();};
- },[]);
+ },[inlineParticipants]);
  function closeMenus(restoreFocus=false){
   for(const details of [participants.current,options.current])if(details?.open){details.open=false;if(restoreFocus)details.querySelector('summary')?.focus();}
  }
@@ -78,16 +78,10 @@ export function RoomHeader({session,profile,onLocate,onHistory,onEnd}:{
   try{await navigator.clipboard.writeText(m.accessCode);if(version===copyVersion.current){setCopyMessage('Código copiado');copyTimer.current=setTimeout(()=>setCopyMessage(''),3000);}}
   catch{if(version===copyVersion.current)setCopyMessage('Não foi possível copiar. Selecione o código.');}
  }
- const currentParticipants=s.room?.participants??[];
- const connection=s.connection==='Conectado'?'connected':s.closed||s.blocked||s.connection==='Desconectado'?'disconnected':'connecting';
- return <div className="live-room-header" ref={root} onKeyDown={event=>{if(event.key==='Escape'&&(participants.current?.open||options.current?.open)){event.preventDefault();event.stopPropagation();closeMenus(true);}}}>
-  <div className="room-code-value"><span className="room-code-label">Código da sala</span><span className="room-code">{m.accessCode}</span>
-  <span className={`room-connection-dot room-connection-${connection}`} role="status" aria-label={s.connection} title={s.connection}/></div>
-  <div className="room-toolbar-actions">
-  <button className="room-copy-button" aria-label="Copiar código" title="Copiar código" onClick={()=>void copyCode()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h12v12H8zM16 8V4H4v12h4"/></svg><span>Copiar</span></button>
-  <details ref={participants} className="room-participants" onToggle={event=>{if(event.currentTarget.open&&options.current)options.current.open=false;}}>
-   <summary aria-label="Participantes"><Icon name="people"/><span>Participantes</span><span className="room-participant-count">{currentParticipants.filter(p=>p.connected).length}</span></summary>
-   <div className="room-popover"><strong>Participantes</strong><ul>{currentParticipants.map(p=>{
+ const currentParticipants=(s.room?.participants??[]).slice().sort((a,b)=>Number(!!b.isCreator)-Number(!!a.isCreator));
+ const participantsLabel=<><Icon name="people"/><span>Participantes</span><span className="room-participant-count">{currentParticipants.filter(p=>p.connected).length}</span></>;
+ const roster=currentParticipants.length===0 ? <p className="room-participants-empty">Atualizando participantes…</p> :
+  <ul className="room-participant-list">{currentParticipants.map(p=>{
     const own=p.participantId===m.participantId;
     const position=!own&&p.connected&&session.doc?participantCursor(session.doc,session.provider?.awareness.getStates().values()??[],p.participantId):null;
     const line=position!==null&&session.doc?session.doc.getText('source').toString().slice(0,position).split('\n').length:null;
@@ -96,11 +90,31 @@ export function RoomHeader({session,profile,onLocate,onHistory,onEnd}:{
       // Re-resolve at click time: the remote cursor may have moved since opening the list.
       const latest=session.doc?participantCursor(session.doc,session.provider?.awareness.getStates().values()??[],p.participantId):null;
       if(latest!==null&&onLocate){closeMenus();onLocate(latest);}
-     }}>{p.name}</button>}{own&&<small>Você</small>}</div>
-     <small>{p.connected?(own?'Conectado':position===null?'Cursor indisponível':`Localizar no editor · linha ${line}`):'Desconectado'}</small>
+     }}>{p.name}</button>}{(p.isCreator||own)&&<span className="room-participant-labels">
+       {p.isCreator&&<small className="room-participant-creator">Criador</small>}
+       {own&&<small>Você</small>}
+     </span>}</div>
+     {(!inlineParticipants||!p.connected||line!==null)&&
+       <small>{p.connected?(own?'Conectado':position===null?'Cursor indisponível':`Localizar no editor · linha ${line}`):'Desconectado'}</small>}
     </li>;
-   })}</ul>{currentParticipants.length===0&&<p>Atualizando participantes…</p>}</div>
-  </details>
+   })}</ul>;
+ const connection=s.connection==='Conectado'?'connected':s.closed||s.blocked||s.connection==='Desconectado'?'disconnected':'connecting';
+ return <div className="live-room-header" ref={root} onKeyDown={event=>{if(event.key==='Escape'&&(participants.current?.open||options.current?.open)){event.preventDefault();event.stopPropagation();closeMenus(true);}}}>
+  <div className="room-access">
+   <div className="room-code-value">
+    <span className="room-code-label">Código da sala</span>
+    <span className="room-code">{m.accessCode}</span>
+    <span className={`room-connection-dot room-connection-${connection}`} role="status" aria-label={s.connection} title={s.connection}/>
+   </div>
+   <button className="room-copy-button" aria-label="Copiar código" title="Copiar código" onClick={()=>void copyCode()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h12v12H8zM16 8V4H4v12h4"/></svg><span>Copiar</span></button>
+   <span className="room-copy-feedback" role="status" aria-live="polite">{copyMessage}</span>
+  </div>
+  <div className="room-toolbar-actions">
+  {inlineParticipants ? <div className="room-participants-heading">{participantsLabel}</div> :
+    <details ref={participants} className="room-participants" onToggle={event=>{if(event.currentTarget.open&&options.current)options.current.open=false;}}>
+      <summary aria-label="Participantes">{participantsLabel}</summary>
+      <div className="room-popover"><strong>Participantes</strong>{roster}</div>
+    </details>}
   <span className={`room-role room-role-${role} sr-only`}>{roleLabel(role)}</span>
   <details ref={options} className="room-options" onToggle={event=>{if(event.currentTarget.open&&participants.current)participants.current.open=false;}}>
    <summary aria-label="Menu da sala" title="Menu da sala"><span aria-hidden="true">⋯</span></summary>
@@ -112,7 +126,7 @@ export function RoomHeader({session,profile,onLocate,onHistory,onEnd}:{
     <button className="room-leave-button" onClick={()=>{closeMenus();void session.leave();}} disabled={s.busy}>Sair da sala</button>
    </div>
   </details></div>
-  <span className="room-copy-feedback" role="status" aria-live="polite">{copyMessage}</span>
+  {inlineParticipants&&<div className="room-sidebar-participants">{roster}</div>}
  </div>;
 }
 export function RoomNotice({session}:{session:RoomSession}){

@@ -61,6 +61,10 @@ func TestMigration004RealConnectionPreservesData(t *testing.T) {
 	if after := read(db.SQL()); !reflect.DeepEqual(before, after) {
 		t.Fatalf("before=%v after=%v", before, after)
 	}
+	var difficulty string
+	if err := db.SQL().QueryRow("SELECT difficulty FROM challenges WHERE id = 'c'").Scan(&difficulty); err != nil || difficulty != "easy" {
+		t.Fatalf("migrated difficulty=%q err=%v", difficulty, err)
+	}
 	var position int
 	if err := db.SQL().QueryRow(`SELECT template.position FROM challenges c
         JOIN challenge_catalog_templates template ON template.key = c.catalog_key WHERE c.id = 'c'`).Scan(&position); err != nil || position != 2 {
@@ -98,7 +102,7 @@ func TestMigration004RealConnectionPreservesData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := db.SQL().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&versionCount); err != nil || versionCount != 12 {
+	if err := db.SQL().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&versionCount); err != nil || versionCount != 13 {
 		t.Fatalf("versions=%d err=%v", versionCount, err)
 	}
 	if after := read(db.SQL()); !reflect.DeepEqual(before, after) {
@@ -147,7 +151,7 @@ func TestMigrationAddsChallengesWithoutChangingPrograms(t *testing.T) {
 		t.Fatalf("program was not preserved: name=%q err=%v", name, err)
 	}
 	var migrations int
-	if err := db.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 12 {
+	if err := db.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 13 {
 		t.Fatalf("migration count=%d err=%v", migrations, err)
 	}
 }

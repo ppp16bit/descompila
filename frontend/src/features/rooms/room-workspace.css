@@ -9,35 +9,85 @@
 .learn-app .room-workspace-execution .ws-cancel-run { display:none; }
 .learn-app .room-workspace-execution .ws-panel-content { flex:1; min-height:0; padding:12px 16px; overflow:auto; }
 .learn-app .room-workspace-execution .ws-panel-content > * + * { margin-top:12px; }
-.learn-app .room-workspace-execution .ws-output { padding:12px; background:var(--learn-bg); border:1px solid var(--ws-border); border-radius:6px; color:var(--ws-text); }
-.learn-app .room-workspace-execution .ws-help { font-size:12px; color:var(--ws-muted); }
 .learn-app .room-workspace-execution .ws-empty { color:var(--ws-muted); }
 .learn-app .room-workspace-execution .ws-notice { color:var(--ws-gold); padding:8px 0; }
 .learn-app .room-workspace-execution .ws-diagnostic-group ul { padding:0; list-style:none; }
 .learn-app .room-workspace-execution .ws-diagnostic-group li { padding:8px 0; border-bottom:1px solid var(--ws-border); }
 .learn-app .room-workspace-execution .ws-diagnostic-group h3 { color:var(--ws-gold); font-size:14px; }
-.learn-app .room-workspace-execution .ws-steps { list-style:none; display:grid; gap:8px; padding:0; }
-.learn-app .room-workspace-execution .ws-steps > li { border:1px solid var(--ws-border); border-radius:6px; padding:8px; }
-.learn-app .room-workspace-execution .ws-steps > li.is-selected { border-color:var(--ws-accent); }
-.learn-app .room-workspace-execution .ws-steps button { display:block; text-align:left; padding:4px; }
-.learn-app .room-workspace-execution .ws-steps button span { display:block; color:var(--ws-accent); }
-.learn-app .room-workspace-execution .ws-position { font-size:11px; color:var(--ws-muted); }
-.learn-app .room-workspace-execution .ws-step-controls { display:flex; justify-content:space-between; align-items:center; flex:none; padding:6px 12px; border-top:1px solid var(--ws-border); }
-.learn-app .room-workspace-execution .ws-snapshot { padding:10px; border:1px solid var(--ws-border); border-radius:6px; }
-.learn-app .room-workspace-execution .ws-snapshot summary { cursor:pointer; color:var(--ws-gold); }
-.learn-app .room-workspace-execution .ws-snapshot pre { margin-top:10px; }
 .learn-app .execution-stale { padding:6px 12px; color:var(--ws-gold); font-size:12px; border-bottom:1px solid var(--ws-border); }
-.learn-app .room-result-participants { padding-left:20px; }
-.learn-app .room-live-context { display:grid; align-content:start; gap:14px; }
-.learn-app .room-live-context .room-code-value { flex-wrap:wrap; width:100%; }
-.learn-app .room-live-context .room-toolbar-actions { width:100%; gap:4px; flex-wrap:wrap; }
-.learn-app .room-live-context .room-toolbar-actions > * { flex-shrink:0; }
-.learn-app .room-live-context .room-copy-button { white-space:nowrap; }
-.learn-app .room-live-context .room-copy-button { font-size:11px; padding:4px 6px; gap:4px; }
-.learn-app .room-live-context .room-participants summary { padding:4px 5px; gap:4px; font-size:11px; }
-.learn-app .room-live-context .room-participants summary svg { width:14px; height:14px; }
+.workspace-personalizable .learn-layout[data-context-sliding=true] > .room-context {
+  --room-slide-offset:calc(-20px * (1 - var(--dock-context-opacity,1)));
+  visibility:visible;
+}
+.workspace-personalizable [data-context-sliding=true] > .room-context > :is(.context-heading,.room-context-content) {
+  min-width:var(--dock-context-slide-width);
+  translate:var(--room-slide-offset) 0;
+}
+@media(max-width:900px) {
+  .workspace-personalizable [data-context-sliding=true] > .room-context > :is(.context-heading,.room-context-content) {
+    translate:0 var(--room-slide-offset);
+  }
+}
+.learn-app .room-context-content { display:flex; flex-direction:column; gap:10px; }
+.learn-app .room-live-context { display:flex; flex-direction:column; flex:none; gap:10px; min-width:0; }
+.learn-app .room-context-footer { flex:1 0 0px; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(min-content,1fr) auto; gap:10px; }
+.learn-app .room-live-context .live-room-header {
+  flex-flow:column nowrap;
+  align-items:stretch;
+  gap:0;
+  border:1px solid var(--ws-border);
+  border-radius:6px;
+}
+.learn-app .room-live-context .room-access {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:2px 6px;
+  padding:8px;
+  background:var(--learn-secondary);
+  border-radius:5px 5px 0 0;
+}
+.learn-app .room-live-context .room-code-value {
+  display:grid;
+  grid-template-columns:minmax(0,max-content) 6px;
+  gap:3px 4px;
+}
+.learn-app .room-live-context .room-code-value .room-connection-dot { grid-area:1 / 2; }
+.learn-app .room-live-context .room-code-label { grid-column:1; font-size:10px; white-space:normal; }
+.learn-app .room-live-context .room-code { grid-column:1 / -1; font-size:13px; font-weight:600; overflow-wrap:anywhere; }
+.learn-app .room-live-context .room-copy-button {
+  justify-content:center;
+  min-height:34px;
+  padding:5px 6px;
+  background:var(--ws-surface);
+  font-size:11px;
+  white-space:nowrap;
+}
+.learn-app .room-live-context .room-copy-button:hover { border-color:var(--ws-accent); color:var(--ws-accent); }
+.learn-app .room-live-context .room-copy-feedback {
+  position:static;
+  grid-column:1 / -1;
+  max-width:100%;
+  padding:0;
+  border:0;
+  background:transparent;
+  font-size:10px;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+}
+.learn-app .room-live-context .room-toolbar-actions {
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:4px;
+  padding:2px 8px;
+  border-block:1px solid var(--ws-border);
+}
+.room-participants-heading { display:flex; align-items:center; gap:6px; min-width:0; font-size:11px; }
+.room-participants-heading svg { width:14px; height:14px; }
+.room-sidebar-participants { padding:0 8px; }
+.room-sidebar-participants li { padding-block:8px; }
+.room-sidebar-participants .room-participant-name { align-items:center; }
+.room-sidebar-participants .room-participants-empty { padding:8px 0; color:var(--ws-muted); font-size:11px; }
 .learn-app .room-live-context .room-options summary { min-width:26px; padding:4px; }
-.learn-app .room-live-context .room-copy-feedback { position:static; z-index:auto; width:100%; min-height:16px; padding:0; border:0; background:transparent; font-size:10px; }
 .learn-app .room-live-context .room-participants,.learn-app .room-live-context .room-options { position:static; }
 .learn-app .room-live-context .room-popover { left:0; right:auto; top:100%; width:100%; max-width:none; }
 .workspace-app.learn-app.workspace-personalizable .learn-context:has(.room-participants[open],.room-options[open]) { z-index:30; }
@@ -53,6 +103,9 @@
 .learn-app .room-form input,.learn-app .room-form select { width:100%; }
 .learn-app .room-form .room-primary { background:var(--ws-accent); color:var(--ws-primary-ink); }
 @media(max-width:600px) { .learn-app .room-execution-caption { font-size:10px; } .learn-app .room-workspace-execution .ws-panel-content { padding:10px; } }
+@media(max-width:650px) {
+ .learn-app .room-live-context .room-copy-button { min-height:44px; }
+}
 @media(max-width:600px) {
  .learn-app .room-live-context .room-popover { position:fixed; top:114px; left:72px; right:12px; width:auto; max-height:calc(100dvh - 150px); }
 }

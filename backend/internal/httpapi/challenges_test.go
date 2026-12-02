@@ -22,6 +22,7 @@ import (
 type savedChallenge struct {
 	ID            string `json:"id"`
 	Title         string `json:"title"`
+	Difficulty    string `json:"difficulty"`
 	Description   string `json:"description"`
 	InitialSource string `json:"initialSource"`
 	Status        string `json:"status"`
@@ -75,7 +76,7 @@ func TestChallengeDetailPreservesPublishedCases(t *testing.T) {
 	got := decodeChallenge(t, response)
 	if response.Code != http.StatusOK || got.ID != created.ID || got.Title != "Soma" ||
 		got.Description != created.Description || got.InitialSource != created.InitialSource ||
-		got.Status != "active" || len(got.TestCases) != 2 ||
+		got.Status != "active" || got.Difficulty != "easy" || len(got.TestCases) != 2 ||
 		!reflect.DeepEqual(got.TestCases[0].Inputs, created.TestCases[0].Inputs) ||
 		got.TestCases[0].ExpectedOutput != "resultado \n" || got.TestCases[1].Inputs == nil ||
 		len(got.TestCases[1].Inputs) != 0 || got.TestCases[1].ExpectedOutput != "" {
@@ -114,7 +115,7 @@ func TestChallengesHTTPListFiltersAndPagination(t *testing.T) {
 			if test.status != "" && item["status"] != test.status {
 				t.Fatalf("unexpected item: %v", item)
 			}
-			if item["testCaseCount"] != float64(2) || item["description"] != nil || item["initialSource"] != nil || item["testCases"] != nil {
+			if item["testCaseCount"] != float64(2) || item["difficulty"] != "easy" || item["description"] != nil || item["initialSource"] != nil || item["testCases"] != nil {
 				t.Fatalf("summary shape=%v", item)
 			}
 		}

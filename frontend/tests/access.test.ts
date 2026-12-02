@@ -7,8 +7,8 @@ test('formulário exige os campos de acesso e respeita o formato de senha do ser
   expect(accessErrors('login', values({ name: '', password: '' }))).toEqual({ name: 'Informe seu nome.', password: 'Informe sua senha.' });
   expect(accessErrors('register', values({ name: ' \n\t ' }))).toEqual({ name: 'Informe seu nome.' });
   for (const mode of ['login', 'register'] as const) {
-    expect(accessErrors(mode, values({ password: '😀'.repeat(14) })).password).toBe('Use uma senha com 15 a 128 caracteres.');
-    expect(accessErrors(mode, values({ password: '😀'.repeat(15) }))).toEqual({});
+    expect(accessErrors(mode, values({ password: '😀'.repeat(7) })).password).toBe('Use uma senha com 8 a 128 caracteres.');
+    expect(accessErrors(mode, values({ password: '😀'.repeat(8) }))).toEqual({});
     expect(accessErrors(mode, values({ password: 'a'.repeat(128) }))).toEqual({});
     expect(accessErrors(mode, values({ password: 'a'.repeat(129) })).password).toBeDefined();
   }

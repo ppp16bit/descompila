@@ -3,11 +3,12 @@ package attempts
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
-	caminho "github.com/ppp16bit/descompila/caminho"
 	"github.com/ppp16bit/descompila/backend/internal/challenges"
 	"github.com/ppp16bit/descompila/backend/internal/execution"
+	caminho "github.com/ppp16bit/descompila/caminho"
 )
 
 const (
@@ -31,6 +32,7 @@ func (e *Evaluator) Evaluate(ctx context.Context, source string, cases []challen
 	totalContext, cancelTotal := context.WithTimeout(ctx, e.evaluationLimit)
 	defer cancelTotal()
 	results := make([]CaseResult, 0, len(cases))
+	decisions := make([][]execution.DecisionObservation, len(cases))
 	passed := 0
 	stopReason := ""
 	for index, testCase := range cases {
@@ -91,6 +93,9 @@ func (e *Evaluator) Evaluate(ctx context.Context, source string, cases []challen
 		if result.Status == CasePassed {
 			passed++
 		}
+		if result.Status == CasePassed || result.Status == CaseWrongOutput {
+			decisions[index] = executionResult.Decisions
+		}
 		results = append(results, result)
 		if err := saveProgress(save, results, passed); err != nil {
 			return Completion{State: StateInterrupted, Results: results, PassedCount: passed, InterruptionReason: "persistence_error"}, err
@@ -102,6 +107,8 @@ func (e *Evaluator) Evaluate(ctx context.Context, source string, cases []challen
 	}
 	if stopReason != "" {
 		state = StateInterrupted
+	} else {
+		addLogicHints(results, cases, decisions)
 	}
 	return Completion{State: state, Results: results, PassedCount: passed, InterruptionReason: stopReason}, nil
 }
@@ -144,10 +151,52 @@ func classifyCase(result *CaseResult, executionResult execution.Result, expected
 			result.Error = &PublicError{Code: "execution_error", Message: "O caso não terminou com sucesso."}
 		} else if executionResult.Output != expected {
 			result.Status = CaseWrongOutput
+			result.FirstDifference = firstOutputDifference(expected, executionResult.Output)
 		} else {
 			result.Status = CasePassed
 		}
 	}
+}
+
+func firstOutputDifference(expected, received string) *OutputDifference {
+	if expected == received {
+		return nil
+	}
+	wantLines := strings.SplitAfter(expected, "\n")
+	gotLines := strings.SplitAfter(received, "\n")
+	for index := 0; index < max(len(wantLines), len(gotLines)); index++ {
+		var want, got string
+		if index < len(wantLines) {
+			want = wantLines[index]
+		}
+		if index < len(gotLines) {
+			got = gotLines[index]
+		}
+		if want == got {
+			continue
+		}
+		difference := &OutputDifference{Line: index + 1, Expected: outputLinePreview(want), Received: outputLinePreview(got), Kind: "different"}
+		switch {
+		case index >= len(gotLines) || got == "" && want != "":
+			difference.Kind = "missing"
+		case index >= len(wantLines) || want == "" && got != "":
+			difference.Kind = "extra"
+		case strings.TrimSuffix(want, "\n") == strings.TrimSuffix(got, "\n"):
+			difference.Kind = "line_break"
+		}
+		return difference
+	}
+	return nil
+}
+
+func outputLinePreview(line string) string {
+	line = strings.TrimSuffix(line, "\n")
+	const maxRunes = 120
+	characters := []rune(line)
+	if len(characters) > maxRunes {
+		return string(characters[:maxRunes]) + "…"
+	}
+	return line
 }
 
 func appendNotRun(results *[]CaseResult, start, total int, reason string) {

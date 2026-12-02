@@ -4,7 +4,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {LocalBoard} from '../src/features/board/LocalBoard';
 import {boardColors,eraseShape,geometries,hitShape,isErased,moveShape,polygonPoints,recolorShape,shapeBounds,type Shape} from '../src/features/board/model';
 import {BoardShape} from '../src/features/board/BoardShape';
-import {attachmentIssue,attachmentURL,maxAttachments} from '../src/features/board/attachments';
+import {attachmentIssue,attachmentURL,maxAttachments} from '../src/features/attachments/model';
 
 test('novas formas preservam os pontos e reconhecem o interior sem selecionar cantos exteriores',()=>{
  for(const tool of ['ellipse','triangle','diamond'] as const){

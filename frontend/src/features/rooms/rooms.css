@@ -1,5 +1,6 @@
 .live-room-header { display:flex; align-items:center; flex-wrap:wrap; gap:7px; min-width:0; font-size:12px; position:relative; }
-.room-code-value,.room-toolbar-actions { display:flex; align-items:center; gap:7px; min-width:0; }
+.room-access,.room-code-value,.room-toolbar-actions { display:flex; align-items:center; gap:7px; min-width:0; }
+.room-access { flex-wrap:wrap; }
 .room-code-label { color:var(--ws-muted); white-space:nowrap; }
 .room-code { color:var(--ws-gold); user-select:all; font-family:var(--ws-mono); font-size:12px; }
 .room-connection-dot { display:inline-block; flex:0 0 6px; width:6px; height:6px; border-radius:50%; background:var(--ws-muted); }
@@ -17,15 +18,26 @@
 .room-copy-button svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.5; }
 .room-popover { position:absolute; right:0; top:100%; width:260px; max-width:calc(100vw - 90px); max-height:60dvh; overflow:auto; padding:12px; margin:6px 0 0; background:var(--ws-surface); border:1px solid var(--ws-border); border-radius:8px; z-index:20; display:grid; gap:9px; box-shadow:0 8px 22px #0003; }
 .room-popover > strong { color:var(--ws-muted); font-size:11px; font-weight:500; }
-.room-popover ul { list-style:none; padding:0; margin:0; display:grid; gap:4px; }
-.room-participants li { display:flex; flex-direction:column; gap:2px; padding:7px 0; border-bottom:1px solid var(--ws-border); overflow-wrap:anywhere; }
-.room-participants li:last-child { border-bottom:0; }
+.room-participant-list { list-style:none; padding:0; margin:0; }
+.room-popover .room-participant-list { display:grid; gap:4px; }
+.room-participant-list li { display:flex; flex-direction:column; gap:2px; padding:7px 0; border-bottom:1px solid var(--ws-border); overflow-wrap:anywhere; }
+.room-participant-list li:last-child { border-bottom:0; }
 .room-participant-name { display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
 .workspace-app .room-participant-name button { background:transparent; border:0; padding:0; color:var(--ws-text); font:inherit; text-align:left; overflow-wrap:anywhere; }
 .workspace-app .room-participant-name button:not(:disabled):hover { color:var(--ws-accent); text-decoration:underline; text-underline-offset:3px; }
 .workspace-app .room-participant-name button:disabled { opacity:1; cursor:default; }
-.room-participants small { color:var(--ws-muted); font-size:11px; }
-.room-participant-name small { color:var(--ws-accent); white-space:nowrap; }
+.room-participant-list small { color:var(--ws-muted); font-size:11px; }
+.room-participant-name > :first-child { min-width:0; }
+.room-participant-labels { display:flex; flex:none; align-items:center; gap:5px; }
+.room-participant-labels small { color:var(--ws-accent); white-space:nowrap; }
+.room-participant-labels .room-participant-creator {
+  padding:2px 5px;
+  border:1px solid var(--ws-border);
+  border-radius:4px;
+  background:var(--ws-raised);
+  color:var(--ws-gold);
+  font-size:10px;
+}
 .room-menu-connection { display:flex; gap:7px; align-items:center; color:var(--ws-muted); }
 .workspace-app .room-options .room-popover button { text-align:left; background:transparent; border:0; padding:7px; font:inherit; }
 .workspace-app .room-options .room-popover button:hover { background:var(--ws-raised); }

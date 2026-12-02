@@ -1,4 +1,8 @@
 .room-chat { width:30.8%; min-width:280px; max-width:480px; flex:none; border:1px solid var(--ws-border); border-radius:var(--ws-radius); background:var(--ws-surface); display:flex; flex-direction:column; overflow:hidden; margin-left:8px; }
+.workspace-app.learn-app .room-chat-toggle[aria-expanded=true] {
+  background:var(--ws-raised);
+  color:var(--ws-accent);
+}
 .chat-header { display:flex; align-items:center; gap:12px; min-height:var(--ws-toolbar); padding:8px 12px; border-bottom:1px solid var(--ws-border); flex:none; }
 .chat-header strong { font-size:14px; }
 .chat-presence { margin-left:auto; color:var(--ws-muted); white-space:nowrap; font-size:13px; }

@@ -39,19 +39,21 @@ type attemptDTO struct {
 }
 
 type caseResultDTO struct {
-	Index                int                   `json:"index"`
-	Status               attempts.CaseStatus   `json:"status"`
-	Output               string                `json:"output"`
-	LexicalDiagnostics   []attempts.Diagnostic `json:"lexicalDiagnostics"`
-	SyntacticDiagnostics []attempts.Diagnostic `json:"syntacticDiagnostics"`
-	SemanticDiagnostics  []attempts.Diagnostic `json:"semanticDiagnostics"`
-	RuntimeDiagnostics   []attempts.Diagnostic `json:"runtimeDiagnostics"`
-	Started              bool                  `json:"started"`
-	Succeeded            bool                  `json:"succeeded"`
-	Cancelled            bool                  `json:"cancelled"`
-	InputsConsumed       int                   `json:"inputsConsumed"`
-	InputsRemaining      int                   `json:"inputsRemaining"`
-	Error                *attempts.PublicError `json:"error,omitempty"`
+	Index                int                        `json:"index"`
+	Status               attempts.CaseStatus        `json:"status"`
+	Output               string                     `json:"output"`
+	FirstDifference      *attempts.OutputDifference `json:"firstDifference,omitempty"`
+	LogicHints           []attempts.LogicHint       `json:"logicHints,omitempty"`
+	LexicalDiagnostics   []attempts.Diagnostic      `json:"lexicalDiagnostics"`
+	SyntacticDiagnostics []attempts.Diagnostic      `json:"syntacticDiagnostics"`
+	SemanticDiagnostics  []attempts.Diagnostic      `json:"semanticDiagnostics"`
+	RuntimeDiagnostics   []attempts.Diagnostic      `json:"runtimeDiagnostics"`
+	Started              bool                       `json:"started"`
+	Succeeded            bool                       `json:"succeeded"`
+	Cancelled            bool                       `json:"cancelled"`
+	InputsConsumed       int                        `json:"inputsConsumed"`
+	InputsRemaining      int                        `json:"inputsRemaining"`
+	Error                *attempts.PublicError      `json:"error,omitempty"`
 }
 
 type attemptSummaryDTO struct {
@@ -223,6 +225,8 @@ func mapCaseResults(source []attempts.CaseResult) []caseResultDTO {
 	results := make([]caseResultDTO, 0, len(source))
 	for _, result := range source {
 		results = append(results, caseResultDTO{Index: result.Index, Status: result.Status, Output: result.Output,
+			FirstDifference:    result.FirstDifference,
+			LogicHints:         result.LogicHints,
 			LexicalDiagnostics: result.LexicalDiagnostics, SyntacticDiagnostics: result.SyntacticDiagnostics,
 			SemanticDiagnostics: result.SemanticDiagnostics, RuntimeDiagnostics: result.RuntimeDiagnostics,
 			Started: result.Started, Succeeded: result.Succeeded, Cancelled: result.Cancelled,

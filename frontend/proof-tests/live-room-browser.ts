@@ -56,13 +56,13 @@ try {
   await until(()=>evaluate('document.querySelector(".cm-content").innerText==="# <3"'),'one initial comment, no duplicate on join');
   const program='var valor: numero\nleia valor\nexiba "Dobro: ${valor * 2}"';
   context=a;await source(program);context=b;await until(()=>evaluate(`document.querySelector('.cm-content').innerText===${JSON.stringify(program)}`),'CRDT code synchronized');
-  await click('Abrir painel de execução');await click('+ Adicionar entrada');
+  await click('Abrir painel de execução');await click('Adicionar entrada');
   await evaluate(`var el=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'5');el.dispatchEvent(new Event('input',{bubbles:true}));true`);
   await click('Compartilhar entradas');await until(()=>evaluate('document.querySelector(".shared-input-controls span").textContent==="Entradas compartilhadas"'),'inputs saved');
   context=a;await click('Abrir painel de execução');await until(()=>evaluate('document.querySelector("textarea")?.value==="5"'),'inputs synchronized');
   await click('▶ Executar');await until(()=>evaluate('document.querySelector(".ws-output")?.textContent==="Dobro: 10\\n"'),'A shared result');
-  context=b;await click('Saída');await until(()=>evaluate('document.querySelector(".ws-output")?.textContent==="Dobro: 10\\n"'),'B shared result');
-  await click('Código e entradas executados');assert((await evaluate('document.querySelector(".ws-snapshot").textContent')).includes('Dobro'));
+  context=b;await click('Console');await until(()=>evaluate('document.querySelector(".ws-output")?.textContent==="Dobro: 10\\n"'),'B shared result');
+  await click('Código e entradas desta saída');assert((await evaluate('document.querySelector(".execution-flow-snapshot").textContent')).includes('Dobro'));
   await evaluate('window.editorNode=document.querySelector(".cm-content"); true');
   await click('Lousa');await until(()=>evaluate('!document.querySelector(".local-board").hidden'),'board opened');assert.equal(await evaluate('document.querySelectorAll(".local-board .ws-secondary-header").length'),0);assert.equal(await evaluate('document.querySelector(".board-empty").textContent'),'A lousa está vazia');
   await evaluate('document.querySelector("[data-tool=pencil]").focus();true');
@@ -102,8 +102,8 @@ try {
   await until(()=>evaluate('document.querySelector(".chat-messages").textContent.includes("Mensagem local")'),'chat sent');await screenshot('room-chat-local');await escape();
   await click('Abrir diagnósticos');await until(()=>evaluate('document.querySelector("#tab-Diagnósticos").getAttribute("aria-selected")==="true"'),'diagnostics opened');
   assert.equal(await evaluate('document.querySelector("#execution-panel").textContent.includes("Nenhum diagnóstico")'),true);await click('Fechar diagnósticos');
-  await click('Abrir painel de execução');await click('Saída');assert.equal(await evaluate('document.querySelector(".ws-output").textContent'),'Dobro: 10\n');
-  await click('Entradas');assert.equal(await evaluate('document.querySelector(".ws-inputs textarea").value'),'5');await click('Saída');
+  await click('Abrir painel de execução');await click('Console');assert.equal(await evaluate('document.querySelector(".ws-output").textContent'),'Dobro: 10\n');
+  assert.equal(await evaluate('document.querySelector(".ws-inputs textarea").value'),'5');
   await evaluate('document.querySelector(".room-options").open=true;true');await click('Desconectar');
   await until(()=>evaluate('document.querySelector(".room-connection")?.textContent.includes("Desconectado")'),'disconnect');
   // Keep the same replica; merge offline changes instead of replacing accepted code.
@@ -111,8 +111,8 @@ try {
   await click('Reconectar');await until(()=>evaluate('Array.from(document.querySelectorAll(".room-options span")).some(e=>e.textContent==="Conectado")'),'reconnect');
   context=a;await until(()=>evaluate('document.querySelector(".cm-content").innerText.includes("edição offline á 😀")'),'offline converged');
   // Two local input drafts, then a conflict; the loser retains its text.
-  await click('Entradas');await evaluate(`var el=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'8');el.dispatchEvent(new Event('input',{bubbles:true}));true`);
-  context=b;await click('Entradas');await evaluate(`var el=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'9');el.dispatchEvent(new Event('input',{bubbles:true}));true`);
+  await click('Console');await evaluate(`var el=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'8');el.dispatchEvent(new Event('input',{bubbles:true}));true`);
+  context=b;await click('Console');await evaluate(`var el=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'9');el.dispatchEvent(new Event('input',{bubbles:true}));true`);
   context=a;await click('Compartilhar entradas');context=b;await click('Compartilhar entradas');await until(()=>evaluate('document.querySelector(".shared-input-controls").textContent.includes("rascunho foi preservado")'),'input conflict');
   assert.equal(await evaluate('document.querySelector("textarea").value'),'9');await click('Descartar rascunho e recarregar entradas');await until(()=>evaluate('document.querySelector("textarea").value==="8"'),'reload shared inputs');
   await click('Fechar painel de execução');

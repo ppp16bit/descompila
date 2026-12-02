@@ -2,7 +2,16 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { LayoutGeometry, LayoutNode, PanelId } from './model';
 import { computeMotionLayout, mixWeights, panelIds, visibilityWeights, workspaceHeight, type PanelWeights } from './motion';
 
-type Target = { tree: LayoutNode; axes: string; hidden: string; width: number; height: number; header: string; footer: string };
+type Target = {
+  tree: LayoutNode;
+  axes: string;
+  hidden: string;
+  width: number;
+  height: number;
+  header: string;
+  footer: string;
+  contextWidth?: number;
+};
 
 function splitAxes(node: LayoutNode): string {
   return node.kind === 'panel' ? '' : (node.axis === 'horizontal' ? 'h' : 'v') + splitAxes(node.first) + splitAxes(node.second);
@@ -24,13 +33,19 @@ export function useLayoutMotion(root: RefObject<HTMLDivElement | null>, tree: La
     if (frame.current !== null) cancelAnimationFrame(frame.current);
     frame.current = null;
     fade.current?.cancel(); fade.current = null;
-    if (root.current) root.current.dataset.layoutAnimating = 'false';
+    if (root.current) {
+      root.current.dataset.layoutAnimating = 'false';
+      root.current.removeAttribute('data-context-sliding');
+      root.current.style.removeProperty('--dock-context-slide-width');
+    }
   }
 
   useLayoutEffect(() => {
     const element = root.current!;
     const before = previous.current;
-    const target: Target = { tree, axes, hidden: hiddenKey, ...size, header, footer };
+    const target: Target = {
+      tree, axes, hidden: hiddenKey, ...size, header, footer, contextWidth: geometry.panels.context?.width,
+    };
     const nextWeights = visibilityWeights(hidden);
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const animate = requested.current && before && size.width > 0 && size.height > 0 &&
@@ -67,6 +82,11 @@ export function useLayoutMotion(root: RefObject<HTMLDivElement | null>, tree: La
     }
 
     const startWeights = { ...weights.current };
+    const contextWidth = target.contextWidth ?? before.contextWidth;
+    if (startWeights.context !== nextWeights.context && contextWidth !== undefined) {
+      element.dataset.contextSliding = 'true';
+      element.style.setProperty('--dock-context-slide-width', `${contextWidth}px`);
+    }
     const start = performance.now();
     element.dataset.layoutAnimating = 'true';
     function draw(time: number) {
@@ -76,7 +96,7 @@ export function useLayoutMotion(root: RefObject<HTMLDivElement | null>, tree: La
       const height = workspaceHeight(projectedTree, values, size.height, narrow);
       apply(computeMotionLayout(projectedTree, values, size.width, height), values);
       if (progress < 1) frame.current = requestAnimationFrame(draw);
-      else { frame.current = null; weights.current = nextWeights; apply(geometry, nextWeights); element.dataset.layoutAnimating = 'false'; }
+      else finish.current();
     }
     draw(start);
   }, [tree, narrow, hiddenKey, axes, size.width, size.height, header, footer, resizing]);

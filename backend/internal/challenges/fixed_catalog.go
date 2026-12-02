@@ -72,6 +72,9 @@ func (entry catalogEntry) validate() error {
 	if entry.Status != StatusActive && entry.Status != StatusArchived {
 		return errors.New("status must be active or archived")
 	}
+	if entry.Difficulty != DifficultyEasy && entry.Difficulty != DifficultyMedium && entry.Difficulty != DifficultyHard {
+		return errors.New("difficulty must be easy, medium or hard")
+	}
 	if len(entry.InitialSource) > execution.MaxSourceBytes {
 		return errors.New("initial source exceeds the execution limit")
 	}
@@ -112,10 +115,10 @@ func syncCatalogEntry(ctx context.Context, tx *sql.Tx, entry catalogEntry, now t
 	casesMatch := slices.EqualFunc(current.TestCases, entry.TestCases, func(previous, next TestCase) bool {
 		return previous.ExpectedOutput == next.ExpectedOutput && slices.Equal(previous.Inputs, next.Inputs)
 	})
-	if !casesMatch || current.Title != entry.Title || current.Description != entry.Description ||
+	if !casesMatch || current.Title != entry.Title || current.Difficulty != entry.Difficulty || current.Description != entry.Description ||
 		current.InitialSource != entry.InitialSource || current.Status != entry.Status {
-		if _, err := tx.ExecContext(ctx, `UPDATE challenges SET title = ?, description = ?, initial_source = ?,
-            status = ?, updated_at = ? WHERE id = ?`, entry.Title, entry.Description, entry.InitialSource,
+		if _, err := tx.ExecContext(ctx, `UPDATE challenges SET title = ?, difficulty = ?, description = ?, initial_source = ?,
+            status = ?, updated_at = ? WHERE id = ?`, entry.Title, entry.Difficulty, entry.Description, entry.InitialSource,
 			entry.Status, formatTime(now), id); err != nil {
 			return err
 		}

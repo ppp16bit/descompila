@@ -1,9 +1,9 @@
-/* The room dialog owns its styles in both workspace routes. */
-.workspace-app .challenge-dialog:has(.room-form) {
+/* Shared dialog surface for room entry and attachments. */
+.workspace-app .challenge-dialog:has(> .room-form, > .room-attachments-dialog) {
   box-sizing:border-box;
   width:min(420px,calc(100vw - 32px));
   max-width:none;
-  max-height:calc(100dvh - 32px);
+  max-height:var(--room-dialog-max-height, calc(100dvh - 32px));
   margin:auto;
   padding:0;
   border:1px solid var(--ws-border,#44443b);
@@ -17,9 +17,9 @@
   scrollbar-width:thin;
   scrollbar-color:var(--ws-border) transparent;
 }
-.workspace-app .challenge-dialog:has(.room-form)::backdrop { background:#111111b8; }
-.workspace-app .challenge-dialog:has(.room-form)[open] { animation:room-entry-appear 140ms ease-out; }
-.workspace-app .challenge-dialog:has(.room-form) > header {
+.workspace-app .challenge-dialog:has(> .room-form, > .room-attachments-dialog)::backdrop { background:#111111b8; }
+.workspace-app .challenge-dialog:has(> .room-form, > .room-attachments-dialog)[open] { animation:room-entry-appear 140ms ease-out; }
+.workspace-app .challenge-dialog:has(> .room-form, > .room-attachments-dialog) > header {
   display:flex;
   align-items:center;
   justify-content:space-between;
@@ -28,12 +28,12 @@
   padding:16px 20px;
   border-bottom:1px solid var(--ws-border);
 }
-.workspace-app .challenge-dialog:has(.room-form) > header h2 {
+.workspace-app .challenge-dialog:has(> .room-form, > .room-attachments-dialog) > header h2 {
   margin:0;
   font:400 23px/1.2 Georgia,'Times New Roman',serif;
   letter-spacing:-.4px;
 }
-.workspace-app .challenge-dialog:has(.room-form) > header button {
+.workspace-app .challenge-dialog:has(> .room-form, > .room-attachments-dialog) > header button {
   display:grid;
   place-items:center;
   flex:none;
@@ -47,7 +47,7 @@
   color:var(--ws-muted);
   font:24px/1 var(--ws-mono);
 }
-.workspace-app .challenge-dialog:has(.room-form) > header button:hover { background:#c2c2b009; color:var(--ws-text); }
+.workspace-app .challenge-dialog:has(> .room-form, > .room-attachments-dialog) > header button:hover { background:#c2c2b009; color:var(--ws-text); }
 .workspace-app .challenge-dialog .room-form { display:grid; gap:16px; margin:0; padding:20px; }
 .workspace-app .challenge-dialog .room-form label { display:grid; gap:7px; color:var(--ws-muted); font-size:12px; }
 .workspace-app .challenge-dialog .room-form input,
@@ -67,7 +67,7 @@
 .workspace-app .challenge-dialog .room-form input::placeholder { color:var(--ws-muted); }
 .workspace-app .challenge-dialog .room-form input:focus,
 .workspace-app .challenge-dialog .room-form select:focus { border-color:var(--ws-accent); }
-.workspace-app .challenge-dialog:has(.room-form) :focus-visible { outline:2px solid var(--ws-accent); outline-offset:3px; }
+.workspace-app .challenge-dialog:has(> .room-form, > .room-attachments-dialog) :focus-visible { outline:2px solid var(--ws-accent); outline-offset:3px; }
 .workspace-app .challenge-dialog .room-form > button {
   display:flex;
   align-items:center;
@@ -105,10 +105,10 @@
 }
 @keyframes room-entry-appear { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
 @media(max-width:480px) {
-  .workspace-app .challenge-dialog:has(.room-form) > header { min-height:60px; padding:14px 16px; }
+  .workspace-app .challenge-dialog:has(> .room-form, > .room-attachments-dialog) > header { min-height:60px; padding:14px 16px; }
   .workspace-app .challenge-dialog .room-form { padding:16px; }
 }
 @media(prefers-reduced-motion:reduce) {
-  .workspace-app .challenge-dialog:has(.room-form)[open] { animation:none; }
+  .workspace-app .challenge-dialog:has(> .room-form, > .room-attachments-dialog)[open] { animation:none; }
   .workspace-app .challenge-dialog .room-form > button { transition:none; }
 }

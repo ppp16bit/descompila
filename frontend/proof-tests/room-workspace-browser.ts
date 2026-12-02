@@ -70,8 +70,8 @@ try {
   // This does not provide room data or replace HTTP/WebSocket transport.
   await send('script.addPreloadScript', {functionDeclaration: `()=>{const Native=window.WebSocket;window.roomTestSockets=[];window.WebSocket=class extends Native{constructor(...args){super(...args);if(String(args[0]).includes('/api/rooms-sync/'))window.roomTestSockets.push(this);}};}`});
   evaluate = async expression => {const result = await send('script.evaluate', {expression, target: {context}, awaitPromise: true}); if (result.type === 'exception') throw Error(expression + '\n' + JSON.stringify(result)); return result.result.value;};
-  async function click(label: string) {
-    const controls = `Array.from((Array.from(document.querySelectorAll('dialog[open]')).at(-1)??document).querySelectorAll('button,a,summary'))`;
+  async function click(label: string, scope?: string) {
+    const controls = scope ? `Array.from(document.querySelector(${JSON.stringify(scope)})?.querySelectorAll('button') ?? [])` : `Array.from((Array.from(document.querySelectorAll('dialog[open]')).at(-1)??document).querySelectorAll('button,a,summary'))`;
     const element = `(${controls}.find(el=>el.getAttribute('aria-label')===${JSON.stringify(label)})??${controls}.find(el=>el.textContent.trim()===${JSON.stringify(label)}))`;
     await until(() => evaluate(`Boolean(${element})`), 'control ' + label);
     await evaluate(`(${element}).click();true`);
@@ -98,7 +98,7 @@ try {
   await mkdir(join(frontend, '.taste-skill'), {recursive: true});
   const userA = await send('browser.createUserContext', {}), userB = await send('browser.createUserContext', {});
   const a = await openWorkspace(userA.userContext);
-  await click('Sala ao vivo'); await click('Criar sala');
+  await click('Sala'); await click('Criar sala');
   await field('Seu nome', 'Pedro'); await field('Identificação visual', 'professor'); await click('Criar sala');
   await until(() => evaluate('document.querySelector(".room-code")?.textContent'), 'created real room');
   const code = await evaluate('document.querySelector(".room-code").textContent');
@@ -108,12 +108,10 @@ try {
   assert.equal(observerResponse.status, 200); const observer = await observerResponse.json(); memberships.push(observer);
   async function acceptedSource() {const response = await fetch(`${api}/api/rooms/${observer.roomId}`, {headers: {Authorization: `Bearer ${observer.resumeToken}`}}); assert.equal(response.status, 200); return (await response.json()).source;}
   const b = await openWorkspace(userB.userContext);
-  await click('Sala ao vivo'); await click('Entrar com um código'); await field('Seu nome', 'Ana'); await field('Código da sala', code); await click('Entrar');
+  await click('Sala'); await click('Entrar com um código'); await field('Seu nome', 'Ana'); await field('Código da sala', code); await click('Entrar');
   await until(() => evaluate('document.querySelector(".room-connection-dot[role=status]")?.getAttribute("aria-label")==="Conectado"'), 'second participant connected');
-  await click('Participantes'); await until(() => evaluate('document.querySelector(".room-participants")?.textContent.includes("Pedro")'), 'real participant list');
-  assert((await evaluate('document.querySelector(".room-participants").textContent')).includes('Você'));
-  assert.equal(await evaluate('document.querySelectorAll(".room-participants .avatar,.room-participants .participant-avatar").length'), 0);
-  await click('Participantes');
+  await until(() => evaluate('document.querySelector(".room-sidebar-participants .room-participant-creator")?.closest("li")?.textContent.includes("Pedro")'), 'creator appears in the real participant list');
+  assert((await evaluate('document.querySelector(".room-sidebar-participants").textContent')).includes('Você'));
   const program = 'var valor: numero\nleia valor\nexiba "Dobro: ${valor * 2}"\n# acentuação e combinação é 😀';
   context = a; await source(program);
   context = b; await until(async () => await editorText() === program && await acceptedSource() === program, 'Yjs/CodeMirror and Go converge');
@@ -145,7 +143,6 @@ try {
   await send('input.performActions', {context, actions: [{type: 'key', id: 'remote-cursor', actions: [{type: 'keyDown', value: '\uE009'}, {type: 'keyDown', value: '\uE010'}, {type: 'keyUp', value: '\uE010'}, {type: 'keyUp', value: '\uE009'}]}]});
   context = a; await evaluate('document.querySelector(".cm-content").focus();true');
   await send('input.performActions', {context, actions: [{type: 'key', id: 'local-cursor', actions: [{type: 'keyDown', value: '\uE009'}, {type: 'keyDown', value: '\uE011'}, {type: 'keyUp', value: '\uE011'}, {type: 'keyUp', value: '\uE009'}]}]});
-  await click('Participantes');
   await until(() => evaluate('document.querySelector("button[aria-label=\\"Ir para o cursor de Ana\\"]")?.disabled===false'), 'remote canonical cursor available');
   await click('Ir para o cursor de Ana');
   await until(() => evaluate('document.activeElement===document.querySelector(".cm-content")'), 'participant jump focuses editor');
@@ -175,14 +172,14 @@ try {
   // A third genuine provider advertises another cursor on the same first line.
   // Badges must consume distinct free-space slots rather than covering each other.
   const userC=await send('browser.createUserContext',{}),c=await openWorkspace(userC.userContext);
-  await click('Sala ao vivo');await click('Entrar com um código');await field('Seu nome','Bia');await field('Código da sala',code);await click('Entrar');
+  await click('Sala');await click('Entrar com um código');await field('Seu nome','Bia');await field('Código da sala',code);await click('Entrar');
   await until(()=>evaluate('document.querySelector(".room-connection-dot[role=status]")?.getAttribute("aria-label")==="Conectado"'),'third participant connected');
   await until(async()=>await editorText()===program,'third provider receives existing source');await moveCursorToFirstLine();
   context=a;
   await until(async()=>{const ana=await remoteMetrics('Ana'),bia=await remoteMetrics('Bia');return ana?.placement==='line-end'&&bia?.placement==='line-end'&&ana.opacity==='1'&&bia.opacity==='1'&&(ana.label.right+4<=bia.label.left||bia.label.right+4<=ana.label.left);},'same-line badges do not overlap');
   for(const name of ['Ana','Bia']){const value=await remoteMetrics(name);assert.ok(value.label.left>=value.codeRight+8);assert.ok(value.label.right<=value.viewport.right-5);}
   assert.equal(await lineGeometry(),linesBeforePresence,'two remote badges preserve code geometry');await screenshot('remote-cursor-two-participants');
-  context=c;await click('Menu da sala');await click('Sair da sala');await until(()=>evaluate('!document.querySelector(".live-room-header")'),'third participant leaves');
+  context=c;await click('Menu da sala');await click('Sair da sala', '.room-options');await until(()=>evaluate('!document.querySelector(".live-room-header")'),'third participant leaves');
   await send('browsingContext.close',{context:c});context=a;
   await until(async()=>!(await remoteMetrics('Bia')),'departed participant badge is removed');
 
@@ -210,20 +207,20 @@ try {
   assert.equal(await evaluate('document.querySelectorAll("dialog[open]").length'), 0, 'copy feedback never opens a dialog');
 
   // Share the input through the existing API and execute the same immutable snapshot.
-  await click('Abrir console'); await click('Entradas'); await click('+ Adicionar entrada'); await field('Entrada 1', '5');
+  await click('Abrir console'); await click('Console'); await click('Adicionar entrada'); await field('Entrada 1', '5');
   await click('Compartilhar entradas'); await until(() => evaluate('document.querySelector(".shared-input-controls")?.textContent.includes("Entradas compartilhadas")'), 'shared input saved');
-  context = a; await click('Abrir console'); await click('Entradas');
+  context = a; await click('Abrir console'); await click('Console');
   await until(() => evaluate('document.querySelector(".ws-inputs textarea")?.value==="5"'), 'other participant receives inputs');
   await until(() => evaluate('!Array.from(document.querySelectorAll("button")).find(el=>el.textContent.trim()==="Executar")?.disabled'), 'execute is enabled');
-  await click('Executar'); await click('Saída');
+  await click('Executar'); await click('Console');
   await until(() => evaluate('document.querySelector(".ws-output")?.textContent==="Dobro: 10\\n"'), 'shared output on A');
-  context = b; await click('Saída'); await until(() => evaluate('document.querySelector(".ws-output")?.textContent==="Dobro: 10\\n"'), 'same shared output on B');
-  await click('Código e entradas executados'); assert((await evaluate('document.querySelector(".ws-snapshot").textContent')).includes(program));
+  context = b; await click('Console'); await until(() => evaluate('document.querySelector(".ws-output")?.textContent==="Dobro: 10\\n"'), 'same shared output on B');
+  await click('Código e entradas desta saída'); assert((await evaluate('document.querySelector(".execution-flow-snapshot").textContent')).includes(program));
   const after = program + '\n# código alterado depois da execução';
   context = a; await source(after);
-  context = b; await until(() => evaluate('document.body.innerText.includes("O código mudou após esta execução")'), 'stale execution banner from remote edit');
+  context = b; await until(() => evaluate('document.querySelector(".execution-flow-stale")?.textContent.includes("O código mudou")'), 'stale execution notice from remote edit');
   assert.equal(await evaluate('document.querySelector(".ws-output").textContent'), 'Dobro: 10\n', 'editing preserves completed output');
-  assert.equal(await evaluate('document.querySelector(".ws-snapshot pre").textContent'), program, 'snapshot remains the executed code');
+  assert.equal(await evaluate('document.querySelector(".execution-flow-snapshot-content pre").textContent'), program, 'snapshot remains the executed code');
   console.log('PASS shared inputs, common execution, immutable snapshot and stale-result notice');
 
   // The chat remains local: exercise real keyboard submission without fabricating
@@ -250,7 +247,8 @@ try {
   await evaluate('window.roomTestSockets.at(-1).close(4001,"teste de reconexão");true');
   await until(() => evaluate('document.querySelector(".room-connection-dot[role=status]")?.getAttribute("aria-label")==="Desconectado"'), 'connection state changes');
   const offline = after + '\n# edição offline preservada'; await source(offline);
-  await click('Menu da sala'); await click('Reconectar');
+  await click('Menu da sala');
+  await click('Reconectar', '.room-options');
   await until(() => evaluate('document.querySelector(".room-connection-dot[role=status]")?.getAttribute("aria-label")==="Conectado"'), 'manual reconnect');
   context = a; await until(async () => await editorText() === offline && await acceptedSource() === offline, 'offline edits converge after reconnect');
   console.log('PASS connection indicator and real reconnection without losing offline edits');
@@ -259,30 +257,39 @@ try {
   for (const width of [1280, 768, 390]) {
     await send('browsingContext.setViewport', {context, viewport: {width, height: 900}, devicePixelRatio: 1});
     await until(() => evaluate('document.documentElement.scrollWidth<=innerWidth'), 'no horizontal page overflow at ' + width);
-    if (!await evaluate('document.querySelector("aside[aria-label=\\"Sala ao vivo\\"]")?.classList.contains("is-open")')) await click('Alternar painel lateral');
+    if (!await evaluate('document.querySelector("aside[aria-label=\\"Sala\\"]")?.classList.contains("is-open")')) await click('Alternar painel lateral');
     await screenshot(String(width));
-    await click('Participantes');
-    await until(() => evaluate('document.querySelector(".room-participants")?.open'), 'participants opens at ' + width);
-    await screenshot(`participants-${width}`);
-    assert.equal(await evaluate('(()=>{const p=document.querySelector(".room-participants .room-popover").getBoundingClientRect(),b=document.querySelector("button[aria-label=\\"Ir para o cursor de Pedro\\"]"),r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return p.left>=0&&p.right<=innerWidth&&p.top>=0&&p.bottom<=innerHeight&&(b===hit||b.contains(hit))&&Array.from(document.querySelectorAll(".room-participants li")).every(row=>{const r=row.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return row===hit||row.contains(hit);});})()'), true, 'participant controls are visible and not clipped at ' + width);
-    await evaluate('document.querySelector(".room-participants summary").focus();true');
-    await send('input.performActions', {context, actions: [{type: 'key', id: 'close-participants', actions: [{type: 'keyDown', value: '\uE00C'}, {type: 'keyUp', value: '\uE00C'}]}]});
-    assert.equal(await evaluate('document.querySelector(".room-participants").open'), false, 'Escape closes participants at ' + width);
-    assert.equal(await evaluate('document.querySelector(".room-code").textContent'), code, 'Escape preserves room at ' + width);
+    await until(() => evaluate(`(() => {
+      const list = document.querySelector('.room-sidebar-participants');
+      const row = list?.querySelector('.room-participant-creator')?.closest('li');
+      if (!row) return false;
+      const { left, right } = row.getBoundingClientRect();
+      const bounds = list.closest('.context-scroll').getBoundingClientRect();
+      return left >= bounds.left && right <= bounds.right && list.scrollWidth <= list.clientWidth + 1;
+    })()`), 'inline room roster fits at ' + width);
     await click('Menu da sala');
-    await until(() => evaluate('document.querySelector(".room-options")?.open'), 'room menu opens at ' + width);
+    await until(() => evaluate(`(() => {
+      const menu = document.querySelector('.room-options[open] .room-popover');
+      if (!menu) return false;
+      const { left, right, top, bottom } = menu.getBoundingClientRect();
+      return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight
+        && [...menu.querySelectorAll('button')].every(button => {
+          const rect = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+        });
+    })()`), 'room menu controls are reachable at ' + width);
     await screenshot(`menu-${width}`);
-    assert.equal(await evaluate('(()=>{const p=document.querySelector(".room-options .room-popover").getBoundingClientRect(),b=Array.from(document.querySelectorAll(".room-options button")).find(el=>el.textContent.trim()==="Reconectar"),r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return p.left>=0&&p.right<=innerWidth&&p.top>=0&&p.bottom<=innerHeight&&(b===hit||b.contains(hit))&&Array.from(document.querySelectorAll(".room-options button")).every(button=>{const r=button.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return button===hit||button.contains(hit);});})()'), true, 'room menu controls are visible and not clipped at ' + width);
     await evaluate('document.querySelector(".room-options summary").focus();true');
     await send('input.performActions', {context, actions: [{type: 'key', id: 'close-room-menu', actions: [{type: 'keyDown', value: '\uE00C'}, {type: 'keyUp', value: '\uE00C'}]}]});
     assert.equal(await evaluate('document.querySelector(".room-options").open'), false, 'Escape closes room menu at ' + width);
-    assert.equal(await evaluate('document.querySelector(".room-code").textContent'), code, 'Escape preserves room after closing menu at ' + width);
+    assert.equal(await evaluate('document.querySelector(".room-code").textContent'), code, 'Escape preserves room at ' + width);
   }
   await send('browsingContext.setViewport', {context, viewport: {width: 1280, height: 900}, devicePixelRatio: 1});
-  await click('Menu da sala'); await click('Sair da sala');
+  await click('Menu da sala');
+  await click('Sair da sala', '.room-options');
   await until(() => evaluate('!document.querySelector(".live-room-header")'), 'leave removes participation');
-  context = a; await click('Participantes');
-  await until(() => evaluate('!document.querySelector(".room-participants")?.textContent.includes("Ana")'), 'other client sees leave');
+  context = a;
+  await until(() => evaluate('!document.querySelector(".room-sidebar-participants")?.textContent.includes("Ana")'), 'other client sees leave');
   console.log('PASS leave and responsive 1280/768/390; screenshots in .taste-skill/room-workspace-*.png');
   await send('session.end', {});
 } finally {

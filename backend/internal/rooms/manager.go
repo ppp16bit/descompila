@@ -49,15 +49,19 @@ type Participant struct {
 	Name         string
 	Color        string
 	Connected    bool
+	InVoice      bool
 	ConnectionID string
 	UserID       string
+	IsCreator    bool
 }
 
 type Snapshot struct {
 	Identity
-	Record       Record
-	Participants []Participant
-	Source       string
+	Record             Record
+	Participants       []Participant
+	Attachments        []Attachment
+	AttachmentCapacity AttachmentCapacity
+	Source             string
 }
 type member struct {
 	id, name, color string
@@ -73,6 +77,7 @@ type member struct {
 type room struct {
 	identity        Identity
 	record          Record
+	guestCreatorID  string
 	lastSource      string
 	doc             *Document
 	members         map[string]*member
@@ -86,6 +91,9 @@ type room struct {
 	messageBytes    int
 	messagesChanged chan struct{}
 	board           Board
+	attachments     []attachmentEntry
+	attachmentBytes int
+	voice           map[string]*VoicePeer
 }
 
 type Connection struct {
@@ -106,6 +114,8 @@ type Manager struct {
 	done             chan struct{}
 	sockets          sync.WaitGroup
 	connections      int
+	voiceSockets     int
+	attachmentBytes  int
 	workers          sync.WaitGroup
 	activeExecutions int
 	executionBudget  *execution.Budget
@@ -153,35 +163,53 @@ func (m *Manager) Create() (Identity, error) {
 }
 
 func (m *Manager) CreateRoom(ctx context.Context, ownerID string, options CreateOptions) (Identity, error) {
+	identity, _, err := m.createRoom(ctx, ownerID, options, nil)
+	return identity, err
+}
+
+func (m *Manager) CreateJoinedRoom(ctx context.Context, ownerID string, options CreateOptions, name, sessionToken string, checkSession func() error) (Identity, Membership, error) {
+	name, err := participantName(name)
+	if err != nil {
+		return Identity{}, Membership{}, err
+	}
+	return m.createRoom(ctx, ownerID, options, &roomAdmission{name, sessionToken, checkSession})
+}
+
+type roomAdmission struct {
+	name, sessionToken string
+	checkSession       func() error
+}
+
+func (m *Manager) createRoom(ctx context.Context, ownerID string, options CreateOptions, creator *roomAdmission) (Identity, Membership, error) {
 	title, err := validateTitle(options.Title)
 	if err != nil {
-		return Identity{}, err
+		return Identity{}, Membership{}, err
 	}
 	record := Record{Title: title, OwnerUserID: ownerID, State: "open"}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepLocked(m.now())
 	if m.stopped {
-		return Identity{}, ErrUnavailable
+		return Identity{}, Membership{}, ErrUnavailable
 	}
 	if err := ctx.Err(); err != nil {
-		return Identity{}, err
+		return Identity{}, Membership{}, err
 	}
 	if len(m.rooms) >= MaxRooms {
-		return Identity{}, ErrLimit
+		return Identity{}, Membership{}, ErrLimit
 	}
 	for tries := 0; tries < 32; tries++ {
 		id, err := randomID(16)
 		if err != nil {
-			return Identity{}, err
+			return Identity{}, Membership{}, err
 		}
 		code, err := randomID(6)
 		if err != nil {
-			return Identity{}, err
+			return Identity{}, Membership{}, err
 		}
 		instance, err := randomID(16)
 		if err != nil {
-			return Identity{}, err
+			return Identity{}, Membership{}, err
 		}
 		code = strings.ToUpper(code)
 		if m.rooms[id] != nil || m.codes[code] != "" {
@@ -189,11 +217,23 @@ func (m *Manager) CreateRoom(ctx context.Context, ownerID string, options Create
 		}
 		identity := Identity{id, code, instance}
 		record.ID, record.InstanceID, record.CreatedAt = id, instance, m.now().UTC()
-		m.rooms[id] = &room{identity: identity, record: record, doc: NewDocument(), members: map[string]*member{}, emptyAt: m.now(), messagesChanged: make(chan struct{})}
+		created := &room{identity: identity, record: record, doc: NewDocument(), members: map[string]*member{}, emptyAt: m.now(), messagesChanged: make(chan struct{})}
+		var membership Membership
+		if creator != nil {
+			membership, err = m.joinLocked(created, creator.name, ownerID, creator.sessionToken, creator.checkSession)
+			if err != nil {
+				created.doc.Close()
+				return Identity{}, Membership{}, err
+			}
+			if ownerID == "" {
+				created.guestCreatorID = membership.ParticipantID
+			}
+		}
+		m.rooms[id] = created
 		m.codes[code] = id
-		return identity, nil
+		return identity, membership, nil
 	}
-	return Identity{}, ErrUnavailable
+	return Identity{}, Membership{}, ErrUnavailable
 }
 
 func (m *Manager) Join(code, name string) (Membership, error) {
@@ -209,10 +249,18 @@ func (m *Manager) JoinAccount(code, userID, name, sessionToken string, checkSess
 	return m.join(code, name, userID, sessionToken, checkSession)
 }
 
-func (m *Manager) join(code, name, userID, sessionToken string, checkSession func() error) (Membership, error) {
+func participantName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 100 {
-		return Membership{}, ErrName
+		return "", ErrName
+	}
+	return name, nil
+}
+
+func (m *Manager) join(code, name, userID, sessionToken string, checkSession func() error) (Membership, error) {
+	name, err := participantName(name)
+	if err != nil {
+		return Membership{}, err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -227,6 +275,10 @@ func (m *Manager) join(code, name, userID, sessionToken string, checkSession fun
 	if r.record.State != "open" {
 		return Membership{}, ErrClosed
 	}
+	return m.joinLocked(r, name, userID, sessionToken, checkSession)
+}
+
+func (m *Manager) joinLocked(r *room, name, userID, sessionToken string, checkSession func() error) (Membership, error) {
 	var previous *member
 	if userID != "" {
 		for _, existing := range r.members {
@@ -318,6 +370,17 @@ func (m *Manager) accountMemberLocked(id, token, userID string) (*room, *member,
 	return r, p, nil
 }
 
+func (m *Manager) openAccountMemberLocked(id, token, userID string) (*room, *member, error) {
+	r, p, err := m.accountMemberLocked(id, token, userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if r.record.State != "open" {
+		return nil, nil, ErrClosed
+	}
+	return r, p, nil
+}
+
 func (m *Manager) authorizedLocked(id, token string) (*room, *member, error) {
 	r, member, err := m.credentialLocked(id, token)
 	if err != nil {
@@ -350,7 +413,7 @@ func (m *Manager) Get(id, token string) (Snapshot, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepLocked(m.now())
-	r, _, err := m.credentialLocked(id, token)
+	r, actor, err := m.credentialLocked(id, token)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -362,13 +425,22 @@ func (m *Manager) Get(id, token string) (Snapshot, error) {
 			connection = p.current.ID
 		}
 		participants = append(participants, Participant{ID: p.id, Name: p.name, Color: p.color,
-			Connected: connected, ConnectionID: connection, UserID: p.userID})
+			Connected: connected, InVoice: r.voice[p.id] != nil, ConnectionID: connection,
+			UserID: p.userID, IsCreator: isRoomCreator(r, p)})
 	}
-	source := r.lastSource
+	state := Snapshot{
+		Identity: r.identity, Record: copyRecord(r.record), Participants: participants,
+		Attachments: roomAttachments(r, actor), Source: r.lastSource,
+	}
 	if r.record.State == "open" {
-		source, err = r.doc.Source()
+		state.Source, err = r.doc.Source()
+		state.AttachmentCapacity = r.attachmentCapacity()
 	}
-	return Snapshot{Identity: r.identity, Record: copyRecord(r.record), Participants: participants, Source: source}, err
+	return state, err
+}
+
+func isRoomCreator(r *room, p *member) bool {
+	return p.id == r.guestCreatorID || (p.userID != "" && p.userID == r.record.OwnerUserID)
 }
 
 func (m *Manager) Connect(id, token string, clientID uint64) (*Connection, error) {
@@ -468,6 +540,10 @@ func (m *Manager) LeaveSession(token string) {
 }
 
 func removeMember(r *room, p *member) {
+	if peer := r.voice[p.id]; peer != nil {
+		dropVoicePeer(r, peer, false)
+		publishVoiceRoster(r)
+	}
 	if p.current != nil {
 		r.doc.Remove(p.current.Peer)
 	}
@@ -485,6 +561,8 @@ func (m *Manager) leaveLocked(r *room, p *member) {
 }
 
 func (m *Manager) discardLocked(r *room, reason string) {
+	m.releaseRoomAttachments(r)
+	closeVoiceCall(r)
 	notifyMessagesLocked(r)
 	cancelExecution(r, reason)
 	r.doc.Close()

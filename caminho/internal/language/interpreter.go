@@ -79,30 +79,68 @@ func (e *HostError) Unwrap() error { return e.Err }
 // Run performs the complete source pipeline. No execution callback is invoked
 // unless lexical, syntactic, and semantic validation all succeed.
 func Run(ctx context.Context, source string, host Host) ExecutionResult {
-	tokens, lexicalDiagnostics := Lex(source)
-	program, syntacticDiagnostics := Parse(tokens)
-	result := ExecutionResult{
-		Program:              program,
-		LexicalDiagnostics:   lexicalDiagnostics,
-		SyntacticDiagnostics: syntacticDiagnostics,
-	}
-	if len(lexicalDiagnostics) != 0 ||
-		len(syntacticDiagnostics) != 0 ||
-		program == nil ||
-		!program.Valid {
+	result, _ := parseSource(source, nil)
+	if !result.hasValidSyntax() {
 		return result
 	}
-
-	result.SemanticDiagnostics = Analyze(program)
+	result.SemanticDiagnostics = Analyze(result.Program)
 	if len(result.SemanticDiagnostics) != 0 {
 		return result
 	}
 
-	execution := Execute(ctx, program, host)
+	execution := Execute(ctx, result.Program, host)
 	execution.LexicalDiagnostics = result.LexicalDiagnostics
 	execution.SyntacticDiagnostics = result.SyntacticDiagnostics
 	execution.SemanticDiagnostics = result.SemanticDiagnostics
 	return execution
+}
+
+// SourceCheck keeps the parsed program and the diagnostics shown in the editor.
+type SourceCheck struct {
+	Program              *Program
+	LexicalDiagnostics   []SourceDiagnostic
+	SyntacticDiagnostics []SourceDiagnostic
+	SemanticDiagnostics  []SourceDiagnostic
+}
+
+// Check reports static editor diagnostics, including errors in commands
+// recovered from an incomplete program.
+func Check(source string) SourceCheck {
+	hints := make(diagnosticHints)
+	result, missingBlockColons := parseSource(source, hints)
+	if result.hasValidSyntax() {
+		result.SemanticDiagnostics = analyzeProgramStatements(result.Program.Statements, nil, hints)
+	} else if result.Program != nil {
+		result.SemanticDiagnostics = analyzeRecoveredStatements(
+			result.Program.Statements, result.LexicalDiagnostics, result.SyntacticDiagnostics, missingBlockColons, hints,
+		)
+	}
+
+	return SourceCheck{
+		Program:              result.Program,
+		LexicalDiagnostics:   sourceDiagnostics(result.LexicalDiagnostics, hints),
+		SyntacticDiagnostics: sourceDiagnostics(result.SyntacticDiagnostics, hints),
+		SemanticDiagnostics:  sourceDiagnostics(result.SemanticDiagnostics, hints),
+	}
+}
+
+func parseSource(source string, hints diagnosticHints) (ExecutionResult, map[int]struct{}) {
+	lexer := NewLexer(source)
+	lexer.hints = hints
+	tokens, lexicalDiagnostics := lexer.ScanTokens()
+	parser := NewParser(tokens)
+	parser.hints = hints
+	program, syntacticDiagnostics := parser.ParseProgram()
+	return ExecutionResult{
+		Program:              program,
+		LexicalDiagnostics:   lexicalDiagnostics,
+		SyntacticDiagnostics: syntacticDiagnostics,
+	}, parser.missingBlockColons
+}
+
+func (r ExecutionResult) hasValidSyntax() bool {
+	return r.Program != nil && r.Program.Valid &&
+		len(r.LexicalDiagnostics) == 0 && len(r.SyntacticDiagnostics) == 0
 }
 
 // Execute traverses an AST directly. Its precondition is stronger than
@@ -507,9 +545,10 @@ func validateForLimit(value Value, position SourcePosition, label string) (float
 		return 0, runtimeError(position, fmt.Sprintf("O %s do intervalo de 'para' precisa ser um número finito.", label))
 	}
 	if math.Trunc(value.Number) != value.Number {
-		return 0, runtimeError(
+		return 0, runtimeErrorWithHint(
 			position,
 			fmt.Sprintf("O %s do intervalo de 'para' precisa ser um número inteiro, mas recebeu %s.", label, strconv.FormatFloat(value.Number, 'f', -1, 64)),
+			DiagnosticHint{Code: "fractional_for_bound", Message: "Use números sem parte decimal no início e no fim do intervalo de para.", Example: "para i em 1..3:\n    exiba i"},
 		)
 	}
 	return value.Number, nil
@@ -889,9 +928,10 @@ func (i *interpreter) executeRead(statement *ReadStatement) error {
 	}
 	value, err := convertInputValue(input, variable.Type)
 	if err != nil {
-		return runtimeError(
+		return runtimeErrorWithHint(
 			position,
 			fmt.Sprintf("A entrada recebida para a variável %q não é válida para o tipo %s: %v.", variable.Name, variable.Type, err),
+			inputTypeHint(variable.Type),
 		)
 	}
 	if err := i.checkContext(position); err != nil {
@@ -1148,7 +1188,9 @@ func (i *interpreter) applyBinary(operator Token, left, right Value, position So
 			return Value{}, runtimeBinaryTypeError(position, operator, TypeNumber, left.Type, right.Type)
 		}
 		if operator.Type == TokenSlash && right.Number == 0 {
-			return Value{}, runtimeError(position, "Não é possível dividir um número por zero.")
+			return Value{}, runtimeErrorWithHint(position, "Não é possível dividir um número por zero.", DiagnosticHint{
+				Code: "division_by_zero", Message: "O número depois de / precisa ser diferente de zero. Confira o valor usado antes da divisão.", Example: "var divisor = 2\nexiba 10 / divisor",
+			})
 		}
 		var number float64
 		switch operator.Type {
@@ -1410,14 +1452,33 @@ func operationOf(hostFailure *HostError) string {
 }
 
 func runtimeError(position SourcePosition, message string) error {
+	return runtimeErrorWithHint(position, message, DiagnosticHint{})
+}
+
+func runtimeErrorWithHint(position SourcePosition, message string, hint DiagnosticHint) error {
 	if position.Line < 1 || position.Column < 1 {
 		position = SourcePosition{Line: 1, Column: 1}
 	}
-	return &runtimeFailure{diagnostic: Diagnostic{
+	issue := Diagnostic{
 		Message: message,
 		Line:    position.Line,
 		Column:  position.Column,
-	}}
+	}
+	if hint.Code != "" {
+		issue.Hint = &hint
+	}
+	return &runtimeFailure{diagnostic: issue}
+}
+
+func inputTypeHint(kind TypeName) DiagnosticHint {
+	switch kind {
+	case TypeNumber:
+		return DiagnosticHint{Code: "invalid_number_input", Message: "Digite um número. Para decimais, use ponto no lugar de vírgula.", Example: "12.5"}
+	case TypeLogical:
+		return DiagnosticHint{Code: "invalid_logical_input", Message: "Digite exatamente verdadeiro ou falso, com letras minúsculas.", Example: "verdadeiro"}
+	default:
+		return DiagnosticHint{}
+	}
 }
 
 func unsupportedStatement(name string, position SourcePosition) error {

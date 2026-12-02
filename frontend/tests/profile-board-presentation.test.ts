@@ -26,7 +26,7 @@ test('estatísticas da conta mostram indicadores indisponíveis enquanto a consu
  expect(html).toContain('Carregando progresso…');
  expect(html).not.toContain('profile-activity');expect(html).not.toContain('Atividade');
  const content=html.replace(/<[^>]*>/g,'');
- expect(content).not.toMatch(/\d/);expect(content).not.toMatch(/Fácil|Médio|Difícil/);
+ expect(content).not.toMatch(/\d/);expect(content).toContain('Fácil');expect(content).toContain('Médio');expect(content).toContain('Difícil');
 });
 test('foto aceita os formatos locais previstos até o limite exato de 2 MiB',()=>{
  const limit=2*1024*1024;

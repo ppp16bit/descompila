@@ -1,0 +1,17 @@
+.board-file-input { display:none; }
+.workspace-app .local-board .board-upload { position:absolute; left:50%; transform:translateX(-50%); display:grid; border:1px solid var(--ws-border); border-radius:10px; background:var(--ws-surface); font-size:13px; top:72px; width:min(320px,calc(100% - 24px)); max-height:calc(100% - 130px); overflow:auto; padding:12px; gap:12px; color:var(--ws-text); box-shadow:0 10px 24px #0003; }
+.board-popover-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.workspace-app .board-popover-heading > button { padding:4px; min-height:30px; display:grid; place-items:center; }
+.workspace-app .board-file-choice { display:flex; align-items:center; gap:10px; padding:10px; border:1px solid var(--ws-border); border-radius:8px; background:var(--ws-bg); color:var(--ws-text); }
+.board-file-choice > span:nth-child(2) { display:grid; gap:3px; text-align:left; }
+.board-file-choice > span:last-child { margin-left:auto; color:var(--ws-muted); }
+.board-file-choice small { display:block; font-size:11px; color:var(--ws-muted); }
+.board-file-symbol { flex:none; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:3px; width:40px; height:44px; color:var(--ws-accent); background:var(--ws-raised); border-radius:6px; }
+.board-file-symbol small { font:9px var(--ws-mono); letter-spacing:.05em; }
+.board-link-form { display:flex; align-items:end; gap:6px; }
+.board-link-form label { flex:1; min-width:0; display:grid; gap:5px; font-size:11px; color:var(--ws-muted); }
+.board-link-form input { width:100%; min-width:0; font:12px var(--ws-mono); padding:9px; border:1px solid var(--ws-border); border-radius:6px; background:var(--ws-bg); color:var(--ws-text); }
+.workspace-app .board-link-form button { display:grid; place-items:center; min-height:36px; min-width:36px; padding:6px; background:var(--ws-raised); border:1px solid var(--ws-border); border-radius:6px; color:var(--ws-accent); }
+.board-attachment-error { margin:0; color:var(--ws-danger); font-size:12px; line-height:1.5; }
+.board-attachment-notice { position:absolute; z-index:3; top:78px; inset-inline:14px; display:flex; justify-content:space-between; gap:8px; padding:10px; border:1px solid var(--ws-border); border-radius:6px; background:var(--ws-surface); }
+.board-attachments { position:absolute; z-index:1; bottom:52px; left:14px; display:flex; flex-direction:column; gap:8px; width:min(310px,calc(100% - 28px)); max-height:35%; overflow:auto; overscroll-behavior:contain; }

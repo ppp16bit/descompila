@@ -86,10 +86,12 @@ try {
   await send('session.new', { capabilities: {} });
   await send('script.addPreloadScript', { functionDeclaration: '() => {\n' +
     'window.accessStatuses = [];\n' +
+    'window.editorRequests = [];\n' +
     'const request = window.fetch;\n' +
     'window.fetch = async function(resource, options) {\n' +
     ' const response = await request.call(this, resource, options);\n' +
     ' if (typeof resource === "string" && resource.startsWith("/api/auth/")) window.accessStatuses.push([resource, response.status]);\n' +
+    ' if (["/api/check", "/api/execute"].includes(resource)) window.editorRequests.push([resource, response.status]);\n' +
     ' return response;\n' +
     '};\n' +
   '}' });
@@ -195,7 +197,7 @@ try {
   assert.equal(await evaluate('document.activeElement.name'), 'name');
 
   const name = 'Ana á 😀';
-  const password = '  uma senha Caminho 😀  ';
+  const password = '  cam😀  ';
   await fill('name', '  Ana a\u0301 😀  ');
   await fill('password', password);
   await click('button[aria-label="Mostrar senha"]');
@@ -206,7 +208,7 @@ try {
   assert.equal(await fieldValue('password'), '', 'password cleared when switching tabs');
   assert.equal(await evaluate('document.activeElement.getAttribute("aria-selected")'), 'true');
   await click('input[type=radio][value=professor]');
-  await fill('password', 'a'.repeat(14));
+  await fill('password', 'a'.repeat(7));
   await click(submit);
   await waitFor('input[name=password][aria-invalid=true]');
   assert.equal(await evaluate('window.accessStatuses.some(([path])=>path.endsWith("/register"))'), false);
@@ -368,19 +370,190 @@ try {
   await hasText('.workspace-layout-options', 'Layout padrão restaurado.', 'restore layout after drag and resize');
   await key('\uE00C');
 
+  await writeCode('exiba desconhecido');
+  await hasText('.cm-caminho-diagnostic-mark', 'desconhecido', 'the wrong token is underlined while editing');
+  const inline = '.cm-line .cm-caminho-diagnostic-inline';
+  await hasText(inline, 'desconhecido', 'the editor shows a diagnostic beside the active line');
+  assert.equal(await evaluate(lookup(inline) + '.textContent'), 'A variável "desconhecido" não foi declarada.');
+  const underline = await boundsOf('.cm-caminho-diagnostic-mark');
+  const message = await boundsOf(inline);
+  assert.ok(message.left > underline.right && message.top < underline.bottom && message.bottom > underline.top,
+    'the explanation appears at the end of the code on the same row');
+  const eye = '.cm-caminho-diagnostic-eye';
+  const guidance = '.cm-caminho-diagnostic-details';
+  await until(async () => {
+    const icon = await boundsOf(eye);
+    const label = await boundsOf(inline);
+    return icon.width > 0 && icon.left >= label.left - 1 && icon.right <= label.right + 1;
+  }, 'the eye sits inside the inline diagnostic');
+  await arrangePointer([
+    { type: 'pointerMove', ...await pointAt(eye) }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 },
+  ]);
+  await hasText(guidance, 'Como resolver', 'the eye opens the hint on demand');
+  await hasText(guidance + ' code', 'var desconhecido = 0', 'undeclared-variable example uses the right name');
+  assert.equal(await evaluate(lookup(eye) + '.getAttribute("aria-expanded")'), 'true');
+  await key('\uE00C');
+  await until(() => evaluate('!document.querySelector(' + JSON.stringify(guidance) + ')'), 'Escape closes the hint');
+  await viewport(390, 844);
+  await settledLayout();
+  await until(async () => {
+    const label = await boundsOf(inline);
+    return label.width > 0 && label.right <= (await boundsOf('.cm-scroller')).right;
+  }, 'the explanation fits in the narrow editor');
+  await slideTouch([
+    { type: 'pointerMove', ...await pointAt(eye) }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 },
+  ]);
+  await hasText(guidance + ' code', 'var desconhecido = 0', 'tapping the eye opens the same hint on a phone');
+  await evaluate(lookup('.learn-editor-bar') + '.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); true');
+  await until(() => evaluate('!document.querySelector(' + JSON.stringify(guidance) + ')'), 'an outside pointer closes the hint');
+  await viewport(1280, 900);
+  await waitFor('.cm-caminho-diagnostic-number', 'line number with a diagnostic');
+  assert.equal(await evaluate('window.editorRequests.some(([path, status]) => path === "/api/check" && status === 200)'), true);
+  assert.equal(await evaluate('window.editorRequests.some(([path]) => path === "/api/execute")'), false);
+  const checked = await evaluate('window.editorRequests.length');
+  await writeCode('exiba "Tudo certo"');
+  await until(() => evaluate('window.editorRequests.length > ' + checked + ' && !document.querySelector(".cm-caminho-diagnostic-mark, .cm-caminho-diagnostic-inline")'),
+    'correcting the source clears the diagnostics');
+
+  await writeCode([
+    '# Teste de diagnósticos', 'var idade = 11', 'var total = idade + pontos', '',
+    'exiba mensagem', '', 'decidir idade >= "dez":', '    exiba premio', 'outro:', '    exiba saldo',
+    'exiba resultado',
+  ].join('\n'));
+  await until(() => evaluate(`(() => {
+    const marked = Array.from(document.querySelectorAll('.cm-caminho-diagnostic-mark'), mark => mark.textContent);
+    return ['pontos', 'mensagem', 'resultado'].every(word => marked.includes(word)) &&
+      Array.from(document.querySelectorAll('.cm-caminho-diagnostic-number')).some(line => line.textContent === '7');
+  })()`), 'syntax errors leave the earlier and later independent errors marked in the editor');
+  await hasText(inline, 'resultado', 'the active line shows its own diagnostic alongside earlier marks');
+
+  await writeCode('se 1 >= "texto"\n    exiba 1');
+  await hasText('.cm-caminho-diagnostic-mark', '>=', 'the complete operator is marked even with a missing colon');
+  await waitFor('.cm-caminho-diagnostic-end', 'the error at the end of the line has its own mark');
+  await click('.cm-caminho-diagnostic-number');
+  await hasText(guidance, 'Coloque dois-pontos', 'the missing colon has its own hint');
+  await hasText(guidance, '10 >= 2', 'a type error on the same line keeps its own example');
+
+  await writeCode('exiba "😀 ' + '${cafe\u0301}"');
+  await until(() => evaluate('Array.from(document.querySelectorAll(".cm-caminho-diagnostic-mark"), mark => mark.textContent).join("") === "cafe\\u0301"'),
+    'diagnostic offsets handle astral characters and include the full accented identifier');
+  await writeCode('\ufeff');
+  await hasText(inline, 'não é reconhecido', 'a pasted BOM must be checked instead of treated as an empty document');
+  await key('\uE038'); // F8
+  await hasText(guidance, 'Apague o caractere invisível', 'the diagnostic explains how to remove pasted invisible characters');
+
+  await writeCode('exiba "Olá');
+  await hasText(inline, 'aspas duplas', 'unterminated string is reported');
+  await click(eye);
+  await hasText(guidance, 'Feche o texto com aspas duplas', 'the eye opens guidance for strings');
+  await hasText(guidance + ' code', 'exiba "Olá!"', 'the lexical example includes both quotes');
+  assert.equal(await evaluate('document.querySelectorAll(' + JSON.stringify(guidance + ' code') + ').length'), 1,
+    'diagnostics with the same example only show it once');
+
+  await writeCode('var nome: texto\nexiba nome');
+  await hasText(inline, 'ainda não foi inicializada', 'the read before initialization is reported');
+  await key('\uE038'); // F8
+  await hasText(guidance + ' code', 'nome = "Olá"', 'the initialization example matches the declared type');
+
+  for (const status of [429, 503]) {
+    const source = 'exiba aviso' + status;
+    await evaluate(`(() => {
+      const original = window.diagnosticFetch = window.fetch;
+      window.diagnosticAttempts = 0;
+      window.fetch = (url, options) => {
+        if (url === '/api/check' && JSON.parse(options.body).source === ${JSON.stringify(source)} && ++window.diagnosticAttempts === 1) {
+          return Promise.resolve(new Response('{}', { status: ${status}, headers: { 'Retry-After': '1' } }));
+        }
+        return original(url, options);
+      };
+      return true;
+    })()`);
+    await writeCode(source);
+    await hasText(inline, 'aviso' + status, 'temporary HTTP ' + status + ' recovers without another edit');
+    assert.equal(await evaluate('window.diagnosticAttempts'), 2);
+    await evaluate('window.fetch = window.diagnosticFetch; true');
+  }
+
+  await evaluate(`(() => {
+    const original = window.diagnosticFetch = window.fetch;
+    window.fetch = (url, options) => {
+      if (url === '/api/check' && JSON.parse(options.body).source === 'exiba antigo') {
+        return new Promise(resolve => {
+          window.releaseOldCheck = () => original(url, { ...options, signal: undefined }).then(response => { resolve(response); return true; });
+        });
+      }
+      return original(url, options);
+    };
+    return true;
+  })()`);
+  await writeCode('exiba antigo');
+  await until(() => evaluate('Boolean(window.releaseOldCheck)'), 'the first diagnostic is held back in transit');
+  await writeCode('exiba atual');
+  await hasText(inline, 'atual', 'current diagnostic wins while an old request is pending');
+  await evaluate('window.releaseOldCheck()');
+  await Bun.sleep(100);
+  assert.equal(await evaluate(lookup(inline) + '.textContent'), 'A variável "atual" não foi declarada.');
+  await evaluate('window.fetch = window.diagnosticFetch; true');
+
+  await viewport(390, 844);
+  await writeCode('exiba "' + 'uma linha de código muito comprida '.repeat(4) + '${faltando}"');
+  await hasText(inline, 'faltando', 'long line has a diagnostic');
+  const lineNumber = '.cm-caminho-diagnostic-number';
+  await slideTouch([
+    { type: 'pointerMove', ...await pointAt(lineNumber) }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 },
+  ]);
+  const fullMessage = '.cm-caminho-diagnostic-hover';
+  await hasText(fullMessage, 'faltando', 'touch on the marked number opens the full message');
+  await until(async () => {
+    const bounds = await boundsOf(fullMessage);
+    return bounds.top >= 0 && bounds.height > 0 && bounds.right <= 391;
+  }, 'the full diagnosis is visible on a phone even with horizontal scrolling');
+  await evaluate('document.querySelector(".cm-content").focus(); true');
+  await key('\uE00C');
+  await until(() => evaluate('!document.querySelector(' + JSON.stringify(fullMessage) + ')'), 'Escape closes the diagnostic');
+  await key('\uE038'); // F8
+  await hasText(fullMessage, 'var faltando = 0', 'F8 opens the hint on the active line');
+  await key('\uE00C');
+  await viewport(1280, 900);
+
   const program = 'var valor: numero\nleia valor\nexiba "Dobro: $' + '{valor * 2}"';
   await writeCode('exiba "Início"\n' + program);
   await clickText('Executar');
-  await waitFor('.read-field input', 'real execution asks for the missing input');
+  await hasText('.execution-status', 'Aguardando entrada', 'real execution asks for the missing input');
   assert.equal(await evaluate('document.querySelector(".console-output").textContent'), 'Início\n');
-  await field('.read-field input', '5');
-  await clickText('Enviar entrada');
+  assert.equal(await evaluate('document.querySelectorAll(".execution-continue").length'), 0);
+  await clickText('Fornecer entrada');
+  await field('.execution-continue textarea', '5');
+  await clickText('Enviar e executar');
   await hasText('.console-output', 'Dobro: 10', 'program really consumes the supplied input');
-  await clickText('Passo a passo');
-  await waitFor('.step-explanation');
-  await hasText('.step-explanation', 'Início da execução', 'step comes from the interpreter');
+  await clickText('Ver passo a passo');
+  await hasText('.execution-trace-step', 'Início da execução', 'step comes from the interpreter');
   await clickText('Próximo');
-  await hasText('.step-explanation', 'Passo 2 de', 'step controls advance real events');
+  await hasText('.execution-trace-progress', 'Passo 2 de', 'step controls advance real events');
+  await hasText('.execution-trace-source code', 'exiba "Início"', 'the trace shows the executed line');
+  await clickText('Anterior');
+  await hasText('.execution-trace-progress', 'Passo 1 de', 'step controls go back');
+  await evaluate(`(() => {
+    const select = document.querySelector('.execution-trace-select select');
+    select.value = '1';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  await hasText('.execution-trace-progress', 'Passo 2 de', 'the step selector jumps directly');
+  await viewport(390, 844);
+  await settledLayout();
+  const traceBounds = await boundsOf('.execution-trace');
+  const traceNavBounds = await boundsOf('.execution-trace-direction');
+  assert.ok(traceNavBounds.width > 0 && traceNavBounds.left >= traceBounds.left - 1 &&
+    traceNavBounds.right <= traceBounds.right + 1, 'step controls fit in the phone-width panel');
+  const tabsBounds = await boundsOf('.bottom-tabs');
+  const activeTabBounds = await boundsOf('.bottom-tabs [aria-selected=true]');
+  assert.ok(activeTabBounds.left >= tabsBounds.left - 1 && activeTabBounds.right <= tabsBounds.right + 1,
+    'the selected tab stays visible after resizing the panel');
+  await viewport(1280, 900);
+  await settledLayout();
+  await clickText('Ir para a linha 1');
+  await until(() => evaluate('document.activeElement===document.querySelector(".cm-content")'), 'step locates the line in the editor');
   await writeCode('exiba desconhecido');
   await clickText('Executar');
   await click('button[aria-label="Abrir diagnóstico de execução"]');
@@ -739,10 +912,25 @@ try {
     throw error;
   });
   context = primary;
+  await writeCode('exiba problema');
+  await key('\uE011');
+  context = visitor;
+  await hasText(inline, 'problema', 'the other participant sees the same source diagnostic');
+  await until(() => evaluate(`(() => {
+    const badge = document.querySelector('.cm-ySelectionInfo');
+    const annotation = document.querySelector('.cm-caminho-diagnostic-inline');
+    if (!badge || !annotation || getComputedStyle(badge).visibility !== 'visible') return false;
+    const name = badge.getBoundingClientRect(), message = annotation.getBoundingClientRect();
+    return name.bottom <= message.top || message.bottom <= name.top || name.left >= message.right || message.left >= name.right;
+  })()`), 'the participant name and diagnostic do not overlap');
+  await click(eye);
+  await hasText(guidance + ' code', 'var problema = 0', 'a second participant can open a hint for the shared source');
+  context = primary;
+  await writeCode('exiba "Execução registrada"');
   await clickText('Executar');
   await hasText('.ws-output', 'Execução registrada', 'shared execution still works');
   await click('summary[aria-label="Menu da sala"]');
-  await clickText('Histórico da sala');
+  await clickText('Histórico da sala', lookup('.room-options'));
   await click('dialog[open] .resource-items li button');
   await hasText('dialog[open] .resource-snapshot', 'Execução registrada', 'history includes the shared result and source');
   await clickText('Mensagens', modal);
@@ -755,27 +943,30 @@ try {
   context = primary;
   await clickText('Executar');
   context = visitor;
-  await hasText('.room-workspace-execution', 'Faltaram entradas', 'shared execution requests input from the room');
+  await hasText('.room-workspace-execution .execution-status', 'Aguardando entrada', 'shared execution requests input from the room');
   await clickText('Console', lookup('.room-workspace-execution'));
-  await hasText('.room-execution-console .console-status', 'Entrada necessária para leia', 'the console highlights the pending input');
+  await hasText('.room-workspace-execution .execution-status', 'Aguardando entrada', 'the console highlights the pending input');
+  assert.equal(await evaluate('Array.from(document.querySelectorAll(".room-workspace-execution [role=tab]")).some(tab=>tab.textContent==="Participantes")'), false);
+  assert.equal(await evaluate('document.querySelectorAll(".room-workspace-execution textarea").length'), 0);
+  await clickText('Fornecer entrada', lookup('.room-workspace-execution'));
   await viewport(390, 844);
   await settledLayout();
-  const consoleInput = '.room-execution-console #console-input';
+  const consoleInput = '.room-workspace-execution .execution-continue textarea';
   const inputBounds = await boundsOf(consoleInput);
-  const actionBounds = await boundsOf('.room-execution-console .console-entry-action');
-  const transcriptBounds = await boundsOf('.room-execution-console .console-transcript');
+  const actionBounds = await boundsOf('.room-workspace-execution .execution-continue button');
+  const inputPanelBounds = await boundsOf('.room-workspace-execution .execution-continue');
   assert.ok(inputBounds.width > 0 && actionBounds.top >= inputBounds.bottom &&
-    actionBounds.left >= transcriptBounds.left - 1 && actionBounds.right <= transcriptBounds.right + 1,
-    'the narrow console places the action below the input without horizontal overflow');
+    actionBounds.left >= inputPanelBounds.left - 1 && actionBounds.right <= inputPanelBounds.right + 1,
+    'the narrow inputs pane places the action below the input without horizontal overflow');
   await viewport(1024, 760);
   await settledLayout();
   await field(consoleInput, 'Resposta do participante');
-  await clickText('Enviar entrada e executar novamente');
+  await clickText('Enviar e executar');
   context = primary;
   await hasText('.room-workspace-execution .ws-output', 'Resposta do participante', 'the API accepted the reply and shared the new result');
 
   await click('summary[aria-label="Menu da sala"]');
-  await clickText('Encerrar sala');
+  await clickText('Encerrar sala', lookup('.room-options'));
   await clickText('Encerrar sala', modal);
   await hasText('.room-live-context', 'Sala encerrada', 'owner closes the live room');
   context = visitor;

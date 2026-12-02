@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	caminho "github.com/ppp16bit/descompila/caminho"
 	"github.com/ppp16bit/descompila/backend/internal/attempts"
 	"github.com/ppp16bit/descompila/backend/internal/challenges"
 	"github.com/ppp16bit/descompila/backend/internal/database"
 	"github.com/ppp16bit/descompila/backend/internal/execution"
 	"github.com/ppp16bit/descompila/backend/internal/rooms"
+	caminho "github.com/ppp16bit/descompila/caminho"
 	"github.com/reearth/ygo/crdt"
 	"github.com/reearth/ygo/encoding"
 	ysync "github.com/reearth/ygo/sync"

@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { useResource } from '../../lib/api/useResource';
 import { personalProgress } from '../progress/api';
+import { difficultyLabels, difficultyLevels } from '../challenges/difficulty';
 
 export function ProfileStats({ accountId }: { accountId: string }) {
   const id = useId();
@@ -21,13 +22,14 @@ export function ProfileStats({ accountId }: { accountId: string }) {
           <div className="profile-progress-value"><strong aria-hidden="true">{solved ?? '—'}</strong><span>Resolvidos</span></div>
         </div>
         <dl className="profile-stats-metrics">
-          {([
-            ['Desafios resolvidos', solved],
-            ['Tentativas', summary?.counts.attemptCount],
-            ['Tentativas aprovadas', summary?.counts.passedAttemptCount],
-          ] as const).map(([label, value]) => <div key={label}><dt>{label}</dt>
-            <dd aria-label={value === undefined ? 'Não disponível' : undefined}>{value ?? '—'}</dd>
-          </div>)}
+          {difficultyLevels.map(level => {
+            const value = summary?.byDifficulty?.[level];
+            return <div key={level} data-difficulty={level}><dt>{difficultyLabels[level]}</dt>
+              <dd aria-label={value ? `${value.solved} de ${value.total} desafios resolvidos` : 'Não disponível'}>
+                {value ? `${value.solved}/${value.total}` : '—'}
+              </dd>
+            </div>;
+          })}
         </dl>
       </div>
       {progress.loading && <p className="profile-stats-empty" role="status">Carregando progresso…</p>}

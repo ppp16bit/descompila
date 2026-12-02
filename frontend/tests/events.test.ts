@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { describeEvent, type ExecutionEvent } from '../src/events';
+import { describeEvent, executionStepFacts, type ExecutionEvent } from '../src/events';
+import { findOutputStep } from '../src/features/execution/output-trace';
 
 function event(category: string, data?: unknown): ExecutionEvent {
   return { category, position: { line: 1, column: 1 }, data };
@@ -8,6 +9,18 @@ function event(category: string, data?: unknown): ExecutionEvent {
 const number = (value: number) => ({ type: 'numero', value });
 const logical = (value: boolean) => ({ type: 'logico', value });
 const text = (value: string) => ({ type: 'texto', value });
+
+test('localiza a linha divergente no passo que a exibiu', () => {
+  const events = [event('execution_started'), event('output', { text: 'um\ndois\n' }),
+    event('assignment'), event('output', { text: 'três\n' }), event('execution_finished')];
+  expect(findOutputStep(events, 1)).toEqual({ index: 1, matched: true });
+  expect(findOutputStep(events, 2)).toEqual({ index: 1, matched: true });
+  expect(findOutputStep(events, 3)).toEqual({ index: 3, matched: true });
+  expect(findOutputStep(events, 4)).toEqual({ index: 3, matched: false });
+  expect(findOutputStep([event('execution_started'), event('execution_finished')], 1))
+    .toEqual({ index: 1, matched: false });
+  expect(findOutputStep([], 1)).toBeNull();
+});
 
 describe('explicações de eventos', () => {
   test('para decrescente mantém intervalo, iterador, saídas e motivo de término', () => {
@@ -57,5 +70,17 @@ describe('explicações de eventos', () => {
   test('dados ausentes e categorias desconhecidas não viram fatos inventados', () => {
     expect(describeEvent(event('loop_iteration'))).toBe('Evento de execução registrado.');
     expect(describeEvent(event('future_category', { value: number(99) }))).toBe('Evento de execução registrado.');
+    expect(executionStepFacts(event('future_category', { type: 'numero' }))).toEqual([]);
+    expect(executionStepFacts(event('assignment', { value: text('José') }))).toEqual([]);
+  });
+
+  test('o passo a passo distingue valores anteriores e o efeito de condições', () => {
+    expect(executionStepFacts(event('assignment', { previousValue: number(0), value: number(8) }))).toEqual([
+      { label: 'Valor anterior', value: '0' }, { label: 'Novo valor', value: '8' },
+    ]);
+    expect(executionStepFacts(event('decision_condition', { branch: 'se', result: false })))
+      .toEqual([{ label: 'Efeito', value: 'Pula este bloco' }]);
+    expect(executionStepFacts(event('loop_condition', { loop: 'repita', result: true })))
+      .toEqual([{ label: 'Efeito', value: 'Executa a próxima repetição' }]);
   });
 });

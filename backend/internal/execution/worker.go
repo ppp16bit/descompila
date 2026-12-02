@@ -27,18 +27,25 @@ type job struct {
 type jobResult struct {
 	Output          string
 	Events          []json.RawMessage
+	Decisions       []DecisionObservation
 	Language        caminho.ExecutionResult
 	Error           ErrorCode
 	InputsConsumed  int
 	InputsRemaining int
 }
 
-// Worker runs each evaluation in a child process. The HTTP server is reached
+// NewWorker runs each job in a child process. The HTTP server is reached
 // only over the socket mounted by the API in production.
 func NewWorker(executable string, budget *Budget) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	mux.HandleFunc("POST /execute", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /execute", workerJob(executable, "-run-job", budget))
+	mux.HandleFunc("POST /check", workerJob(executable, "-check-job", NewBudget(1)))
+	return mux
+}
+
+func workerJob(executable, mode string, budget *Budget) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJobBytes))
 		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
@@ -52,7 +59,7 @@ func NewWorker(executable string, budget *Budget) http.Handler {
 		defer release()
 		ctx, cancel := context.WithTimeout(r.Context(), RunTimeout)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, executable, "-run-job")
+		cmd := exec.CommandContext(ctx, executable, mode)
 		cmd.Env = []string{"GOMEMLIMIT=96MiB", "GOTRACEBACK=none"}
 		cmd.WaitDelay = 250 * time.Millisecond
 		out := &jobOutput{}
@@ -67,8 +74,7 @@ func NewWorker(executable string, budget *Budget) http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(out.buffer.Bytes())
-	})
-	return mux
+	}
 }
 
 type jobOutput struct{ buffer bytes.Buffer }
@@ -80,15 +86,38 @@ func (w *jobOutput) Write(data []byte) (int, error) {
 	return w.buffer.Write(data)
 }
 
-// RunJob reads exactly one bounded job from the parent and emits its result.
-func RunJob(input io.Reader, output io.Writer, runner Runner) error {
+func readJob(input io.Reader) (job, error) {
 	data, err := io.ReadAll(io.LimitReader(input, maxJobBytes+1))
 	if err != nil || len(data) > maxJobBytes {
-		return errors.New("invalid worker request size")
+		return job{}, errors.New("invalid worker request size")
 	}
 	var request job
 	if err := json.Unmarshal(data, &request); err != nil || len(request.Source) > MaxSourceBytes || ValidateInputs(request.Inputs) != nil {
-		return errors.New("invalid worker request")
+		return job{}, errors.New("invalid worker request")
+	}
+	return request, nil
+}
+
+// RunCheckJob returns only static diagnostics for one bounded request.
+func RunCheckJob(input io.Reader, output io.Writer, checker SourceChecker) error {
+	request, err := readJob(input)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), RunTimeout)
+	defer cancel()
+	result, err := checker.Check(ctx, request.Source)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(output).Encode(result)
+}
+
+// RunJob reads exactly one bounded job from the parent and emits its result.
+func RunJob(input io.Reader, output io.Writer, runner Runner) error {
+	request, err := readJob(input)
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), RunTimeout)
 	defer cancel()
@@ -96,7 +125,7 @@ func RunJob(input io.Reader, output io.Writer, runner Runner) error {
 	response := jobResult{
 		Output: result.Output, Language: result.Language, Error: ClassifyError(result.Language),
 		InputsConsumed: result.InputsConsumed, InputsRemaining: result.InputsRemaining,
-		Events: make([]json.RawMessage, 0, len(result.Events)),
+		Events: make([]json.RawMessage, 0, len(result.Events)), Decisions: result.Decisions,
 	}
 	response.Language.Err = nil
 	for _, event := range result.Events {
@@ -131,6 +160,32 @@ func (r *RemoteRunner) Healthy(ctx context.Context) bool {
 	}
 	defer response.Body.Close()
 	return response.StatusCode == http.StatusNoContent
+}
+
+func (r *RemoteRunner) Check(ctx context.Context, source string) (caminho.SourceDiagnostics, error) {
+	var result caminho.SourceDiagnostics
+	data, err := json.Marshal(job{Source: source})
+	if err != nil || len(data) > maxJobBytes {
+		return result, errExecution
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://worker/check", bytes.NewReader(data))
+	if err != nil {
+		return result, err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := r.client.Do(request)
+	if err != nil {
+		return result, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return result, errUnavailable
+	}
+	data, err = io.ReadAll(io.LimitReader(response.Body, maxResultBytes+1))
+	if err != nil || len(data) > maxResultBytes || json.Unmarshal(data, &result) != nil {
+		return caminho.SourceDiagnostics{}, errExecution
+	}
+	return result, nil
 }
 
 func (r *RemoteRunner) Execute(ctx context.Context, source string, inputs []string) Result {
@@ -170,7 +225,7 @@ func (r *RemoteRunner) Execute(ctx context.Context, source string, inputs []stri
 	for _, event := range outcome.Events {
 		events = append(events, event)
 	}
-	return Result{Output: outcome.Output, Language: outcome.Language, Events: events,
+	return Result{Output: outcome.Output, Language: outcome.Language, Events: events, Decisions: outcome.Decisions,
 		InputsConsumed: outcome.InputsConsumed, InputsRemaining: outcome.InputsRemaining}
 }
 

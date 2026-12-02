@@ -66,6 +66,47 @@
 .workspace-app.learn-app .icon-button { width:32px; height:32px; padding:6px; }
 .workspace-app.learn-app .primary-button { background:var(--ws-primary); color:var(--ws-primary-ink); box-shadow:none; }
 .workspace-app.learn-app .primary-button:hover:not(:disabled) { background:#8b955a; box-shadow:none; transform:none; }
+.workspace-app.learn-app .run-button {
+  --run-tone:var(--ws-accent);
+  justify-content:center;
+  gap:8px;
+  min-height:34px;
+  padding:4px 8px;
+  border-radius:5px;
+  color:var(--ws-text);
+  font-weight:600;
+  line-height:1;
+  transition:none;
+}
+.workspace-app.learn-app .run-button:is(:hover,:focus-visible):not(:disabled) {
+  background:color-mix(in srgb,var(--run-tone) 12%,transparent);
+}
+.workspace-app.learn-app .run-button:active:not(:disabled) {
+  background:color-mix(in srgb,var(--run-tone) 18%,transparent);
+  transform:none;
+}
+.workspace-app.learn-app .run-button[data-running=true] {
+  --run-tone:var(--ws-danger);
+  color:var(--ws-danger);
+}
+.workspace-app.learn-app .run-button:disabled {
+  --run-tone:var(--ws-border);
+  color:var(--ws-muted);
+  opacity:.66;
+}
+.run-button-icon {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:24px;
+  height:24px;
+  border-radius:50%;
+  background:var(--run-tone);
+  color:var(--ws-primary-ink);
+}
+.run-button-icon svg { width:15px; height:15px; }
+.run-button-icon path { fill:currentColor; stroke:none; }
+.run-button:disabled .run-button-icon { color:var(--ws-muted); }
 .workspace-app.learn-app .secondary-button { border-color:var(--learn-line); background:transparent; }
 .workspace-app.learn-app .editor-note { display:none; }
 .workspace-app.learn-app .editor-bottomline { padding:4px 10px; font-size:10px; }
@@ -91,7 +132,6 @@
 .workspace-app.learn-app .bottom-tabs { gap:16px; }
 .workspace-app.learn-app .bottom-tabs button { min-height:42px; }
 .workspace-app.learn-app .bottom-content { padding:12px 16px; }
-.workspace-app.learn-app .read-request { padding:12px; background:#282b22; border-color:var(--learn-line); }
 .workspace-app.learn-app .learn-diagnostics { top:44px; bottom:44px; right:0; border-radius:0; background:var(--learn-bg)!important; }
 .workspace-app.learn-app .preview-chat { top:44px; box-shadow:none; }
 .workspace-app.learn-app .preview-chat .room-chat {
@@ -101,21 +141,13 @@
 }
 
 /* Small glass accents on controls; the reading surfaces remain solid. */
-.workspace-app.learn-app .actions-popover,
-.workspace-app.learn-app .run-menu > .icon-button,
 .workspace-app.learn-app .secondary-button {
   background:rgba(194,194,176,.035);
   border:1px solid rgba(194,194,176,.14);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.035);
 }
-.workspace-app.learn-app .actions-popover { background:var(--learn-surface); }
 @supports (backdrop-filter:blur(8px)) {
-  .workspace-app.learn-app .run-menu > .icon-button,
   .workspace-app.learn-app .secondary-button { backdrop-filter:blur(8px); }
-  .workspace-app.learn-app .actions-popover {
-    background:rgba(34,34,34,.94);
-    backdrop-filter:blur(10px);
-  }
 }
 .workspace-app.learn-app .context-scrim { backdrop-filter:none; }
 
@@ -143,6 +175,7 @@
   .workspace-app.learn-app .learn-context.is-open { width:100%!important; }
   .workspace-app.learn-app .learn-rail { width:56px; }
   .workspace-app.learn-app button { min-height:44px; }
+  .workspace-app.learn-app .run-button { min-height:44px; }
   .workspace-app.learn-app .icon-button { width:36px; min-height:44px; }
   .workspace-app.learn-app .learn-editor-bar { min-height:52px; padding:4px; }
   .workspace-app.learn-app .learn-stage-footer { padding:4px 8px; }

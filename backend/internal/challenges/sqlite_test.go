@@ -217,6 +217,8 @@ func TestCatalogSyncUpdatesByStableKeyAndArchivesWithoutLosingHistory(t *testing
 		{Key: "sum", Status: StatusActive, Values: versionedValues("Soma revisada")},
 		{Key: "new_case", Status: StatusActive, Values: versionedValues("Novo desafio")},
 	}
+	entries[0].Difficulty = DifficultyEasy
+	entries[1].Difficulty = DifficultyMedium
 	apply := func() {
 		t.Helper()
 		data, err := json.Marshal(entries)
@@ -238,7 +240,7 @@ func TestCatalogSyncUpdatesByStableKeyAndArchivesWithoutLosingHistory(t *testing
 		t.Fatalf("duplicate=%+v err=%v", archivedDuplicate, err)
 	}
 	beforeRepeat, err := store.List(ctx, StatusActive, 20, 0)
-	if err != nil || beforeRepeat.Total != 3 || beforeRepeat.Items[1].Title != "Novo desafio" {
+	if err != nil || beforeRepeat.Total != 3 || beforeRepeat.Items[2].Title != "Novo desafio" {
 		t.Fatalf("active=%+v err=%v", beforeRepeat, err)
 	}
 	now = now.Add(time.Minute)

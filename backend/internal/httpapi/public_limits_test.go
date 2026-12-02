@@ -63,4 +63,12 @@ func TestPublicExecutionRateIsSharedAcrossToolsAndScopedToClient(t *testing.T) {
 	if response := send("/api/execute", "192.0.2.6"); response.Code != http.StatusNoContent {
 		t.Fatalf("different client: HTTP %d", response.Code)
 	}
+	for range trafficPolicies[sourceCheckTraffic].burst {
+		if response := send("/api/check", "192.0.2.5"); response.Code != http.StatusNoContent {
+			t.Fatalf("execution quota affected source checks: HTTP %d", response.Code)
+		}
+	}
+	if response := send("/api/check", "192.0.2.5"); response.Code != http.StatusTooManyRequests || response.Header().Get("Retry-After") != "1" {
+		t.Fatalf("source check limit: HTTP %d, retry after %q", response.Code, response.Header().Get("Retry-After"))
+	}
 }

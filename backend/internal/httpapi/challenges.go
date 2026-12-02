@@ -16,6 +16,7 @@ type testCaseDTO struct {
 type challengeDTO struct {
 	ID            string                          `json:"id"`
 	Title         string                          `json:"title"`
+	Difficulty    challenges.Difficulty           `json:"difficulty"`
 	Description   string                          `json:"description"`
 	InitialSource string                          `json:"initialSource"`
 	Status        challenges.Status               `json:"status"`
@@ -26,12 +27,13 @@ type challengeDTO struct {
 }
 
 type challengeSummaryDTO struct {
-	ID            string            `json:"id"`
-	Title         string            `json:"title"`
-	Status        challenges.Status `json:"status"`
-	TestCaseCount int               `json:"testCaseCount"`
-	CreatedAt     string            `json:"createdAt"`
-	UpdatedAt     string            `json:"updatedAt"`
+	ID            string                `json:"id"`
+	Title         string                `json:"title"`
+	Difficulty    challenges.Difficulty `json:"difficulty"`
+	Status        challenges.Status     `json:"status"`
+	TestCaseCount int                   `json:"testCaseCount"`
+	CreatedAt     string                `json:"createdAt"`
+	UpdatedAt     string                `json:"updatedAt"`
 }
 
 type challengeListDTO struct {
@@ -58,7 +60,7 @@ func (s *Server) challengesCollection(w http.ResponseWriter, r *http.Request) {
 	}
 	mapped := make([]challengeSummaryDTO, 0, len(page.Items))
 	for _, item := range page.Items {
-		mapped = append(mapped, challengeSummaryDTO{ID: item.ID, Title: item.Title, Status: item.Status,
+		mapped = append(mapped, challengeSummaryDTO{ID: item.ID, Title: item.Title, Difficulty: item.Difficulty, Status: item.Status,
 			TestCaseCount: item.TestCaseCount, CreatedAt: formatResponseTime(item.CreatedAt), UpdatedAt: formatResponseTime(item.UpdatedAt)})
 	}
 	writeJSON(w, http.StatusOK, challengeListDTO{Items: mapped, Limit: limit, Offset: offset, Total: page.Total})
@@ -112,7 +114,7 @@ func challengeListParameters(query url.Values) (int, int, challenges.Status, *re
 }
 
 func mapChallenge(challenge challenges.Challenge) challengeDTO {
-	return challengeDTO{ID: challenge.ID, Title: challenge.Title, Description: challenge.Description,
+	return challengeDTO{ID: challenge.ID, Title: challenge.Title, Difficulty: challenge.Difficulty, Description: challenge.Description,
 		InitialSource: challenge.InitialSource, Status: challenge.Status, TestCases: mapTestCases(challenge.TestCases),
 		Examples:  challenge.Examples,
 		CreatedAt: formatResponseTime(challenge.CreatedAt), UpdatedAt: formatResponseTime(challenge.UpdatedAt)}

@@ -1,4 +1,4 @@
-import type { AccessRole, AccessValues } from './model';
+import { passwordLengthError, type AccessRole, type AccessValues } from './model';
 
 export type Account = { id: string; name: string; role: AccessRole; createdAt: string };
 export type AccountSession = { user: Account; expiresAt: string };
@@ -8,7 +8,7 @@ const unavailable = 'Não foi possível acessar o servidor. Tente novamente.';
 const messages: Record<string, string> = {
   invalid_credentials: 'Nome ou senha inválidos.',
   invalid_name: 'Use um nome com 1 a 100 caracteres, sem caracteres de controle.',
-  invalid_password: 'Use uma senha com 15 a 128 caracteres.',
+  invalid_password: passwordLengthError,
   invalid_role: 'Selecione Aluno ou Professor.',
   name_unavailable: 'Esse nome de acesso já está em uso.',
   invalid_session: 'Sua sessão expirou. Entre novamente.',

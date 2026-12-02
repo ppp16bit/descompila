@@ -77,7 +77,7 @@ try {
   }
   async function click(label: string, selector = 'document') {
     const controls = `Array.from((${selector})?.querySelectorAll('button,a')??[])`;
-    const find = `(${controls}.find(el=>el.getAttribute('aria-label')===${JSON.stringify(label)})??${controls}.find(el=>el.textContent.trim()===${JSON.stringify(label)}))`;
+    const find = `(${controls}.find(el=>el.getAttribute('aria-label')===${JSON.stringify(label)}||el.getAttribute('aria-label')?.startsWith(${JSON.stringify(label + ', nível ')}))??${controls}.find(el=>el.textContent.trim()===${JSON.stringify(label)}))`;
     await until(() => evaluate(`Boolean(${find})`), `control ${label}`);
     await evaluate(`(${find}).click();true`);
     await settled();
@@ -203,7 +203,7 @@ try {
   await settled();
   assert.equal(await evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches'), reducedMotion);
   assert.equal(await evaluate('document.querySelector(".learn-rail nav [aria-current=page]").getAttribute("aria-label")'), 'Espaço livre', 'the workspace starts in the free editor instead of challenges');
-  assert.equal(await evaluate('document.querySelector(".learn-context").classList.contains("is-open")'), false, 'no statement panel occupies the initial workspace');
+  assert.equal(await evaluate('document.querySelector(".learn-context")?.classList.contains("is-open") ?? false'), false, 'no statement panel occupies the initial workspace');
   assert.equal(await evaluate('(()=>{const canvas=document.querySelector(".learn-layout"),editor=document.querySelector(".learn-editor-bar").getBoundingClientRect();return Math.abs(editor.width-canvas.clientWidth)<=1.1})()'), true, 'the initial editor occupies the available canvas width');
   assert.equal(await editorText(), initialSource, 'the first editor document is empty; the welcome is a separate visual hint');
   assert.equal(await evaluate('document.querySelector(".cm-placeholder").textContent'), '# Bem-vindo! <3');
@@ -366,7 +366,7 @@ try {
   await until(()=>evaluate('document.querySelectorAll(".preview-catalog-list li").length===17'),'ordered API challenge list');
   assert.deepEqual(await json('Array.from(document.querySelectorAll(".preview-catalog-description strong"),item=>item.textContent)'),challengeFixtureTitles,'known product titles precede unknown titles independently of API order');
   assert.deepEqual(await json('Array.from(document.querySelectorAll(".preview-catalog-list .challenge-number"),item=>item.textContent)'),challengeFixtureTitles.map((_,index)=>String(index+1).padStart(2,'0')),'numbering matches the displayed order');
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('.preview-catalog-pagination button')).find(button=>button.textContent==='Próxima').disabled`),true,'17 records fit in the first page of 20');
+  assert.equal(await evaluate(`document.querySelector('.preview-catalog-pagination')===null`),true,'17 records do not need pagination controls');
   await click('Abrir desafio Triplo de um número');await until(()=>evaluate('!document.querySelector("dialog.challenge-dialog[open]")'),'baseline API selection');
   const catalogSource='# Catálogo preserva o rascunho á 😀\nexiba 15';
   await source(catalogSource);await click('Executar');
@@ -601,7 +601,7 @@ try {
       return Array.from(header.querySelectorAll('button')).every(el=>{const r=el.getBoundingClientRect();return r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1&&r.left>=bounds.left-1&&r.right<=bounds.right+1});
     })()`), true, `expanded navigation keeps all editor controls inside its header at ${width}`);
     assert.equal(await evaluate(`(()=>{
-      const buttons=Array.from(document.querySelectorAll('.learn-editor-bar .learn-execute-actions > button,.learn-editor-bar .run-menu > button')).map(el=>el.getBoundingClientRect());
+      const buttons=Array.from(document.querySelectorAll('.learn-editor-bar .learn-execute-actions > button')).map(el=>el.getBoundingClientRect());
       return buttons.every((a,i)=>buttons.slice(i+1).every(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)<=1||Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1));
     })()`), true, `expanded navigation does not overlap editor controls at ${width}`);
     const expandedScreenshot = await send('browsingContext.captureScreenshot', { context, origin: 'viewport' });

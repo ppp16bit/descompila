@@ -1,6 +1,9 @@
 package language
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 const unknownType TypeName = ""
 
@@ -102,15 +105,38 @@ func Analyze(program *Program) []Diagnostic {
 		}}
 	}
 
-	analyzer := &semanticAnalyzer{symbols: newSymbolTable()}
-	analyzer.analyzeStatements(program.Statements, newInitializationState(), true)
+	return analyzeProgramStatements(program.Statements, nil, nil)
+}
+
+// Editor feedback can use statements retained by the parser after recovery.
+// Prefer the original error on a damaged line over consequences of recovery.
+func analyzeRecoveredStatements(statements []Statement, lexical, syntactic []Diagnostic, missingBlockColons map[int]struct{}, hints diagnosticHints) []Diagnostic {
+	damaged := make(map[int]bool, len(lexical)+len(syntactic))
+	for _, issue := range lexical {
+		damaged[issue.Line] = true
+	}
+	for index, issue := range syntactic {
+		if _, missingDelimiter := missingBlockColons[index]; !missingDelimiter {
+			damaged[issue.Line] = true
+		}
+	}
+	return slices.DeleteFunc(analyzeProgramStatements(statements, damaged, hints), func(issue Diagnostic) bool {
+		return damaged[issue.Line]
+	})
+}
+
+func analyzeProgramStatements(statements []Statement, damagedLines map[int]bool, hints diagnosticHints) []Diagnostic {
+	analyzer := &semanticAnalyzer{symbols: newSymbolTable(), damagedLines: damagedLines, hints: hints}
+	analyzer.analyzeStatements(statements, newInitializationState(), true)
 	return analyzer.diagnostics
 }
 
 type semanticAnalyzer struct {
-	symbols     *symbolTable
-	diagnostics []Diagnostic
-	loopDepth   int
+	symbols      *symbolTable
+	diagnostics  []Diagnostic
+	hints        diagnosticHints
+	loopDepth    int
+	damagedLines map[int]bool
 }
 
 func (a *semanticAnalyzer) analyzeStatements(
@@ -189,7 +215,8 @@ func (a *semanticAnalyzer) analyzeStatement(
 	case *BreakStatement:
 		if node != nil {
 			if a.loopDepth == 0 {
-				a.addDiagnostic("O comando 'pare' só pode ser usado dentro de um laço.", node.Position)
+				issue := a.addDiagnostic("O comando 'pare' só pode ser usado dentro de um laço.", node.Position)
+				a.hints.record(issue, hintBreakOutsideLoop)
 				return continuingFlow(state)
 			}
 			if !reachable {
@@ -224,7 +251,7 @@ func (a *semanticAnalyzer) analyzeVariableDeclaration(
 	}
 
 	if !a.symbols.declare(symbol) {
-		a.addRedeclarationDiagnostic(declaration.Name, declaration.Position)
+		a.addRedeclarationDiagnostic(declaration.Name, declaration.Position, hintRedeclaredVariable)
 		// The visible symbol remains authoritative, but independent errors in
 		// the rejected initializer are still reported.
 		if declaration.Initializer != nil {
@@ -234,13 +261,18 @@ func (a *semanticAnalyzer) analyzeVariableDeclaration(
 	}
 
 	state = state.with(symbol, false)
+	if a.damagedLines[declaration.Position.Line] {
+		symbol.Invalid = true
+		return state
+	}
 	if declaration.Initializer == nil {
 		if symbol.Type == unknownType {
 			symbol.Invalid = true
-			a.addDiagnostic(
+			issue := a.addDiagnostic(
 				fmt.Sprintf("A variável %q precisa declarar um tipo ou receber um valor inicial.", declaration.Name),
 				declaration.Position,
 			)
+			a.hints.record(issue, hintDeclarationValue)
 		}
 		return state
 	}
@@ -281,18 +313,24 @@ func (a *semanticAnalyzer) analyzeAssignment(
 	}
 
 	symbol, declared := a.symbols.resolve(assignment.Name, assignment.CanonicalName)
-	if !declared {
-		a.addDiagnostic(
-			fmt.Sprintf("A variável %q não foi declarada.", assignment.Name),
-			assignment.Position,
-		)
-	}
 	protectedIterator := declared && symbol.ForIterator
+	if a.damagedLines[assignment.Position.Line] {
+		// An incomplete assignment could initialize its target on this path.
+		// Defer warnings that depend on the unfinished value.
+		if declared && !protectedIterator && !symbol.Invalid && reachable {
+			return state.with(symbol, true)
+		}
+		return state
+	}
+	if !declared {
+		a.addUndeclaredVariable(assignment.Name, assignment.Position)
+	}
 	if protectedIterator {
-		a.addDiagnostic(
+		issue := a.addDiagnostic(
 			fmt.Sprintf("O contador %q é controlado pelo laço para e não pode receber uma atribuição.", assignment.Name),
 			assignment.Position,
 		)
+		a.hints.record(issue, hintIteratorAssignment)
 	}
 
 	valueType, valid := a.analyzeExpression(assignment.Value, state, reachable)
@@ -326,24 +364,23 @@ func (a *semanticAnalyzer) analyzeRead(
 	}
 	symbol, declared := a.symbols.resolve(statement.Name, statement.CanonicalName)
 	if !declared {
-		a.addDiagnostic(
-			fmt.Sprintf("A variável %q não foi declarada.", statement.Name),
-			readTargetPosition(statement),
-		)
+		a.addUndeclaredVariable(statement.Name, readTargetPosition(statement))
 		return state
 	}
 	if symbol.ForIterator {
-		a.addDiagnostic(
+		issue := a.addDiagnostic(
 			fmt.Sprintf("O contador %q é controlado pelo laço para e não pode receber entrada com leia.", statement.Name),
 			readTargetPosition(statement),
 		)
+		a.hints.record(issue, hintReadIterator)
 		return state
 	}
 	if symbol.Type == unknownType {
-		a.addDiagnostic(
+		issue := a.addDiagnostic(
 			fmt.Sprintf("A variável %q não possui um tipo definido para o comando 'leia'.", statement.Name),
 			readTargetPosition(statement),
 		)
+		a.hints.record(issue, hintReadType)
 		return state
 	}
 	if symbol.Invalid {
@@ -424,7 +461,7 @@ func (a *semanticAnalyzer) analyzeFor(
 			ForIterator:   true,
 		}
 		if !a.symbols.declare(iterator) {
-			a.addRedeclarationDiagnostic(statement.Iterator, statement.Position)
+			a.addRedeclarationDiagnostic(statement.Iterator, statement.Position, hintRedeclaredIterator)
 			a.symbols.declareForRecovery(iterator)
 		}
 		bodyState = bodyState.with(iterator, true)
@@ -573,10 +610,11 @@ func (a *semanticAnalyzer) analyzeExpectedType(
 	if actual == unknownType || actual == expected {
 		return
 	}
-	a.addDiagnostic(
+	issue := a.addDiagnostic(
 		fmt.Sprintf("%s precisa ser do tipo %s, mas recebeu %s.", subject, expected, actual),
 		expression.NodePosition(),
 	)
+	a.addTypeHint(issue, expected, "")
 }
 
 // analyzeExpression returns type knowledge independently of semantic validity.
@@ -677,20 +715,18 @@ func (a *semanticAnalyzer) analyzeIdentifier(
 ) (TypeName, bool) {
 	symbol, declared := a.symbols.resolve(identifier.Name, identifier.CanonicalName)
 	if !declared {
-		a.addDiagnostic(
-			fmt.Sprintf("A variável %q não foi declarada.", identifier.Name),
-			identifier.Position,
-		)
+		a.addUndeclaredVariable(identifier.Name, identifier.Position)
 		return unknownType, false
 	}
 	if symbol.Invalid {
 		return symbol.Type, false
 	}
 	if reachable && !state.isInitialized(symbol) {
-		a.addDiagnostic(
+		issue := a.addDiagnostic(
 			fmt.Sprintf("A variável %q ainda não foi inicializada.", identifier.Name),
 			identifier.Position,
 		)
+		a.addUninitializedHint(issue, symbol)
 		return symbol.Type, false
 	}
 	if symbol.Type == unknownType {
@@ -752,7 +788,7 @@ func (a *semanticAnalyzer) analyzeBinary(
 		return a.analyzeBinaryOperands(expression, leftType, rightType, TypeNumber, TypeLogical, operandsValid)
 	case TokenEqualEqual, TokenNotEqual:
 		if leftType != rightType {
-			a.addDiagnostic(
+			issue := a.addDiagnostic(
 				fmt.Sprintf(
 					"O operador %q só pode comparar valores do mesmo tipo, mas recebeu %s e %s.",
 					operatorName(expression.Operator),
@@ -761,6 +797,7 @@ func (a *semanticAnalyzer) analyzeBinary(
 				),
 				positionOfOperator(expression.Operator, expression.Position),
 			)
+			a.addTypeHint(issue, leftType, operatorName(expression.Operator))
 			return unknownType, false
 		}
 		return TypeLogical, operandsValid
@@ -779,7 +816,7 @@ func (a *semanticAnalyzer) analyzeBinaryOperands(
 	operandsValid bool,
 ) (TypeName, bool) {
 	if leftType != expectedType || rightType != expectedType {
-		a.addDiagnostic(
+		issue := a.addDiagnostic(
 			fmt.Sprintf(
 				"O operador %q precisa de operandos do tipo %s, mas recebeu %s e %s.",
 				operatorName(expression.Operator),
@@ -789,13 +826,14 @@ func (a *semanticAnalyzer) analyzeBinaryOperands(
 			),
 			positionOfOperator(expression.Operator, expression.Position),
 		)
+		a.addTypeHint(issue, expectedType, operatorName(expression.Operator))
 		return unknownType, false
 	}
 	return resultType, operandsValid
 }
 
 func (a *semanticAnalyzer) addUnaryTypeDiagnostic(operator Token, expected, actual TypeName) {
-	a.addDiagnostic(
+	issue := a.addDiagnostic(
 		fmt.Sprintf(
 			"O operador %q precisa de um operando do tipo %s, mas recebeu %s.",
 			operatorName(operator),
@@ -804,10 +842,11 @@ func (a *semanticAnalyzer) addUnaryTypeDiagnostic(operator Token, expected, actu
 		),
 		positionOfOperator(operator, SourcePosition{Line: operator.Line, Column: operator.Column}),
 	)
+	a.addTypeHint(issue, expected, "")
 }
 
 func (a *semanticAnalyzer) addTypeMismatch(name string, expected, actual TypeName, position SourcePosition) {
-	a.addDiagnostic(
+	issue := a.addDiagnostic(
 		fmt.Sprintf(
 			"A variável %q é do tipo %s, mas recebeu um valor do tipo %s.",
 			name,
@@ -816,13 +855,15 @@ func (a *semanticAnalyzer) addTypeMismatch(name string, expected, actual TypeNam
 		),
 		position,
 	)
+	a.addTypeHint(issue, expected, "")
 }
 
-func (a *semanticAnalyzer) addRedeclarationDiagnostic(name string, position SourcePosition) {
-	a.addDiagnostic(
+func (a *semanticAnalyzer) addRedeclarationDiagnostic(name string, position SourcePosition, hint DiagnosticHint) {
+	issue := a.addDiagnostic(
 		fmt.Sprintf("A variável %q já foi declarada em um escopo visível.", name),
 		position,
 	)
+	a.hints.record(issue, hint)
 }
 
 func readTargetPosition(statement *ReadStatement) SourcePosition {
@@ -832,12 +873,67 @@ func readTargetPosition(statement *ReadStatement) SourcePosition {
 	return statement.Position
 }
 
-func (a *semanticAnalyzer) addDiagnostic(message string, position SourcePosition) {
-	a.diagnostics = append(a.diagnostics, Diagnostic{
+func (a *semanticAnalyzer) addUndeclaredVariable(name string, position SourcePosition) {
+	issue := a.addDiagnostic(fmt.Sprintf("A variável %q não foi declarada.", name), position)
+	if a.hints != nil {
+		a.hints[issue] = DiagnosticHint{
+			Code:    "undeclared_variable",
+			Message: "Confira se escreveu o nome da mesma forma em todas as linhas. Se for uma variável nova, crie-a antes de usá-la. O exemplo começa com zero.",
+			Example: fmt.Sprintf("var %s = 0", name),
+		}
+	}
+}
+
+func (a *semanticAnalyzer) addUninitializedHint(issue Diagnostic, symbol *Symbol) {
+	if a.hints == nil {
+		return
+	}
+	value := "0"
+	switch symbol.Type {
+	case TypeText:
+		value = `"Olá"`
+	case TypeLogical:
+		value = "falso"
+	}
+	a.hints[issue] = DiagnosticHint{
+		Code:    "uninitialized_variable",
+		Message: "Dê um valor à variável antes de usá-la. Se isso acontece dentro de se, confira se ela recebe um valor em qualquer resultado da condição.",
+		Example: symbol.Name + " = " + value,
+	}
+}
+
+func (a *semanticAnalyzer) addTypeHint(issue Diagnostic, expected TypeName, binaryOperator string) {
+	if a.hints == nil {
+		return
+	}
+	var guidance, first, second string
+	switch expected {
+	case TypeNumber:
+		guidance = "Use valores numéricos aqui. Escreva números sem aspas."
+		first, second = "10", "2"
+	case TypeText:
+		guidance = "Use texto aqui. Escreva as palavras entre aspas duplas."
+		first, second = `"Ana"`, `"Bia"`
+	case TypeLogical:
+		guidance = "Use um valor lógico aqui, como verdadeiro, falso ou uma comparação."
+		first, second = "verdadeiro", "falso"
+	default:
+		return
+	}
+	if binaryOperator != "" {
+		first += " " + binaryOperator + " " + second
+	}
+	a.hints[issue] = DiagnosticHint{Code: "incompatible_types", Message: guidance, Example: first}
+}
+
+func (a *semanticAnalyzer) addDiagnostic(message string, position SourcePosition) Diagnostic {
+	issue := Diagnostic{
 		Message: message,
 		Line:    position.Line,
 		Column:  position.Column,
-	})
+	}
+	a.diagnostics = append(a.diagnostics, issue)
+	return issue
 }
 
 func operatorName(operator Token) string {

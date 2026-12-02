@@ -99,6 +99,8 @@ func (m *Manager) CloseRoom(ctx context.Context, id, userID string) (Record, err
 }
 
 func (m *Manager) endRoomLocked(r *room, at time.Time) {
+	m.releaseRoomAttachments(r)
+	closeVoiceCall(r)
 	notifyMessagesLocked(r)
 	r.lastSource, _ = r.doc.Source()
 	r.record.State, r.record.Reason, r.record.ClosedAt = "closed", "owner_closed", &at

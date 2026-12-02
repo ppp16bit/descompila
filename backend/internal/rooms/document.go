@@ -288,8 +288,9 @@ func (d *Document) receiveAwareness(p *Peer, b []byte) error {
 		if err := d.aw.ApplyUpdate(e.Bytes(), p); err != nil {
 			return ErrProtocol
 		}
-		// Forward only the canonical state, never the untrusted raw message.
-		d.broadcast(frame(1, d.aw.EncodeUpdate([]uint64{id}), true), p)
+		// Echo canonical presence to the sender so an idle solo client receives
+		// application messages before the y-websocket inactivity timeout.
+		d.broadcast(frame(1, d.aw.EncodeUpdate([]uint64{id}), true), nil)
 	}
 	if dec.HasContent() {
 		return ErrProtocol

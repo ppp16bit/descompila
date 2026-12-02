@@ -1,5 +1,3 @@
-// Package caminho exposes source execution without exposing the compiler or AST.
-// Callbacks are synchronous and must cooperate with context cancellation.
 package caminho
 
 import (
@@ -13,6 +11,8 @@ type (
 	Host                       = language.Host
 	InputRequest               = language.InputRequest
 	Diagnostic                 = language.Diagnostic
+	DiagnosticHint             = language.DiagnosticHint
+	SourceDiagnostic           = language.SourceDiagnostic
 	HostError                  = language.HostError
 	SourcePosition             = language.SourcePosition
 	TypeName                   = language.TypeName
@@ -85,6 +85,24 @@ var (
 	ErrStepLimit            = language.ErrStepLimit
 	ErrTextLimit            = language.ErrTextLimit
 )
+
+// SourceDiagnostics contains only diagnostics that can be found before execution.
+type SourceDiagnostics struct {
+	LexicalDiagnostics   []SourceDiagnostic
+	SyntacticDiagnostics []SourceDiagnostic
+	SemanticDiagnostics  []SourceDiagnostic
+}
+
+// Check reports static diagnostics without executing the program. It may report
+// semantic issues in recovered commands even when the source cannot run yet.
+func Check(source string) SourceDiagnostics {
+	result := language.Check(source)
+	return SourceDiagnostics{
+		LexicalDiagnostics:   result.LexicalDiagnostics,
+		SyntacticDiagnostics: result.SyntacticDiagnostics,
+		SemanticDiagnostics:  result.SemanticDiagnostics,
+	}
+}
 
 // ExecutionResult preserves execution diagnostics, errors and state, without AST.
 // Err is reserved for host failures and cancellation, not language diagnostics.

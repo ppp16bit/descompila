@@ -3,6 +3,11 @@ export type AccessRole = 'aluno' | 'professor';
 export type AccessValues = { name: string; password: string; role: AccessRole };
 export type AccessErrors = Partial<Record<keyof AccessValues, string>>;
 
+const minPasswordCharacters = 8;
+const maxPasswordCharacters = 128;
+export const passwordLengthHint = `De ${minPasswordCharacters} a ${maxPasswordCharacters} caracteres.`;
+export const passwordLengthError = `Use uma senha com ${minPasswordCharacters} a ${maxPasswordCharacters} caracteres.`;
+
 export function accessName(value: string) {
   return value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '').normalize('NFC');
 }
@@ -16,7 +21,7 @@ export function accessErrors(mode: AccessMode, values: AccessValues): AccessErro
 
   const length = Array.from(values.password).length;
   if (values.password.length === 0) errors.password = 'Informe sua senha.';
-  else if (length < 15 || length > 128) errors.password = 'Use uma senha com 15 a 128 caracteres.';
+  else if (length < minPasswordCharacters || length > maxPasswordCharacters) errors.password = passwordLengthError;
   else if (/\p{Cs}/u.test(values.password)) errors.password = 'Confira os caracteres da senha.';
 
   if (mode === 'register' && values.role !== 'aluno' && values.role !== 'professor') errors.role = 'Selecione Aluno ou Professor.';

@@ -10,15 +10,15 @@ import { ProfileDialog } from './ProfileDialog';
 import { loadAccountProfile, updateAccountProfile, uploadProfilePhoto } from './api';
 import './profile.css';
 export type LocalProfileValue={name:string;role:Role};
-export function LocalProfile({expanded=false}:{expanded?:boolean}){
+export function LocalProfile({expanded=false,onPhotoChange}:{expanded?:boolean;onPhotoChange?:(photo:string|null)=>void}){
  const account = useAccount()?.session?.user;
  const [dialogHost, setDialogHost] = useState<HTMLElement | null>(null);
- return <ProfileControl key={account?.id ?? 'guest'} expanded={expanded} account={account}
+ return <ProfileControl key={account?.id ?? 'guest'} expanded={expanded} account={account} onPhotoChange={onPhotoChange}
   dialogHost={dialogHost} setDialogHost={setDialogHost}/>;
 }
 
-function ProfileControl({expanded,account,dialogHost,setDialogHost}:{
- expanded:boolean;account?:Account;dialogHost:HTMLElement|null;setDialogHost:(host:HTMLElement|null)=>void;
+function ProfileControl({expanded,account,dialogHost,setDialogHost,onPhotoChange}:{
+ expanded:boolean;account?:Account;dialogHost:HTMLElement|null;setDialogHost:(host:HTMLElement|null)=>void;onPhotoChange?:(photo:string|null)=>void;
 }){
  const [profile,setProfile]=useState<ProfileDetails>(()=>account ? {...emptyProfile,name:account.name,role:account.role} : {...emptyProfile});
  const [loading, setLoading] = useState(!!account);
@@ -32,11 +32,12 @@ function ProfileControl({expanded,account,dialogHost,setDialogHost}:{
   const controller = new AbortController();
   const { signal } = controller;
   request.current = controller;
+  onPhotoChange?.(null);
   if (account) {
    setLoading(true);
    setLoadError('');
    void loadAccountProfile(account.id, signal).then(value => {
-    if (!signal.aborted) setProfile(current => ({ ...current, ...value }));
+    if (!signal.aborted) {setProfile(current => ({ ...current, ...value }));onPhotoChange?.(value.photo);}
    }).catch(error => {
     if (!signal.aborted) setLoadError(resourceMessage(error));
    }).finally(() => {
@@ -44,7 +45,7 @@ function ProfileControl({expanded,account,dialogHost,setDialogHost}:{
    });
   }
   return () => { controller.abort(); version.current++; reader.current?.abort(); };
- }, [account?.id, retry]);
+ }, [account?.id, retry, onPhotoChange]);
 
  async function save(draft: ProfileDetails) {
   if (!account) { setProfile(draft); return; }
@@ -60,7 +61,7 @@ function ProfileControl({expanded,account,dialogHost,setDialogHost}:{
    setUploading(true);
    try {
     const photo = await uploadProfilePhoto(account.id, file, signal);
-    if (!signal.aborted) setProfile(current => ({ ...current, photo }));
+    if (!signal.aborted) {setProfile(current => ({ ...current, photo }));onPhotoChange?.(photo);}
    } catch (error) {
     if (!signal.aborted) setPhotoError(resourceMessage(error));
    } finally {
@@ -70,7 +71,7 @@ function ProfileControl({expanded,account,dialogHost,setDialogHost}:{
   }
   const readVersion=++version.current;reader.current?.abort();
   const next=new FileReader();reader.current=next;
-  next.onload=()=>{if(version.current===readVersion&&typeof next.result==='string')setProfile(current=>({...current,photo:next.result as string}));};
+  next.onload=()=>{if(version.current===readVersion&&typeof next.result==='string'){setProfile(current=>({...current,photo:next.result as string}));onPhotoChange?.(next.result as string);}};
   next.onerror=()=>{if(version.current===readVersion)setPhotoError('Não foi possível abrir essa imagem. Tente outra.');};
   next.readAsDataURL(file);
  }

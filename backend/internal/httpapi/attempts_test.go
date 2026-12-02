@@ -34,10 +34,21 @@ type savedAttempt struct {
 		} `json:"testCases"`
 	} `json:"snapshot"`
 	Results []struct {
-		Status          string `json:"status"`
-		Output          string `json:"output"`
-		InputsConsumed  int    `json:"inputsConsumed"`
-		InputsRemaining int    `json:"inputsRemaining"`
+		Status     string `json:"status"`
+		Output     string `json:"output"`
+		LogicHints []struct {
+			Code    string `json:"code"`
+			Line    int    `json:"line"`
+			Message string `json:"message"`
+		} `json:"logicHints"`
+		FirstDifference *struct {
+			Line     int    `json:"line"`
+			Kind     string `json:"kind"`
+			Expected string `json:"expected"`
+			Received string `json:"received"`
+		} `json:"firstDifference"`
+		InputsConsumed  int `json:"inputsConsumed"`
+		InputsRemaining int `json:"inputsRemaining"`
 		Error           *struct {
 			Code string `json:"code"`
 		} `json:"error"`
@@ -137,6 +148,10 @@ func TestTestSolutionUsesOfficialEvaluatorWithoutCreatingAttempt(t *testing.T) {
 		preview.Results[2].Status != "wrong_output" || preview.Results[2].Output != "16\n" {
 		t.Fatalf("preview=%+v", preview)
 	}
+	if difference := preview.Results[2].FirstDifference; difference == nil || difference.Line != 1 ||
+		difference.Kind != "line_break" || difference.Expected != "16" || difference.Received != "16" {
+		t.Fatalf("preview first difference=%+v", difference)
+	}
 	saved, err := attempts.NewSQLite(db).List(t.Context(), challenge.ID, 20, 0)
 	if err != nil || len(saved) != 0 {
 		t.Fatalf("preview wrote a submission: %v %v", saved, err)
@@ -153,6 +168,36 @@ func TestTestSolutionUsesOfficialEvaluatorWithoutCreatingAttempt(t *testing.T) {
 	attempt := decodeAttempt(t, w.Body.String())
 	if attempt.ID == "" || attempt.PassedCount != preview.PassedCount || !reflect.DeepEqual(attempt.Results, preview.Results[:2]) {
 		t.Fatalf("submission differs from official preview cases: %+v %+v", attempt, preview)
+	}
+}
+
+func TestChallengeLogicHintIsReturnedAndPersisted(t *testing.T) {
+	handler, db, store := newAttemptsHandler(t, filepath.Join(t.TempDir(), "caminho.db"))
+	defer db.Close()
+	challenge := createEvaluationChallenge(t, store)
+	base := "/api/challenges/" + challenge.ID
+	source := "var valor: numero\nleia valor\nse valor > 10:\n    exiba valor * 2\nsenao:\n    exiba 0"
+	encoded, err := json.Marshal(map[string]string{"source": source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []string{"evaluate", "attempts"} {
+		response := serve(t, handler, http.MethodPost, base+"/"+route, string(encoded))
+		if response.Code != http.StatusOK && response.Code != http.StatusCreated {
+			t.Fatalf("%s: status=%d body=%s", route, response.Code, response.Body.String())
+		}
+		result := decodeAttempt(t, response.Body.String())
+		if len(result.Results) != 2 || result.Results[0].Status != "wrong_output" ||
+			len(result.Results[0].LogicHints) != 1 || result.Results[0].LogicHints[0].Code != "same_decision_outcome" ||
+			result.Results[0].LogicHints[0].Line != 3 {
+			t.Fatalf("%s: missing logic hint: %+v", route, result.Results)
+		}
+		if route == "attempts" {
+			stored, err := attempts.NewSQLite(db).Get(t.Context(), result.ID)
+			if err != nil || len(stored.Results[0].LogicHints) != 1 {
+				t.Fatalf("logic hint was not persisted: %+v err=%v", stored.Results, err)
+			}
+		}
 	}
 }
 

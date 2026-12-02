@@ -19,8 +19,8 @@ const partialResult = {
 describe('respostas da API', () => {
   test('aceita resultado parcial com contadores e input_exhausted', () => {
     expect(isExecutionResult(partialResult)).toBe(true);
-    expect(apiErrorMessage(partialResult.error)).toContain('Faltaram entradas');
-    expect(apiErrorMessage(partialResult.error)).toContain('começará do início');
+    expect(apiErrorMessage(partialResult.error)).toContain('Faltou um valor');
+    expect(apiErrorMessage(partialResult.error)).toContain('próximo valor');
   });
 
   test('diferencia erro simples de cota', () => {
@@ -35,5 +35,12 @@ describe('respostas da API', () => {
   test('rejeita como resultado completo uma resposta sem contadores', () => {
     const { inputsConsumed: _consumed, ...withoutCounter } = partialResult;
     expect(isExecutionResult(withoutCounter)).toBe(false);
+  });
+
+  test('aceita dicas opcionais e rejeita dicas incompletas', () => {
+    const withHint = { ...partialResult, runtimeDiagnostics: [{ message: 'Erro', line: 1, column: 1,
+      hint: { code: 'division_by_zero', message: 'Confira o divisor', example: 'exiba 10 / 2' } }] };
+    expect(isExecutionResult(withHint)).toBe(true);
+    expect(isExecutionResult({ ...withHint, runtimeDiagnostics: [{ ...withHint.runtimeDiagnostics[0], hint: { code: 1 } }] })).toBe(false);
   });
 });

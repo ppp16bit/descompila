@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	caminho "github.com/ppp16bit/descompila/caminho"
 	"github.com/ppp16bit/descompila/backend/internal/execution"
+	caminho "github.com/ppp16bit/descompila/caminho"
 )
 
 func ownedRoom(t *testing.T, m *Manager) (Identity, Membership, Membership) {

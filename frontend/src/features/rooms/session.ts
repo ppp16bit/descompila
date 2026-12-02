@@ -51,12 +51,13 @@ export class RoomSession {
     this.patch({busy:true,message:'',closed:false});
     try {
       const creator=accessCode===undefined;
-      const created=creator?await this.request<{accessCode:string}>('/api/rooms',{method:'POST',signal}):null;
-      signal.throwIfAborted();
-      const code=created?.accessCode ?? accessCode!;
-      const joined=await this.request<Membership>('/api/rooms/join',{method:'POST',signal:this.lifetime.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({name,accessCode:code})});
+      const joined=await this.request<Membership>(creator?'/api/rooms':'/api/rooms/join',{
+        method:'POST',signal,headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(creator?{name}:{name,accessCode}),
+      });
       signal.throwIfAborted(); if(this.stopped)return;
-      this.patch({membership:{...joined,accessCode:code},role,creator}); this.createReplica(); void this.refresh();
+      const membership=creator?joined:{...joined,accessCode};
+      this.patch({membership,role,creator}); this.createReplica(); void this.refresh();
     } catch(e){if(!signal.aborted)this.error(e);} finally{if(signal===this.lifetime.signal)this.patch({busy:false});}
   }
   private createReplica() {

@@ -2,12 +2,13 @@ package attempts
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
-	caminho "github.com/ppp16bit/descompila/caminho"
 	"github.com/ppp16bit/descompila/backend/internal/challenges"
 	"github.com/ppp16bit/descompila/backend/internal/execution"
+	caminho "github.com/ppp16bit/descompila/caminho"
 )
 
 func testExecutionService() *execution.Service {
@@ -46,6 +47,108 @@ func TestEvaluatorCorrectWrongAndIsolatedCases(t *testing.T) {
 		if result.Status != CaseWrongOutput {
 			t.Fatalf("result=%+v", result)
 		}
+		if result.FirstDifference == nil || result.FirstDifference.Line != 1 || result.FirstDifference.Kind != "different" {
+			t.Fatalf("wrong output has no first difference: %+v", result.FirstDifference)
+		}
+	}
+}
+
+func TestEvaluatorSuggestsReviewingARepeatedDecisionOnlyWithEvidence(t *testing.T) {
+	evaluator := NewEvaluator(testExecutionService())
+	source := "var valor: numero\nleia valor\nse valor > 10:\n    exiba \"alto\"\nsenao:\n    exiba \"baixo\""
+	tests := []struct {
+		name  string
+		cases []challenges.TestCase
+		want  bool
+	}{
+		{"different inputs, same decision and wrong output", []challenges.TestCase{
+			{Inputs: []string{"1"}, ExpectedOutput: "alto\n"},
+			{Inputs: []string{"2"}, ExpectedOutput: "baixo\n"},
+		}, true},
+		{"different decisions", []challenges.TestCase{
+			{Inputs: []string{"1"}, ExpectedOutput: "alto\n"},
+			{Inputs: []string{"20"}, ExpectedOutput: "alto\n"},
+		}, false},
+		{"same input", []challenges.TestCase{
+			{Inputs: []string{"1"}, ExpectedOutput: "alto\n"},
+			{Inputs: []string{"1"}, ExpectedOutput: "alto\n"},
+		}, false},
+		{"all passed", []challenges.TestCase{
+			{Inputs: []string{"1"}, ExpectedOutput: "baixo\n"},
+			{Inputs: []string{"2"}, ExpectedOutput: "baixo\n"},
+		}, false},
+		{"only line breaks differ", []challenges.TestCase{
+			{Inputs: []string{"1"}, ExpectedOutput: "baixo"},
+			{Inputs: []string{"2"}, ExpectedOutput: "baixo"},
+		}, false},
+		{"one case", []challenges.TestCase{
+			{Inputs: []string{"1"}, ExpectedOutput: "alto\n"},
+		}, false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			completion, err := evaluator.Evaluate(t.Context(), source, test.cases, nil)
+			if err != nil || completion.State != StateCompleted {
+				t.Fatalf("completion=%+v err=%v", completion, err)
+			}
+			for _, result := range completion.Results {
+				if result.Status != CaseWrongOutput {
+					if len(result.LogicHints) != 0 {
+						t.Fatalf("hint on non-failing case: %+v", result)
+					}
+					continue
+				}
+				if test.want {
+					if len(result.LogicHints) != 1 || result.LogicHints[0].Line != 3 ||
+						result.LogicHints[0].Code != "same_decision_outcome" ||
+						!strings.Contains(result.LogicHints[0].Message, "falso") {
+						t.Fatalf("expected evidence-based hint: %+v", result.LogicHints)
+					}
+				} else if len(result.LogicHints) != 0 {
+					t.Fatalf("unexpected hint: %+v", result.LogicHints)
+				}
+			}
+		})
+	}
+}
+
+func TestLogicHintRequiresTheConditionInEveryCaseWithoutMixedResults(t *testing.T) {
+	cases := []challenges.TestCase{{Inputs: []string{"1"}}, {Inputs: []string{"2"}}}
+	base := []CaseResult{{Status: CaseWrongOutput, FirstDifference: &OutputDifference{Kind: "different"}}, {Status: CasePassed}}
+	for _, observations := range [][][]execution.DecisionObservation{
+		{{{Line: 3, Result: true}}, {}},
+		{{{Line: 3, Result: true}, {Line: 3, Result: false}}, {{Line: 3, Result: true}}},
+	} {
+		results := append([]CaseResult(nil), base...)
+		addLogicHints(results, cases, observations)
+		if len(results[0].LogicHints) != 0 {
+			t.Fatalf("uncertain decision produced a hint: %+v", results[0].LogicHints)
+		}
+	}
+}
+
+func TestFirstOutputDifferenceKeepsLineMeaning(t *testing.T) {
+	for _, test := range []struct {
+		name, expected, received, kind, want, got string
+		line                                      int
+	}{
+		{"later line", "Olá\nCerto\n", "Olá\nErrado\n", "different", "Certo", "Errado", 2},
+		{"missing line", "Olá\nFim\n", "Olá\n", "missing", "Fim", "", 2},
+		{"extra line", "Olá\n", "Olá\nMais\n", "extra", "", "Mais", 2},
+		{"final newline", "Olá\n", "Olá", "line_break", "Olá", "Olá", 1},
+		{"empty expected", "", "Mais\n", "extra", "", "Mais", 1},
+		{"unicode", "😀 Árvore\n", "😀 Casa\n", "different", "😀 Árvore", "😀 Casa", 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			difference := firstOutputDifference(test.expected, test.received)
+			if difference == nil || difference.Line != test.line || difference.Kind != test.kind ||
+				difference.Expected != test.want || difference.Received != test.got {
+				t.Fatalf("difference = %+v", difference)
+			}
+		})
+	}
+	if firstOutputDifference("igual\n", "igual\n") != nil {
+		t.Fatal("matching output has a difference")
 	}
 }
 

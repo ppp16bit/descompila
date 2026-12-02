@@ -31,9 +31,18 @@ var (
 type Result struct {
 	Output          string
 	Events          []any
+	Decisions       []DecisionObservation
 	Language        caminho.ExecutionResult
 	InputsConsumed  int
 	InputsRemaining int
+}
+
+// DecisionObservation keeps the outcome needed for challenge feedback without
+// coupling the evaluator to the HTTP representation of execution events.
+type DecisionObservation struct {
+	Line   int  `json:"line"`
+	Column int  `json:"column"`
+	Result bool `json:"result"`
 }
 
 type Service struct{ mapEvent EventMapper }
@@ -42,7 +51,28 @@ type Runner interface {
 	Execute(context.Context, string, []string) Result
 }
 
+type SourceChecker interface {
+	Check(context.Context, string) (caminho.SourceDiagnostics, error)
+}
+
 func NewService(mapper EventMapper) *Service { return &Service{mapEvent: mapper} }
+
+func (s *Service) Check(ctx context.Context, source string) (result caminho.SourceDiagnostics, err error) {
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	defer func() {
+		if recover() != nil {
+			result, err = caminho.SourceDiagnostics{}, errExecution
+		}
+	}()
+	result = caminho.Check(source)
+	const maxDiagnosticsPerStage = 100
+	result.LexicalDiagnostics = result.LexicalDiagnostics[:min(len(result.LexicalDiagnostics), maxDiagnosticsPerStage)]
+	result.SyntacticDiagnostics = result.SyntacticDiagnostics[:min(len(result.SyntacticDiagnostics), maxDiagnosticsPerStage)]
+	result.SemanticDiagnostics = result.SemanticDiagnostics[:min(len(result.SemanticDiagnostics), maxDiagnosticsPerStage)]
+	return result, ctx.Err()
+}
 
 func (s *Service) Execute(ctx context.Context, source string, inputs []string) (result Result) {
 	defer func() {
@@ -60,7 +90,7 @@ func (s *Service) Execute(ctx context.Context, source string, inputs []string) (
 		MaxTextBytes: MaxTextBytes,
 	})
 	return Result{
-		Output: collector.output.String(), Events: collector.events, Language: languageResult,
+		Output: collector.output.String(), Events: collector.events, Decisions: collector.decisions, Language: languageResult,
 		InputsConsumed: input.consumedCount(), InputsRemaining: input.remainingCount(),
 	}
 }

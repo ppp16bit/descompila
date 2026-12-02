@@ -27,10 +27,17 @@ func CloneResult(source *Result) (*Result, error) {
 		return nil, nil
 	}
 	result := *source
+	result.Decisions = slices.Clone(source.Decisions)
 	result.Language.LexicalDiagnostics = slices.Clone(source.Language.LexicalDiagnostics)
 	result.Language.SyntacticDiagnostics = slices.Clone(source.Language.SyntacticDiagnostics)
 	result.Language.SemanticDiagnostics = slices.Clone(source.Language.SemanticDiagnostics)
 	result.Language.RuntimeDiagnostics = slices.Clone(source.Language.RuntimeDiagnostics)
+	for index := range result.Language.RuntimeDiagnostics {
+		if hint := result.Language.RuntimeDiagnostics[index].Hint; hint != nil {
+			copy := *hint
+			result.Language.RuntimeDiagnostics[index].Hint = &copy
+		}
+	}
 	if source.Events != nil {
 		result.Events = make([]any, 0, len(source.Events))
 	}

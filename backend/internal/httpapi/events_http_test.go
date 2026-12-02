@@ -51,6 +51,9 @@ func TestDescendingForEventContract(t *testing.T) {
 			values = append(values, iterator["value"].(map[string]any)["value"].(float64))
 		case "output":
 			data := eventData(t, event.Data)
+			if data["text"] != "5\n" && data["text"] != "4\n" && data["text"] != "3\n" && data["text"] != "2\n" && data["text"] != "1\n" {
+				t.Fatalf("output text=%v", data["text"])
+			}
 			outputs = append(outputs, data["value"].(map[string]any)["value"].(float64))
 		case "loop_exit":
 			data := eventData(t, event.Data)

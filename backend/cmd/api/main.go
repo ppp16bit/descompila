@@ -34,7 +34,14 @@ func main() {
 	serveWorkerSocket := flag.String("serve-worker", "", "iniciar o serviço de execução neste socket Unix")
 	checkWorkerSocket := flag.String("check-worker", "", "verificar se o serviço de execução responde neste socket Unix")
 	runJob := flag.Bool("run-job", false, "executar somente o trabalho recebido pela entrada padrão")
+	checkJob := flag.Bool("check-job", false, "analisar somente o código recebido pela entrada padrão")
 	flag.Parse()
+	if *checkJob {
+		if err := execution.RunCheckJob(os.Stdin, os.Stdout, httpapi.NewLocalRunner()); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if *runJob {
 		if err := execution.RunJob(os.Stdin, os.Stdout, httpapi.NewLocalRunner()); err != nil {
 			os.Exit(1)
@@ -58,6 +65,11 @@ func main() {
 	}
 	if *publicDeployment && (!*secureCookies || *workerSocket == "") {
 		log.Fatal("Public deployment requires -secure-cookies and -worker-socket")
+	}
+
+	voiceICE, err := httpapi.LoadVoiceICE(os.Getenv("CAMINHO_VOICE_TURN_URLS"), os.Getenv("CAMINHO_VOICE_TURN_SECRET_FILE"))
+	if err != nil {
+		log.Fatalf("Invalid room voice configuration: %v", err)
 	}
 
 	startupContext, startupCancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -120,6 +132,7 @@ func main() {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	httpapi.RegisterRoomsWithRunner(mux, roomManager, identityService, identityOptions, runner)
+	httpapi.RegisterRoomVoice(mux, roomManager, identityService, identityOptions, voiceICE)
 	httpapi.RegisterIdentity(mux, identityService, identityOptions)
 	httpapi.RegisterProfile(mux, identityStore, identityService, identityOptions)
 	httpapi.RegisterProgress(mux, progress.NewSQLite(db), identityService, identityOptions)

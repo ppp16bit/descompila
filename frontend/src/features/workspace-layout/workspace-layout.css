@@ -88,16 +88,15 @@
   .workspace-app.learn-app.workspace-personalizable .learn-editor-bar .file-tab { padding-inline:6px; }
   .workspace-personalizable .learn-editor-bar .file-tab-source > svg { display:none; }
   .workspace-app.learn-app.workspace-personalizable .learn-editor-bar .icon-button:not(.diagnostic-trigger) { width:28px; padding-inline:4px; }
-  .workspace-app.learn-app.workspace-personalizable .learn-editor-bar .run-button { min-width:0; padding-inline:8px; gap:4px; font-size:12px; }
-  .workspace-personalizable .learn-editor-bar .run-button > svg { width:16px; height:16px; }
+  .workspace-app.learn-app.workspace-personalizable .learn-editor-bar .run-button { min-width:0; padding-inline:8px; gap:6px; font-size:12px; }
 }
 @container editor-toolbar (max-width:400px) {
   .workspace-personalizable .learn-editor-bar .diagnostic-trigger > span { display:none; }
   .workspace-app.learn-app.workspace-personalizable .learn-editor-bar .diagnostic-trigger { width:28px; padding-inline:4px; }
 }
 @container editor-toolbar (max-width:340px) {
-  .workspace-personalizable .learn-editor-bar .run-button > span { display:none; }
-  .workspace-app.learn-app.workspace-personalizable .learn-editor-bar .run-button { width:32px; padding-inline:4px; }
+  .workspace-personalizable .learn-editor-bar .run-button-label { display:none; }
+  .workspace-app.learn-app.workspace-personalizable .learn-editor-bar .run-button { width:44px; padding-inline:3px; }
 }
 @container editor-toolbar (max-width:285px) {
   .workspace-app.learn-app.workspace-personalizable .learn-editor-bar :is(.file-identity,.learn-execute-actions) { gap:2px; }
@@ -192,12 +191,6 @@
 .workspace-personalizable .context-scroll button {
   min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere;
 }
-.workspace-personalizable .run-menu { position:static; }
-.workspace-personalizable .actions-popover {
-  right:4px; top:calc(100% + 4px); max-width:calc(100% - 8px);
-  max-height:min(420px,calc(100dvh - 160px)); overflow:auto;
-}
-.workspace-personalizable .actions-popover > button { white-space:normal; text-align:left; }
 .workspace-personalizable .workspace-tests .result-intro { flex-wrap:wrap; }
 .workspace-personalizable .workspace-tests .custom-test > div { flex-wrap:wrap; }
 .workspace-personalizable .workspace-tests .custom-test label { flex:1 1 140px; }

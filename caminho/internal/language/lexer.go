@@ -29,6 +29,7 @@ type Lexer struct {
 	indentStack []int
 	tokens      []Token
 	diagnostics []Diagnostic
+	hints       diagnosticHints
 	finished    bool
 }
 
@@ -175,6 +176,7 @@ func (l *Lexer) applyIndentation(indentation int) {
 			"A indentação desta linha não corresponde a nenhum bloco aberto.",
 			l.line,
 			1,
+			hintIndentation,
 		)
 	}
 }
@@ -275,7 +277,7 @@ func (l *Lexer) scanString() {
 		l.advanceRune()
 	}
 
-	l.addDiagnostic("O texto iniciado aqui não foi fechado com aspas duplas.", line, column)
+	l.addDiagnostic("O texto iniciado aqui não foi fechado com aspas duplas.", line, column, hintUnclosedText)
 }
 
 // scanSymbol recognizes operators and delimiters. For symbols with one- and
@@ -304,7 +306,7 @@ func (l *Lexer) scanSymbol() {
 		if l.matchRune('=') {
 			l.addTokenAt(TokenNotEqual, l.source[start:l.current], "", line, column)
 		} else {
-			l.addDiagnostic("O símbolo '!' deve ser usado como '!='.", line, column)
+			l.addDiagnostic("O símbolo '!' deve ser usado como '!='.", line, column, hintExclamation)
 		}
 	case ':':
 		l.addTokenAt(TokenColon, l.source[start:l.current], "", line, column)
@@ -312,14 +314,18 @@ func (l *Lexer) scanSymbol() {
 		if l.matchRune('.') {
 			l.addTokenAt(TokenRange, l.source[start:l.current], "", line, column)
 		} else {
-			l.addDiagnostic("O símbolo '.' não é válido sozinho. Use '..' para criar um intervalo.", line, column)
+			l.addDiagnostic("O símbolo '.' não é válido sozinho. Use '..' para criar um intervalo.", line, column, hintDot)
 		}
 	case '(':
 		l.addTokenAt(TokenLeftParen, l.source[start:l.current], "", line, column)
 	case ')':
 		l.addTokenAt(TokenRightParen, l.source[start:l.current], "", line, column)
 	default:
-		l.addDiagnostic(fmt.Sprintf("O símbolo %q não é reconhecido pela linguagem.", character), line, column)
+		hint := hintUnknownSymbol
+		if unicode.IsSpace(character) || unicode.Is(unicode.Cf, character) {
+			hint = hintInvisibleCharacter
+		}
+		l.addDiagnostic(fmt.Sprintf("O símbolo %q não é reconhecido pela linguagem.", character), line, column, hint)
 	}
 }
 
@@ -348,7 +354,7 @@ func (l *Lexer) skipComment() {
 func (l *Lexer) reportInvalidUTF8() {
 	line, column := l.line, l.column
 	l.advanceRune()
-	l.addDiagnostic("A entrada contém um byte que não forma um caractere UTF-8 válido.", line, column)
+	l.addDiagnostic("A entrada contém um byte que não forma um caractere UTF-8 válido.", line, column, hintInvalidUTF8)
 }
 
 // finish closes any remaining blocks and appends EOF. NEWLINE tokens represent
@@ -373,12 +379,10 @@ func (l *Lexer) addTokenAt(tokenType TokenType, lexeme, canonical string, line, 
 	})
 }
 
-func (l *Lexer) addDiagnostic(message string, line, column int) {
-	l.diagnostics = append(l.diagnostics, Diagnostic{
-		Message: message,
-		Line:    line,
-		Column:  column,
-	})
+func (l *Lexer) addDiagnostic(message string, line, column int, hint DiagnosticHint) {
+	issue := Diagnostic{Message: message, Line: line, Column: column}
+	l.diagnostics = append(l.diagnostics, issue)
+	l.hints.record(issue, hint)
 }
 
 // advanceRune consumes one decoded character. DecodeRuneInString returns size

@@ -354,7 +354,7 @@ func TestParserReportsUnexpectedBlockStartOnceAndPreservesDedent(t *testing.T) {
 	}, "\n")
 	program, diagnostics := parseSourceForTest(t, source)
 
-	requireSingleDiagnosticContaining(t, diagnostics, `token "42"`)
+	requireSingleDiagnosticContaining(t, diagnostics, `trecho "42"`)
 	if program.Valid {
 		t.Fatal("program with an invalid token inside a block was marked valid")
 	}
@@ -580,7 +580,7 @@ func TestParserDelegatesContinuationValidationToCallers(t *testing.T) {
 		{"enquanto verdadeiro 1:\n    pare", "':'"},
 		{"para i em 1..2 3:\n    pare", "':'"},
 		{"repita:\n    pare\nenquanto falso 1", "após o comando"},
-		{"se verdadeiro:\n    pare\n42", "início de um comando"},
+		{"se verdadeiro:\n    pare\n42", "início desta linha"},
 	}
 	for _, test := range tests {
 		t.Run(test.source, func(t *testing.T) {

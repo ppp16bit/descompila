@@ -47,10 +47,14 @@ func (s *SQLiteStore) Create(ctx context.Context, values Values) (Challenge, err
 
 func insertChallenge(ctx context.Context, tx *sql.Tx, id string, values Values, status Status, catalogKey string, now time.Time) error {
 	timestamp := formatTime(now)
+	difficulty := values.Difficulty
+	if difficulty == "" {
+		difficulty = DifficultyEasy
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO challenges
-        (id, title, description, initial_source, status, created_at, updated_at, catalog_key)
-        VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), (SELECT key FROM challenge_catalog_templates WHERE seed_title = ?)))`,
-		id, values.Title, values.Description, values.InitialSource, status, timestamp, timestamp, catalogKey, values.Title); err != nil {
+        (id, title, difficulty, description, initial_source, status, created_at, updated_at, catalog_key)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), (SELECT key FROM challenge_catalog_templates WHERE seed_title = ?)))`,
+		id, values.Title, difficulty, values.Description, values.InitialSource, status, timestamp, timestamp, catalogKey, values.Title); err != nil {
 		return fmt.Errorf("insert challenge: %w", err)
 	}
 	return insertTestCases(ctx, tx, id, values.TestCases)
@@ -89,11 +93,12 @@ func (s *SQLiteStore) List(ctx context.Context, status Status, limit, offset int
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM challenges c"+where, args...).Scan(&page.Total); err != nil {
 		return Page{}, fmt.Errorf("contar desafios do catálogo: %w", err)
 	}
-	query := `SELECT c.id, c.title, c.status, COUNT(tc.position), c.created_at, c.updated_at
+	query := `SELECT c.id, c.title, c.difficulty, c.status, COUNT(tc.position), c.created_at, c.updated_at
         FROM challenges c LEFT JOIN challenge_test_cases tc ON tc.challenge_id = c.id
         LEFT JOIN challenge_catalog_templates template ON template.key = c.catalog_key` + where +
-		` GROUP BY c.id, c.title, c.status, c.created_at, c.updated_at, template.position
-        ORDER BY template.position IS NULL, template.position ASC, c.updated_at DESC, c.id ASC LIMIT ? OFFSET ?`
+		` GROUP BY c.id, c.title, c.difficulty, c.status, c.created_at, c.updated_at, template.position
+        ORDER BY CASE c.difficulty WHEN 'easy' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END,
+                 template.position IS NULL, template.position ASC, c.updated_at DESC, c.id ASC LIMIT ? OFFSET ?`
 	args = append(args, limit, offset)
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -104,7 +109,7 @@ func (s *SQLiteStore) List(ctx context.Context, status Status, limit, offset int
 	for rows.Next() {
 		var item Summary
 		var created, updated string
-		if err := rows.Scan(&item.ID, &item.Title, &item.Status, &item.TestCaseCount, &created, &updated); err != nil {
+		if err := rows.Scan(&item.ID, &item.Title, &item.Difficulty, &item.Status, &item.TestCaseCount, &created, &updated); err != nil {
 			return Page{}, fmt.Errorf("ler desafio da lista: %w", err)
 		}
 		item.CreatedAt, err = parseTime(created)
@@ -134,8 +139,8 @@ func (s *SQLiteStore) Update(ctx context.Context, id string, values Values) (Cha
 	defer tx.Rollback()
 	now := s.now().UTC()
 	result, err := tx.ExecContext(ctx, `UPDATE challenges
-        SET title = ?, description = ?, initial_source = ?, updated_at = ? WHERE id = ? AND class_id IS NULL`,
-		values.Title, values.Description, values.InitialSource, formatTime(now), id)
+        SET title = ?, description = ?, initial_source = ?, difficulty = COALESCE(NULLIF(?, ''), difficulty), updated_at = ? WHERE id = ? AND class_id IS NULL`,
+		values.Title, values.Description, values.InitialSource, values.Difficulty, formatTime(now), id)
 	if err != nil {
 		return Challenge{}, fmt.Errorf("atualizar desafio: %w", err)
 	}
@@ -193,9 +198,9 @@ func (s *SQLiteStore) SetStatus(ctx context.Context, id string, status Status) (
 func ReadSnapshot(ctx context.Context, tx *sql.Tx, id string) (Challenge, error) {
 	var challenge Challenge
 	var created, updated, catalogKey string
-	err := tx.QueryRowContext(ctx, `SELECT id, title, description, initial_source, status, created_at, updated_at, COALESCE(catalog_key, '')
-        FROM challenges WHERE id = ? AND class_id IS NULL`, id).Scan(&challenge.ID, &challenge.Title, &challenge.Description,
-		&challenge.InitialSource, &challenge.Status, &created, &updated, &catalogKey)
+	err := tx.QueryRowContext(ctx, `SELECT id, title, difficulty, description, initial_source, status, created_at, updated_at, COALESCE(catalog_key, '')
+        FROM challenges WHERE id = ? AND class_id IS NULL`, id).Scan(&challenge.ID, &challenge.Title, &challenge.Difficulty,
+		&challenge.Description, &challenge.InitialSource, &challenge.Status, &created, &updated, &catalogKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Challenge{}, ErrNotFound
 	}

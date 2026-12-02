@@ -99,6 +99,7 @@ type shortCircuitData struct {
 
 type outputData struct {
 	Value valueDTO `json:"value"`
+	Text  string   `json:"text"`
 }
 
 type failureData struct {
@@ -191,7 +192,7 @@ func mapEvent(event caminho.Event) eventDTO {
 		}
 	case caminho.EventOutput:
 		if d := event.Output; d != nil {
-			mapped.Data = outputData{Value: mapValue(d.Value)}
+			mapped.Data = outputData{Value: mapValue(d.Value), Text: d.Text}
 		}
 	case caminho.EventRuntimeError, caminho.EventCancelled:
 		if d := event.Failure; d != nil {

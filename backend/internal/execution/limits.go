@@ -26,6 +26,7 @@ type EventMapper func(caminho.Event) (any, error)
 type executionCollector struct {
 	output     strings.Builder
 	events     []any
+	decisions  []DecisionObservation
 	eventBytes int
 	mapEvent   EventMapper
 }
@@ -64,6 +65,11 @@ func (c *executionCollector) emit(event caminho.Event) error {
 		return errEventLimit
 	}
 	c.events = append(c.events, mapped)
+	if event.Category == caminho.EventDecisionCondition && event.Condition != nil {
+		c.decisions = append(c.decisions, DecisionObservation{
+			Line: event.Position.Line, Column: event.Position.Column, Result: event.Condition.Result,
+		})
+	}
 	c.eventBytes += len(encoded)
 	if len(c.events) == MaxEvents || c.eventBytes == MaxEventBytes {
 		return errEventLimit

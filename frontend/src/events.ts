@@ -50,6 +50,40 @@ export function isExecutionEvent(event: unknown): event is ExecutionEvent {
     typeof position.line === 'number' && typeof position.column === 'number');
 }
 
+type StepFact = { label: string; value: string };
+
+export function executionStepFacts(event: ExecutionEvent): StepFact[] {
+  const data = object(event.data);
+  if (!data) return [];
+  switch (event.category) {
+    case 'declaration':
+    case 'read_requested': {
+      const type = data.type;
+      return type === 'numero' || type === 'texto' || type === 'logico'
+        ? [{ label: 'Tipo de valor', value: type }] : [];
+    }
+    case 'assignment': {
+      const before = value(data.previousValue);
+      const after = value(data.value);
+      return before && after ? [
+        { label: 'Valor anterior', value: show(before) },
+        { label: 'Novo valor', value: show(after) },
+      ] : [];
+    }
+    case 'decision_condition':
+      return typeof data.result === 'boolean' && branchName(data.branch, data.elseIfIndex)
+        ? [{ label: 'Efeito', value: data.result ? 'Entra neste bloco' : 'Pula este bloco' }] : [];
+    case 'loop_condition':
+      return typeof data.result === 'boolean' && loopName(data.loop)
+        ? [{ label: 'Efeito', value: data.result ? 'Executa a próxima repetição' : 'Sai do laço' }] : [];
+    case 'loop_exit':
+      return typeof data.iterations === 'number' && Number.isInteger(data.iterations) && data.iterations >= 0
+        ? [{ label: 'Repetições realizadas', value: String(data.iterations) }] : [];
+    default:
+      return [];
+  }
+}
+
 export function describeEvent(event: ExecutionEvent): string {
   const data = object(event.data);
   switch (event.category) {

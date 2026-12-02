@@ -24,6 +24,7 @@ const (
 	executionTraffic
 	roomCreationTraffic
 	roomEntryTraffic
+	sourceCheckTraffic
 )
 
 var trafficPolicies = [...]struct {
@@ -35,6 +36,7 @@ var trafficPolicies = [...]struct {
 	executionTraffic:    {rate.Every(2 * time.Second), 8},
 	roomCreationTraffic: {rate.Every(30 * time.Second), 3},
 	roomEntryTraffic:    {rate.Every(time.Second), 16},
+	sourceCheckTraffic:  {3, 8},
 }
 
 type clientLimitKey struct {
@@ -58,10 +60,15 @@ type publicLimits struct {
 func LimitPublicTraffic(next http.Handler) http.Handler {
 	limits := &publicLimits{entries: make(map[clientLimitKey]clientLimitEntry)}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		class := requestTrafficClass(r)
 		if strings.HasPrefix(r.URL.Path, "/api/") && !limits.allow(clientLimitKey{
-			address: publicClientAddress(r), class: requestTrafficClass(r),
+			address: publicClientAddress(r), class: class,
 		}, time.Now()) {
-			w.Header().Set("Retry-After", "30")
+			retryAfter := "30"
+			if class == sourceCheckTraffic {
+				retryAfter = "1"
+			}
+			w.Header().Set("Retry-After", retryAfter)
 			w.Header().Set("Cache-Control", "no-store")
 			writeError(w, http.StatusTooManyRequests, "request_rate_limited", "Aguarde um momento antes de tentar novamente.")
 			return
@@ -72,13 +79,15 @@ func LimitPublicTraffic(next http.Handler) http.Handler {
 
 func requestTrafficClass(r *http.Request) trafficClass {
 	path := r.URL.Path
-	if path == "/api/rooms/join" || strings.HasPrefix(path, "/api/rooms-sync/") {
+	if path == "/api/rooms/join" || strings.HasPrefix(path, "/api/rooms-sync/") || strings.HasPrefix(path, "/api/rooms-voice/") {
 		return roomEntryTraffic
 	}
 	if r.Method != http.MethodPost {
 		return regularTraffic
 	}
 	switch {
+	case path == "/api/check":
+		return sourceCheckTraffic
 	case path == "/api/auth/login" || path == "/api/auth/register":
 		return credentialsTraffic
 	case path == "/api/rooms":

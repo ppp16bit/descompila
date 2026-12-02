@@ -1,6 +1,8 @@
-import { StreamLanguage, type StreamParser } from '@codemirror/language';
+import { indentService, indentUnit, StreamLanguage, type StreamParser } from '@codemirror/language';
+import { EditorState } from '@codemirror/state';
 
-const keywords = new Set('var se senao para em enquanto repita pare leia exiba e ou nao'.split(' '));
+const blockCommands = new Set(['se', 'senao', 'para', 'enquanto', 'repita']);
+const keywords = new Set([...blockCommands, 'var', 'em', 'pare', 'leia', 'exiba', 'e', 'ou', 'nao']);
 const types = new Set(['numero', 'texto', 'logico']);
 type State = { string: boolean; interpolation: boolean };
 // Highlighting only. Syntax and semantics are always validated by Caminho.
@@ -30,6 +32,33 @@ export const caminhoParser: StreamParser<State> = {
   languageData: { commentTokens: { line: '#' } },
 };
 export const caminhoLanguage = StreamLanguage.define(caminhoParser);
+
+function opensBlock(line: string) {
+  const command = /^\s*([\p{L}_][\p{L}\p{M}\p{N}_]*)/u.exec(line)?.[1];
+  if (!command || !blockCommands.has(command)) return false;
+
+  let quoted = false;
+  let end = line.length;
+  for (let index = 0; index < line.length; index++) {
+    const character = line[index];
+    if (character === '"') quoted = !quoted;
+    if (character === '#' && !quoted) {
+      end = index;
+      break;
+    }
+  }
+  return !quoted && line.slice(0, end).trimEnd().endsWith(':');
+}
+
+export const caminhoIndentation = [
+  indentUnit.of('    '),
+  // Literal tabs use the same column width as the Caminho lexer.
+  EditorState.tabSize.of(8),
+  indentService.of((context, position) => {
+    if (context.simulatedBreak !== position || !opensBlock(context.lineAt(position, -1).text)) return undefined;
+    return context.lineIndent(position, -1) + context.unit;
+  }),
+];
 
 // Backend columns count Unicode code points; CodeMirror positions count UTF-16.
 export function positionOffset(source: string, line: number, column: number) {

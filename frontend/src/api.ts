@@ -1,7 +1,8 @@
 import { isExecutionEvent, type ExecutionEvent } from './events';
 
-export type Diagnostic = { message: string; line: number; column: number };
-export type ApiError = { code: string; message: string };
+export type DiagnosticHint = { code: string; message: string; example?: string };
+export type Diagnostic = { message: string; line: number; column: number; hint?: DiagnosticHint };
+export type ApiError = { code: string; message: string; hint?: DiagnosticHint };
 export type ExecutionResult = {
   output: string;
   lexicalDiagnostics: Diagnostic[];
@@ -34,12 +35,20 @@ function object(value: unknown): Record<string, unknown> | null {
 function isDiagnostic(value: unknown): value is Diagnostic {
   const item = object(value);
   return Boolean(item && typeof item.message === 'string' &&
-    typeof item.line === 'number' && typeof item.column === 'number');
+    typeof item.line === 'number' && typeof item.column === 'number' &&
+    (item.hint === undefined || isHint(item.hint)));
+}
+
+function isHint(value: unknown): value is DiagnosticHint {
+  const item = object(value);
+  return Boolean(item && typeof item.code === 'string' && typeof item.message === 'string' &&
+    (item.example === undefined || typeof item.example === 'string'));
 }
 
 function isApiError(value: unknown): value is ApiError {
   const item = object(value);
-  return Boolean(item && typeof item.code === 'string' && typeof item.message === 'string');
+  return Boolean(item && typeof item.code === 'string' && typeof item.message === 'string' &&
+    (item.hint === undefined || isHint(item.hint)));
 }
 
 export function isExecutionResult(value: unknown): value is ExecutionResult {
@@ -62,7 +71,7 @@ export function isExecutionResult(value: unknown): value is ExecutionResult {
 }
 
 const codeMessages: Record<string, string> = {
-  input_exhausted: 'Faltaram entradas para continuar. Adicione entradas e execute novamente; a nova execução começará do início.',
+  input_exhausted: 'Faltou um valor para o comando leia. Informe o próximo valor no campo de entrada e execute novamente.',
   output_limit_exceeded: 'A execução foi interrompida pelo limite de 65.536 bytes de saída.',
   event_limit_exceeded: 'A execução foi interrompida pelo limite de eventos.',
   too_many_inputs: 'Foram enviadas mais de 256 entradas. Remova algumas e execute novamente.',

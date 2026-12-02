@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test';
 import { challengesAPI, ChallengeError, isChallenge, type Challenge } from '../src/features/challenges/api';
+import { groupedChallenges } from '../src/features/challenges/difficulty';
 import { ChallengeSelection } from '../src/features/challenges/selection';
 import { ExecutionSession } from '../src/features/execution/session';
 import type { ExecutionResult } from '../src/api';
-const challenge = (id: string): Challenge => ({ id, title: id, status: 'active', description: '<script>não executar</script>\nTexto', initialSource: 'se verdadeiro:\n    exiba "á"', testCases: [{ inputs: ['', '  á\n😀  '], expectedOutput: 'á\n' }], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' });
+const challenge = (id: string): Challenge => ({ id, title: id, difficulty: 'easy', status: 'active', description: '<script>não executar</script>\nTexto', initialSource: 'se verdadeiro:\n    exiba "á"', testCases: [{ inputs: ['', '  á\n😀  '], expectedOutput: 'á\n' }], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' });
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
 test('seleção consulta o enunciado sem alterar código vazio ou editado', async () => {
   let source = ''; const applied: string[] = [];
@@ -44,6 +45,7 @@ test('cliente lista só ativos com paginação, preserva exemplos e não vaza er
     const value = await challengesAPI.get('a/b', new AbortController().signal);
     expect(value.testCases[0].inputs).toEqual(['', '  á\n😀  ']); expect(value.testCases[0].expectedOutput).toBe('á\n');
     expect(isChallenge({ ...value, testCases: [{ inputs: [null], expectedOutput: '' }] })).toBe(false);
+    expect(isChallenge({ ...value, difficulty: 'unknown' })).toBe(false);
     globalThis.fetch = (async () => new Response('SQL /private/db', { status: 500 })) as typeof fetch;
     await expect(challengesAPI.list(0, new AbortController().signal)).rejects.toThrow('Tente novamente');
     globalThis.fetch = (async () => new Response('', { status: 404 })) as typeof fetch;
@@ -51,6 +53,21 @@ test('cliente lista só ativos com paginação, preserva exemplos e não vaza er
     globalThis.fetch = (async () => new Response('bad')) as typeof fetch;
     await expect(challengesAPI.get('bad', new AbortController().signal)).rejects.toThrow('inválida');
   } finally { globalThis.fetch = original; }
+});
+
+test('lista agrupa dificuldades sem perder posição ou ordem de cada desafio', () => {
+  const items = [
+    { ...challenge('primeiro'), difficulty: 'easy' as const, testCaseCount: 1 },
+    { ...challenge('segundo'), difficulty: 'medium' as const, testCaseCount: 1 },
+    { ...challenge('terceiro'), difficulty: 'medium' as const, testCaseCount: 1 },
+    { ...challenge('quarto'), difficulty: 'hard' as const, testCaseCount: 1 },
+  ];
+  const groups = groupedChallenges({ items, limit: 20, offset: 20, total: 24 });
+  expect(groups.map(group => [group.label, group.items.map(item => [item.id, item.position])])).toEqual([
+    ['Fácil', [['primeiro', 21]]],
+    ['Médio', [['segundo', 22], ['terceiro', 23]]],
+    ['Difícil', [['quarto', 24]]],
+  ]);
 });
 
 test('falhas HTTP 400 e 404 preservam o enunciado anterior e permitem outra seleção', async () => {

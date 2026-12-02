@@ -5,26 +5,17 @@
 }
 
 .ws-editor-toolbar { min-height:var(--ws-toolbar); }
-.ws-execution-header:has(.ws-tabs button:nth-child(6)) .ws-tabs { flex-wrap:wrap; }
-.workspace-app .ws-execution-header:has(.ws-tabs button:nth-child(6)) .ws-tabs button { flex:1 0 28%; }
-.challenge-workbench pre,.execution-console pre { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--ws-bg); padding:12px; border-radius:8px; }
+.challenge-workbench pre { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--ws-bg); padding:12px; border-radius:8px; }
 .challenge-workbench article { margin-bottom:16px; }
 .challenge-workbench h3 { margin:12px 0 8px; }
 .challenge-case-tabs,.challenge-evaluation-actions { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
 .challenge-case-tabs button[aria-pressed=true] { border-color:var(--ws-accent); color:var(--ws-accent); }
-.challenge-custom label,.execution-console label { display:grid; gap:8px; margin:12px 0; }
+.challenge-custom label { display:grid; gap:8px; margin:12px 0; }
 .challenge-case-result { padding:12px; border:1px solid var(--ws-border); border-radius:8px; }
 .challenge-case-result.case-passed { border-left:3px solid var(--ws-accent); }
 .challenge-case-result.case-failed { border-left:3px solid var(--ws-danger); }
 .challenge-evaluation-actions { border-top:1px solid var(--ws-border); padding-top:16px; }
-.workspace-app .challenge-evaluation-actions button:last-child,.workspace-app .execution-console form button { background:var(--ws-primary); color:var(--ws-primary-ink); }
-.execution-console .console-waiting { border-left:2px solid var(--ws-primary); padding:12px; background:#283020; }
-.console-transcript { min-height:120px; }
-.console-participants { list-style:none; padding:0; display:grid; gap:12px; }
-@media(max-width:600px) {
-  .ws-execution-header .ws-tabs { flex-wrap:wrap; }
-  .workspace-app .ws-execution-header .ws-tabs button { flex:1 0 28%!important; font-size:12px!important; min-height:44px; }
-}
+.workspace-app .challenge-evaluation-actions button:last-child { background:var(--ws-primary); color:var(--ws-primary-ink); }
 .ws-file-tabs button[aria-pressed=true] { background:var(--ws-raised); }
 .room-participants summary { display:flex; align-items:center; gap:6px; list-style:none; }
 .room-options summary .room-code { display:none; }
@@ -32,17 +23,11 @@
 .ws-run-actions .ws-split-button { order:1; }
 .ws-run-actions > button[aria-label="Abrir diagnósticos"] { font-size:14px; padding:6px 9px; background:transparent; border:0; color:var(--ws-muted); }
 .ws-execution-header { display:flex; align-items:center; flex:none; min-height:var(--ws-toolbar); padding-right:8px; border-bottom:1px solid var(--ws-border); }
-.ws-execution-header .ws-tabs { flex:1; min-width:0; min-height:var(--ws-toolbar); border:0; padding:0 4px; }
-.workspace-app .ws-execution-header .ws-tabs button { white-space:nowrap; padding:12px 6px; font-size:12px; }
+.ws-execution-header .ws-tabs { flex:1; min-width:0; min-height:var(--ws-toolbar); border:0; padding:0 4px; overflow-x:auto; scrollbar-width:thin; }
+.workspace-app .ws-execution-header .ws-tabs button { flex:0 0 auto; white-space:nowrap; padding:10px 8px; font-size:12px; }
 .workspace-app .ws-execution-header .ws-panel-close { background:transparent; padding:4px; color:var(--ws-muted); }
 .ws-execution-header .ws-cancel-run { font-size:11px; padding:4px; }
-.ws-step-controls { position:static; flex:none; order:initial; margin:0; padding:12px 16px; border-top:1px solid var(--ws-border); }
-.ws-panel-content .ws-steps { gap:12px; }
 .ws-panel-content { scrollbar-color:var(--ws-border) var(--ws-surface); }
-.ws-steps .ws-position { font-size:11px!important; min-height:24px; }
-.ws-steps li { border-radius:10px; }
-.ws-steps li.is-selected { background:#28301e; border-color:var(--ws-primary); }
-.ws-steps button span { color:var(--ws-accent); }
 
 .challenge-dialog-wide { width:min(1100px,70vw); }
 @media(min-width:1600px) { .challenge-dialog-wide { width:min(1100px,72vw); } }
@@ -87,9 +72,8 @@
 @media(max-width:600px) {
   .ws-execution-header { flex-wrap:wrap; padding-right:4px; }
   .ws-execution-header .ws-tabs { flex-wrap:nowrap; padding:0; }
-  .workspace-app .ws-execution-header .ws-tabs button { flex-basis:auto!important; font-size:10px!important; padding:10px 3px; }
+  .workspace-app .ws-execution-header .ws-tabs button { min-height:44px; }
   .workspace-app .ws-execution-header .ws-panel-close { min-width:28px; }
-  .ws-step-controls { padding:12px 8px; }
   .challenge-dialog-wide { width:calc(100vw - 24px); }
   .challenge-dialog header { min-height:52px; padding:8px 12px; }
   .challenge-list-status { padding:12px; }

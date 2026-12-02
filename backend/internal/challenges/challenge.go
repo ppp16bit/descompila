@@ -3,10 +3,14 @@ package challenges
 import "time"
 
 type Status string
+type Difficulty string
 
 const (
-	StatusActive   Status = "active"
-	StatusArchived Status = "archived"
+	StatusActive     Status     = "active"
+	StatusArchived   Status     = "archived"
+	DifficultyEasy   Difficulty = "easy"
+	DifficultyMedium Difficulty = "medium"
+	DifficultyHard   Difficulty = "hard"
 )
 
 type TestCase struct {
@@ -16,6 +20,7 @@ type TestCase struct {
 
 type Values struct {
 	Title         string
+	Difficulty    Difficulty
 	Description   string
 	InitialSource string
 	TestCases     []TestCase
@@ -24,6 +29,7 @@ type Values struct {
 type Challenge struct {
 	ID            string
 	Title         string
+	Difficulty    Difficulty
 	Description   string
 	InitialSource string
 	Status        Status
@@ -41,6 +47,7 @@ type Page struct {
 type Summary struct {
 	ID            string
 	Title         string
+	Difficulty    Difficulty
 	Status        Status
 	TestCaseCount int
 	CreatedAt     time.Time

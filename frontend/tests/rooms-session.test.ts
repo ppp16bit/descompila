@@ -12,7 +12,7 @@ function fixture(){
  let revision=0;let inputs:string[]=[];let status:any=null;let failSave=false;
  const provider={awareness:{setLocalStateField(){}},on(name:string,fn:Function){events.set(name,[...(events.get(name)??[]),fn]);},connect(){events.get('sync')?.forEach(fn=>fn(true));},disconnect(){disconnected++;},destroy(){destroyed++;}};
  const request=async(path:string,options:RequestInit={})=>{calls.push({path,options});
-  if(path==='/api/rooms')return{accessCode:'ABCD'};
+  if(path==='/api/rooms')return{...membership,accessCode:'ABCD'};
   if(path==='/api/rooms/join')return membership;
   if(path==='/api/rooms/r'){if(roomGate)return roomGate.promise;return{...membership,accessCode:'ABCD',source:'',participants:[{participantId:'p',name:'Ana',connected:true,color:'#78824b'}]};}
   if(path.endsWith('/inputs')){if(options.method==='PUT'){if(saveGate)return saveGate.promise;if(failSave)throw new RoomError('Conflito',409,'inputs_revision_conflict');const body=JSON.parse(options.body as string);inputs=body.inputs;revision++;}return{revision,inputs};}
@@ -24,7 +24,7 @@ function fixture(){
  return{session,calls,provider,statusRead,set statusGate(value:ReturnType<typeof deferred<any>>){statusGate=value;},set saveGate(value:ReturnType<typeof deferred<any>>){saveGate=value;},get destroyed(){return destroyed;},get disconnected(){return disconnected;},set gate(value:ReturnType<typeof deferred<unknown>>){roomGate=value;},conflict(){failSave=true;}};
 }
 test('criação e entrada usam contrato atual, papel apenas local, saída destrói conexão',async()=>{
- const f=fixture();try{await f.session.enter('Ana','professor');expect(f.calls[0].path).toBe('/api/rooms');expect(JSON.parse(f.calls[1].options.body as string)).toEqual({name:'Ana',accessCode:'ABCD'});expect(f.session.getSnapshot().creator).toBe(true);expect(roleLabel(f.session.getSnapshot().role)).toBe('Professor');expect(f.session.getSnapshot().connection).toBe('Conectado');await f.session.leave();expect(f.session.getSnapshot().membership).toBeNull();expect(f.destroyed).toBe(1);}finally{f.session.destroy();}
+ const f=fixture();try{await f.session.enter('Ana','professor');expect(f.calls[0].path).toBe('/api/rooms');expect(JSON.parse(f.calls[0].options.body as string)).toEqual({name:'Ana'});expect(f.calls.some(call=>call.path==='/api/rooms/join')).toBe(false);expect(f.session.getSnapshot().creator).toBe(true);expect(roleLabel(f.session.getSnapshot().role)).toBe('Professor');expect(f.session.getSnapshot().connection).toBe('Conectado');await f.session.leave();expect(f.session.getSnapshot().membership).toBeNull();expect(f.destroyed).toBe(1);}finally{f.session.destroy();}
  const g=fixture();try{await g.session.enter('Ana','aluno','CODE');expect(g.calls[0].path).toBe('/api/rooms/join');expect(g.session.getSnapshot().creator).toBe(false);expect(roleLabel(g.session.getSnapshot().role)).toBe('Aluno');}finally{g.session.destroy();}
 });
 test('entradas preservam vazio e Unicode; conflito preserva rascunho; execução captura Y.Text',async()=>{

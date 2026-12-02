@@ -30,17 +30,34 @@ type response struct {
 	RuntimeDiagnostics []struct {
 		Message      string
 		Line, Column int
+		Hint         *struct{ Code, Message, Example string }
 	} `json:"runtimeDiagnostics"`
 	Events []struct {
 		Category string
 		Data     json.RawMessage
 	} `json:"events"`
-	Started         bool                            `json:"started"`
-	Succeeded       bool                            `json:"succeeded"`
-	Cancelled       bool                            `json:"cancelled"`
-	InputsConsumed  int                             `json:"inputsConsumed"`
-	InputsRemaining int                             `json:"inputsRemaining"`
-	Error           *struct{ Code, Message string } `json:"error"`
+	Started         bool `json:"started"`
+	Succeeded       bool `json:"succeeded"`
+	Cancelled       bool `json:"cancelled"`
+	InputsConsumed  int  `json:"inputsConsumed"`
+	InputsRemaining int  `json:"inputsRemaining"`
+	Error           *struct {
+		Code, Message string
+		Hint          *struct{ Code, Message, Example string }
+	} `json:"error"`
+}
+
+func TestHTTPRuntimeGuidance(t *testing.T) {
+	_, division := source(t, "exiba 10 / 0", nil)
+	if len(division.RuntimeDiagnostics) != 1 || division.RuntimeDiagnostics[0].Hint == nil ||
+		division.RuntimeDiagnostics[0].Hint.Code != "division_by_zero" {
+		t.Fatalf("missing division guidance: %+v", division.RuntimeDiagnostics)
+	}
+	_, input := sourceInputs(t, "var idade: numero\nleia idade", []string{"dez"}, nil)
+	if len(input.RuntimeDiagnostics) != 1 || input.RuntimeDiagnostics[0].Hint == nil ||
+		input.RuntimeDiagnostics[0].Hint.Code != "invalid_number_input" {
+		t.Fatalf("missing input guidance: %+v", input.RuntimeDiagnostics)
+	}
 }
 
 func request(t *testing.T, body string, ctx context.Context) (int, response) {
@@ -144,6 +161,9 @@ func TestHTTPReadWithoutInputIsExhausted(t *testing.T) {
 	status, got := source(t, "var nome: texto\nexiba \"antes\"\nleia nome\n", nil)
 	if status != 422 || got.Error == nil || got.Error.Code != "input_exhausted" || !got.Started || got.Succeeded || got.Output != "antes\n" || got.InputsConsumed != 0 || got.InputsRemaining != 0 {
 		t.Fatalf("status=%d, response=%+v", status, got)
+	}
+	if got.Error.Hint == nil || got.Error.Hint.Code != "missing_input" {
+		t.Fatalf("missing input guidance: %+v", got.Error)
 	}
 	var found bool
 	for _, event := range got.Events {

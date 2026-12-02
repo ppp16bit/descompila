@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	caminho "github.com/ppp16bit/descompila/caminho"
 	"github.com/ppp16bit/descompila/backend/internal/execution"
+	caminho "github.com/ppp16bit/descompila/caminho"
 )
 
 func copyFixture() execution.Result {

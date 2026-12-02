@@ -72,31 +72,31 @@ func TestParserRequiresCompleteInterpolationExpression(t *testing.T) {
 		{
 			name:       "empty expression",
 			source:     `exiba "${}"`,
-			message:    "precisa conter uma expressão",
+			message:    "Escreva um valor ou cálculo entre ${ e }",
 			wantColumn: 10,
 		},
 		{
 			name:       "missing closing brace",
 			source:     `exiba "${1 + 2"`,
-			message:    "fechada com '}'",
+			message:    "Falta } para fechar",
 			wantColumn: 8,
 		},
 		{
 			name:       "extra token",
 			source:     `exiba "${1 2}"`,
-			message:    "após a expressão da interpolação",
+			message:    "depois do cálculo entre ${ e }",
 			wantColumn: 12,
 		},
 		{
 			name:       "declaration is not an expression",
 			source:     `exiba "${var valor}"`,
-			message:    "expressão válida",
+			message:    "cálculo válido entre ${ e }",
 			wantColumn: 10,
 		},
 		{
 			name:       "command is not an expression",
 			source:     `exiba "${leia valor}"`,
-			message:    "expressão válida",
+			message:    "cálculo válido entre ${ e }",
 			wantColumn: 10,
 		},
 		{
@@ -164,7 +164,7 @@ func TestParserRejectsCommentsInsideInterpolation(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			program, diagnostics := parseSourceForTest(t, test.source)
-			requireSingleDiagnosticContaining(t, diagnostics, "Comentários não são permitidos")
+			requireSingleDiagnosticContaining(t, diagnostics, "Coloque o comentário fora")
 			if program.Valid {
 				t.Fatal("program with a comment inside interpolation was marked valid")
 			}
@@ -223,7 +223,7 @@ func TestParserKeepsNormalCommentsOutsideStrings(t *testing.T) {
 func TestParserContinuesAfterCommentedInterpolation(t *testing.T) {
 	source := `exiba "${1 + 2} meio ${3 # comentario} fim ${4 + 5}"`
 	program, diagnostics := parseSourceForTest(t, source)
-	requireSingleDiagnosticContaining(t, diagnostics, "Comentários não são permitidos")
+	requireSingleDiagnosticContaining(t, diagnostics, "Coloque o comentário fora")
 	if program.Valid {
 		t.Fatal("program with one invalid interpolation was marked valid")
 	}
@@ -259,7 +259,7 @@ func TestParserCommentedInterpolationRecoveryPreservesDedent(t *testing.T) {
 		`    exiba "${1 # comentario}"`,
 		`exiba "Depois do bloco"`,
 	}, "\n"))
-	requireSingleDiagnosticContaining(t, diagnostics, "Comentários não são permitidos")
+	requireSingleDiagnosticContaining(t, diagnostics, "Coloque o comentário fora")
 	if program.Valid {
 		t.Fatal("program with invalid block interpolation was marked valid")
 	}
@@ -285,7 +285,7 @@ func TestParserInterpolationRecoveryPreservesFollowingCommands(t *testing.T) {
 		`exiba "${}"`,
 		`exiba "Depois do erro"`,
 	}, "\n"))
-	requireSingleDiagnosticContaining(t, diagnostics, "precisa conter uma expressão")
+	requireSingleDiagnosticContaining(t, diagnostics, "Escreva um valor ou cálculo entre ${ e }")
 	if program.Valid {
 		t.Fatal("program with invalid interpolation was marked valid")
 	}
@@ -305,7 +305,7 @@ func TestParserInterpolationRecoveryPreservesDedent(t *testing.T) {
 		`    exiba "${}"`,
 		`exiba "Depois do bloco"`,
 	}, "\n"))
-	requireSingleDiagnosticContaining(t, diagnostics, "precisa conter uma expressão")
+	requireSingleDiagnosticContaining(t, diagnostics, "Escreva um valor ou cálculo entre ${ e }")
 	if program.Valid {
 		t.Fatal("program with invalid block interpolation was marked valid")
 	}

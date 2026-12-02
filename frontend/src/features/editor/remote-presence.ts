@@ -1,4 +1,5 @@
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
+import { inlineDiagnosticClass } from './live-diagnostics';
 
 type Bounds = {left:number;top:number;right:number;bottom:number};
 type Size = {width:number;height:number};
@@ -32,7 +33,8 @@ export const remotePresence = ViewPlugin.fromClass(class {
           if(!label)return [];
           const box=label.getBoundingClientRect(),style=getComputedStyle(label);
           const line=view.state.doc.lineAt(view.posAtDOM(caret));
-          const end=view.coordsAtPos(line.to);
+          const inlineDiagnostic=caret.closest('.cm-line')?.querySelector(`.${inlineDiagnosticClass}`);
+          const end=inlineDiagnostic?null:view.coordsAtPos(line.to);
           const hint=view.state.doc.length===0?view.dom.querySelector('.cm-placeholder')?.getBoundingClientRect():undefined;
           const codeEnd=end?Math.max(end.right,hint?.right??end.right,lineEnds.get(line.number)??end.right):undefined;
           const position=remoteLabelPosition(caret.getBoundingClientRect(),box,viewport,codeEnd);

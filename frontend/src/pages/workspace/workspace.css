@@ -46,7 +46,7 @@
 .workspace-app .ws-tabs button[aria-selected=true] { color:var(--ws-text); border-bottom-color:var(--ws-accent); }
 .ws-panel-content { padding:var(--ws-padding); overflow:auto; flex:1; min-height:0; overflow-wrap:anywhere; }
 .ws-panel-content p { margin-bottom:16px; }
-.ws-help,.ws-empty { color:var(--ws-muted); font-size:13px; }
+.ws-empty { color:var(--ws-muted); font-size:13px; }
 .ws-empty { padding-block:16px; }
 .ws-inputs ol { list-style:none; padding:0; display:grid; gap:20px; }
 .ws-inputs label { display:block; margin-bottom:8px; }
@@ -54,22 +54,11 @@
 .ws-input-actions { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
 .ws-input-actions button { font-size:12px; }
 .ws-add-input { width:100%; margin:12px 0; }
-.ws-output { white-space:pre-wrap; overflow-wrap:anywhere; font-size:15px; padding:12px; background:var(--ws-bg); border-radius:8px; }
 .ws-notice { padding:12px; border:1px solid var(--ws-border); color:var(--ws-danger); border-radius:8px; }
 .ws-diagnostic-group { margin:20px 0; }
 .ws-diagnostic-group ul { padding-left:18px; }
 .ws-diagnostic-group li { margin-bottom:20px; }
-.ws-diagnostic-group button,.ws-position { font-size:12px!important; }
-.ws-step-controls { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:16px 0; font-size:12px; }
-.ws-steps { list-style:none; margin:0; padding:0; display:grid; gap:12px; }
-.ws-steps li { border:1px solid var(--ws-border); border-radius:8px; padding:12px; }
-.ws-steps li.is-selected { border-color:var(--ws-accent); background:#27301e; }
-.workspace-app .ws-steps button { border:0; background:none; text-align:left; width:100%; padding:0; }
-.ws-steps button span { display:block; color:var(--ws-accent); font-size:12px; margin-bottom:6px; }
-.workspace-app .ws-position { color:var(--ws-muted); margin-top:8px; }
-.ws-snapshot { border-top:1px solid var(--ws-border); margin-top:24px; padding-top:16px; }
-.ws-snapshot summary { cursor:pointer; }
-.ws-snapshot pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+.ws-diagnostic-group button { font-size:12px!important; }
 .ws-mobile-switch { display:none; }
 @media(max-width:900px) {
   .ws-sidebar { width:64px; padding-inline:8px; }
@@ -113,15 +102,6 @@
 .ws-editor-status { display:none; }
 .ws-panel-title { min-height:0; border:0; padding:0; position:relative; }
 .ws-panel-title > button { position:absolute; right:8px; top:8px; z-index:1; }
-.ws-tabs { padding-right:40px; min-height:52px; align-items:stretch; }
-.ws-tabs button { font-size:12px!important; }
-.ws-steps li { padding:14px; }
-.ws-steps button span { font-size:13px; font-weight:600; }
-.ws-panel-content:has(.ws-step-controls) { display:flex; flex-direction:column; }
-.ws-step-controls { order:3; position:sticky; bottom:-16px; margin-top:auto; padding-top:16px; background:var(--ws-surface); }
-.ws-step-controls button:last-child { background:var(--ws-primary); color:var(--ws-primary-ink); }
-.ws-snapshot { font-size:12px; }
-@media(max-width:600px) { .ws-tabs { flex-wrap:wrap; padding-right:36px; } .ws-tabs button { flex-basis:40%!important; } }
 .cm-editor:not(.cm-focused) .cm-activeLine,.cm-editor:not(.cm-focused) .cm-activeLineGutter { background:transparent; }
 @media(max-width:600px) { .ws-sidebar.is-collapsed { width:56px; } }
 

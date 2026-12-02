@@ -729,6 +729,51 @@ func TestInterpreterExecutionsOfSameASTAreIndependent(t *testing.T) {
 	}
 }
 
+func TestCheckReportsErrorsBeforeAndAfterIncompleteCommands(t *testing.T) {
+	source := strings.Join([]string{
+		`var idade = 11`,
+		`var total = idade + pontos`,
+		`se idade >= "dez"`,
+		`    exiba premio`,
+		`    calculo =`,
+		`senao:`,
+		`    exiba saldo`,
+		`exiba mensagem`,
+	}, "\n")
+	result := Check(source)
+	if result.Program.Valid || len(result.SyntacticDiagnostics) != 2 ||
+		result.SyntacticDiagnostics[0].Line != 3 || result.SyntacticDiagnostics[1].Line != 5 {
+		t.Fatalf("expected syntax errors on lines 3 and 5: %+v", result.SyntacticDiagnostics)
+	}
+	want := map[int]string{2: `"pontos"`, 3: `">="`, 4: `"premio"`, 7: `"saldo"`, 8: `"mensagem"`}
+	for _, issue := range result.SemanticDiagnostics {
+		if part, ok := want[issue.Line]; !ok || !strings.Contains(issue.Message, part) {
+			t.Fatalf("unexpected semantic diagnostic: %+v", issue)
+		}
+		delete(want, issue.Line)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing semantic diagnostics: %v", want)
+	}
+
+	host := newMemoryExecutionHost()
+	run := Run(context.Background(), source, host.callbacks())
+	if run.Started || len(run.SemanticDiagnostics) != 0 || len(host.events) != 0 || host.output() != "" {
+		t.Fatalf("execution used the recovered program: %+v", run)
+	}
+}
+
+func TestCheckDefersWarningsThatDependOnAnIncompleteValue(t *testing.T) {
+	for _, setup := range []string{"var valor: numero\nvalor =", "var valor: numero ="} {
+		source := setup + "\nexiba valor\nvar saldo: numero\nexiba saldo"
+		result := Check(source)
+		if len(result.SyntacticDiagnostics) != 1 || len(result.SemanticDiagnostics) != 1 ||
+			!strings.Contains(result.SemanticDiagnostics[0].Message, `"saldo" ainda não foi inicializada`) {
+			t.Fatalf("%q: syntax=%+v, semantics=%+v", setup, result.SyntacticDiagnostics, result.SemanticDiagnostics)
+		}
+	}
+}
+
 func TestInterpreterPipelineHasNoEffectsForRejectedPrograms(t *testing.T) {
 	tests := []struct {
 		name   string

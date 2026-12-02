@@ -1,0 +1,11 @@
+# Optional coturn-compatible relay. Append this file to the normal Compose files.
+services:
+  api:
+    environment:
+      CAMINHO_VOICE_TURN_URLS: "${CAMINHO_VOICE_TURN_URLS:?Configure the external TURN URLs}"
+      CAMINHO_VOICE_TURN_SECRET_FILE: /run/secrets/voice_turn_secret
+    secrets: [voice_turn_secret]
+
+secrets:
+  voice_turn_secret:
+    file: "${CAMINHO_VOICE_TURN_SECRET_FILE:-./secrets/voice-turn.secret}"

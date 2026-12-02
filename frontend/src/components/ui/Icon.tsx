@@ -1,11 +1,12 @@
 const paths = {
   user: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 22v-2a8 8 0 0 1 16 0v2',
-  chat: 'M4 4h16v12H9l-5 4V4z',
+  chat: 'M7 4h10a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4h-5l-5 4v-4a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4ZM7.5 9h9m-9 3.5h6',
   pointer: 'm5 3 14 8-7 2-3 7-4-17z',
   pencil: 'm4 16 12-12 4 4L8 20H4v-4zm10-10 4 4',
   text: 'M4 5h16M12 5v15M8 20h8',
   rectangle: 'M4 5h16v14H4z',
   arrow: 'M5 19 19 5M7 5h12v12',
+  download: 'M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4',
   eraser: 'm14 3 7 7a2 2 0 0 1 0 3l-7 7H8l-5-5a2 2 0 0 1 0-3L12 3a2 2 0 0 1 2 0ZM8 7l9 9M14 20h8',
   ellipse: 'M21 12a9 7 0 1 1-18 0 9 7 0 0 1 18 0Z',
   triangle: 'M12 3 22 21H2L12 3Z',

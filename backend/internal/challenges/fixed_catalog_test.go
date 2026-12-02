@@ -7,11 +7,11 @@ import (
 	"reflect"
 	"testing"
 
-	caminho "github.com/ppp16bit/descompila/caminho"
 	"github.com/ppp16bit/descompila/backend/internal/attempts"
 	"github.com/ppp16bit/descompila/backend/internal/challenges"
 	"github.com/ppp16bit/descompila/backend/internal/database"
 	"github.com/ppp16bit/descompila/backend/internal/execution"
+	caminho "github.com/ppp16bit/descompila/caminho"
 )
 
 func TestFixedCatalogSyncIsIdempotentAndItsCasesAreSolvable(t *testing.T) {
@@ -20,18 +20,24 @@ func TestFixedCatalogSyncIsIdempotentAndItsCasesAreSolvable(t *testing.T) {
 		t.Fatal(err)
 	}
 	var entries []struct {
-		Key    string
-		Title  string
-		Status challenges.Status
+		Key        string
+		Title      string
+		Status     challenges.Status
+		Difficulty challenges.Difficulty
 	}
 	if err := json.Unmarshal(data, &entries); err != nil {
 		t.Fatal(err)
 	}
 	active := make(map[string]string)
+	levels := map[challenges.Difficulty]int{}
 	for _, entry := range entries {
 		if entry.Status == challenges.StatusActive {
 			active[entry.Title] = entry.Key
+			levels[entry.Difficulty]++
 		}
+	}
+	if levels[challenges.DifficultyEasy] != 8 || levels[challenges.DifficultyMedium] != 6 || levels[challenges.DifficultyHard] != 3 {
+		t.Fatalf("unexpected challenge distribution: %+v", levels)
 	}
 
 	ctx := t.Context()
@@ -60,6 +66,9 @@ func TestFixedCatalogSyncIsIdempotentAndItsCasesAreSolvable(t *testing.T) {
 			challenge, err := store.Get(ctx, item.ID)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if challenge.Difficulty != item.Difficulty {
+				t.Fatalf("list and detail have different difficulty: %q, %q", item.Difficulty, challenge.Difficulty)
 			}
 			source := challenge.InitialSource
 			if key == "triple" {

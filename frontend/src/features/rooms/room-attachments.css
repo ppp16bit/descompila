@@ -1,0 +1,175 @@
+.room-attachments {
+  display:grid;
+  grid-template-rows:auto auto minmax(min-content,1fr);
+  min-width:0;
+  padding:10px;
+  gap:10px;
+  border:1px solid var(--ws-border);
+  border-radius:6px;
+}
+.room-attachments-heading { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.workspace-app .room-attachments-heading h3 {
+  display:flex; align-items:center; gap:7px; min-width:0;
+  font:600 12px/1.4 var(--ws-mono); letter-spacing:normal;
+}
+.room-attachments-heading h3 svg { width:15px; height:15px; color:var(--ws-accent); }
+.workspace-app .room-attachments-heading button { flex:none; width:30px; padding:5px; color:var(--ws-muted); }
+.room-attachments-heading button svg { width:15px; height:15px; }
+.room-attachment-categories { display:flex; align-items:stretch; flex-wrap:wrap; gap:4px; }
+.workspace-app .room-attachment-categories button {
+  flex:1 1 auto; min-width:0; min-height:30px; padding:4px 5px; gap:4px;
+  border:1px solid var(--ws-border); font-size:10px; color:var(--ws-text);
+}
+.room-attachment-categories button span { color:var(--ws-muted); }
+.workspace-app .room-attachment-categories button[aria-pressed=true] { border-color:var(--ws-accent); color:var(--ws-accent); background:var(--ws-raised); }
+
+.room-attachment-shortcuts { display:grid; gap:5px; }
+.workspace-app .room-attachment-shortcuts button {
+  display:grid;
+  grid-template-columns:28px minmax(0,1fr) auto;
+  align-items:center;
+  width:100%;
+  min-height:40px;
+  padding:5px 8px;
+  gap:8px;
+  text-align:left;
+  background:var(--ws-surface);
+  font-size:11px;
+}
+.workspace-app .room-attachment-shortcuts button:hover:not(:disabled) {
+  background:var(--ws-raised);
+  border-color:color-mix(in srgb,var(--ws-border),var(--ws-accent) 36%);
+}
+.room-attachment-shortcuts .room-attachment-type-label { color:var(--ws-text); }
+.room-attachment-shortcuts .room-attachment-count {
+  display:grid;
+  place-items:center;
+  min-width:22px;
+  min-height:20px;
+  padding:0 4px;
+  border-radius:3px;
+  background:var(--ws-raised);
+  color:var(--ws-text);
+}
+.room-attachment-shortcuts .room-attachment-type-icon,.room-attachment-thumb {
+  display:grid;
+  place-items:center;
+  width:28px;
+  height:28px;
+  border-radius:4px;
+  background:var(--ws-raised);
+  color:var(--ws-accent);
+}
+.room-attachment-type-icon svg,.room-attachment-thumb svg { width:15px; height:15px; }
+.room-attachment-recent { display:grid; grid-template-rows:auto minmax(40px,1fr); gap:6px; padding-top:8px; border-top:1px solid var(--ws-border); }
+.room-attachment-recent h4,.room-attachments-no-items { margin:0; color:var(--ws-muted); font-size:11px; font-weight:400; }
+.room-attachment-recent ul { display:grid; gap:3px; margin:0; padding:0; list-style:none; min-width:0; min-height:0; contain:size; overflow:auto; align-content:start; scrollbar-width:thin; }
+.workspace-app .room-attachment-recent .room-attachment-quick-action {
+  display:grid;
+  width:100%;
+  border:0;
+  background:transparent;
+  text-align:left;
+  grid-template-columns:28px minmax(0,1fr) 12px;
+  align-items:center;
+  gap:8px;
+  padding:4px;
+  border-radius:4px;
+  font-size:11px;
+}
+.workspace-app .room-attachment-recent .room-attachment-quick-action:hover:not(:disabled) { background:var(--ws-raised); }
+.room-attachment-quick-action > svg { width:12px; height:12px; color:var(--ws-muted); }
+.room-attachment-thumb { overflow:hidden; }
+.room-attachments-empty-state {
+  display:grid;
+  align-content:center;
+  justify-items:center;
+  gap:4px;
+  padding:8px 0;
+  border-top:1px solid var(--ws-border);
+}
+.workspace-app .room-attachments-empty-state button { color:var(--ws-accent); font-size:11px; }
+.room-attachment-filename { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.challenge-dialog:has(> .room-attachments-dialog) {
+  --room-dialog-max-height:min(490px,calc(100dvh - 32px));
+}
+.workspace-app .challenge-dialog:has(> .room-attachments-dialog) > header {
+  position:sticky;
+  top:0;
+  z-index:1;
+  background:var(--learn-secondary,var(--ws-surface));
+}
+.room-attachments-dialog { display:grid; gap:12px; padding:14px 20px 20px; min-width:0; }
+.room-attachments-dialog .room-attachment-categories {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:0;
+  border-bottom:1px solid var(--ws-border);
+}
+.workspace-app .room-attachments-dialog .room-attachment-categories button {
+  min-height:36px;
+  border:0;
+  border-bottom:2px solid transparent;
+  border-radius:0;
+  font-size:11px;
+}
+.workspace-app .room-attachments-dialog .room-attachment-categories button[aria-pressed=true] {
+  border-color:var(--ws-accent);
+  background:transparent;
+}
+.room-attachments-dialog .room-attachment-categories button span {
+  padding:0 4px;
+  border-radius:3px;
+  background:var(--ws-raised);
+  font-size:10px;
+}
+.room-attachment-picker { display:grid; gap:8px; min-width:0; }
+.room-attachment-capacity { color:var(--ws-muted); font-size:11px; }
+.room-attachment-queue {
+  max-height:min(180px,36dvh);
+  overflow:auto;
+  scrollbar-width:thin;
+  margin:0;
+  padding:0;
+  list-style:none;
+  border:1px solid var(--ws-border);
+  border-radius:4px;
+}
+.room-attachment-queue li {
+  display:grid;
+  grid-template-columns:16px minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px;
+  padding:2px 6px 2px 10px;
+  font-size:11px;
+}
+.room-attachment-queue li + li { border-top:1px solid var(--ws-border); }
+.room-attachment-queue li > svg { width:16px; height:16px; color:var(--ws-accent); }
+.workspace-app .room-attachment-queue button { min-width:32px; min-height:32px; padding:4px; color:var(--ws-muted); }
+.room-attachment-queue button svg { width:15px; height:15px; }
+.workspace-app .room-attachment-add,.workspace-app .room-attachment-send {
+  justify-content:flex-start;
+  padding-inline:10px;
+  min-height:38px;
+  font-size:12px;
+}
+.room-attachment-add svg,.room-attachment-send svg,.room-link-form button svg { width:16px; height:16px; }
+.room-link-form { display:flex; align-items:end; gap:8px; }
+.room-link-form label { display:grid; flex:1; gap:4px; min-width:0; color:var(--ws-muted); font-size:11px; }
+.workspace-app .room-link-form input { width:100%; padding:6px 8px; min-height:38px; font:12px var(--ws-mono); }
+.workspace-app .room-link-form button { flex:none; padding:6px; width:38px; min-height:38px; }
+.room-attachment-list { display:grid; gap:6px; min-width:0; }
+.room-attachment-list .attachment-card { border-radius:4px; background:var(--ws-bg); }
+.room-attachment-list .attachment-card:hover { border-color:color-mix(in srgb,var(--ws-border),var(--ws-accent) 32%); }
+.room-attachment-empty { padding:8px 0; font-size:12px; color:var(--ws-muted); }
+.room-attachment-status { font-size:11px; color:var(--ws-muted); }
+.room-attachment-error { font-size:12px; color:var(--ws-danger); }
+@media(max-width:480px) {
+  .room-attachments-dialog { padding:12px 16px 16px; }
+  .workspace-app .room-attachments-dialog .room-attachment-categories button,
+  .workspace-app .room-attachment-add,
+  .workspace-app .room-attachment-send,
+  .workspace-app .room-attachment-queue button,
+  .workspace-app .room-link-form button { min-height:44px; }
+}

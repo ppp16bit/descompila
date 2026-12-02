@@ -61,20 +61,35 @@ type PublicError struct {
 	Message string `json:"message"`
 }
 
+type OutputDifference struct {
+	Line     int    `json:"line"`
+	Kind     string `json:"kind"`
+	Expected string `json:"expected"`
+	Received string `json:"received"`
+}
+
+type LogicHint struct {
+	Code    string `json:"code"`
+	Line    int    `json:"line"`
+	Message string `json:"message"`
+}
+
 type CaseResult struct {
-	Index                int          `json:"index"`
-	Status               CaseStatus   `json:"status"`
-	Output               string       `json:"output"`
-	LexicalDiagnostics   []Diagnostic `json:"lexicalDiagnostics"`
-	SyntacticDiagnostics []Diagnostic `json:"syntacticDiagnostics"`
-	SemanticDiagnostics  []Diagnostic `json:"semanticDiagnostics"`
-	RuntimeDiagnostics   []Diagnostic `json:"runtimeDiagnostics"`
-	Started              bool         `json:"started"`
-	Succeeded            bool         `json:"succeeded"`
-	Cancelled            bool         `json:"cancelled"`
-	InputsConsumed       int          `json:"inputsConsumed"`
-	InputsRemaining      int          `json:"inputsRemaining"`
-	Error                *PublicError `json:"error,omitempty"`
+	Index                int               `json:"index"`
+	Status               CaseStatus        `json:"status"`
+	Output               string            `json:"output"`
+	FirstDifference      *OutputDifference `json:"firstDifference,omitempty"`
+	LogicHints           []LogicHint       `json:"logicHints,omitempty"`
+	LexicalDiagnostics   []Diagnostic      `json:"lexicalDiagnostics"`
+	SyntacticDiagnostics []Diagnostic      `json:"syntacticDiagnostics"`
+	SemanticDiagnostics  []Diagnostic      `json:"semanticDiagnostics"`
+	RuntimeDiagnostics   []Diagnostic      `json:"runtimeDiagnostics"`
+	Started              bool              `json:"started"`
+	Succeeded            bool              `json:"succeeded"`
+	Cancelled            bool              `json:"cancelled"`
+	InputsConsumed       int               `json:"inputsConsumed"`
+	InputsRemaining      int               `json:"inputsRemaining"`
+	Error                *PublicError      `json:"error,omitempty"`
 }
 
 // Author is a snapshot supplied by trusted server infrastructure, never by the

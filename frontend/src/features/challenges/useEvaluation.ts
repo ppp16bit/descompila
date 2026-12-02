@@ -33,15 +33,18 @@ export function useEvaluation() {
   }
 
   async function evaluate(challengeId: string, source: string, customCases: TestCase[], submitting: boolean) {
+    return runEvaluation(submitting, signal => submitting
+      ? submitSolution(challengeId, source, signal)
+      : testSolution(challengeId, source, customCases, signal));
+  }
+  async function runEvaluation(submitting: boolean, request: (signal: AbortSignal) => ReturnType<typeof testSolution>) {
     if (pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
     const { signal } = controller;
     setState({ ...idle, phase: 'running', submitting });
     try {
-      const result = submitting
-        ? await submitSolution(challengeId, source, signal)
-        : await testSolution(challengeId, source, customCases, signal);
+      const result = await request(signal);
       signal.throwIfAborted();
       const message = result.interrupted
         ? (submitting ? 'A tentativa foi registrada com os resultados parciais disponíveis.' : result.message || 'A avaliação foi interrompida.')

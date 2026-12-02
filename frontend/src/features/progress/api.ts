@@ -4,8 +4,13 @@ type Counts = {
   attemptCount: number; completedAttemptCount: number; passedAttemptCount: number;
   approvedReviewCount: number; needsRevisionReviewCount: number;
 };
-export type ProgressSummary = { challengeCount: number; solvedChallengeCount: number; counts: Counts };
-type ChallengeProgress = { challengeId: string; title: string; solved: boolean; counts: Counts };
+export type DifficultyProgress = { total: number; solved: number };
+export type ProgressSummary = {
+  challengeCount: number; solvedChallengeCount: number;
+  byDifficulty: { easy: DifficultyProgress; medium: DifficultyProgress; hard: DifficultyProgress };
+  counts: Counts;
+};
+type ChallengeProgress = { challengeId: string; title: string; difficulty: 'easy' | 'medium' | 'hard'; solved: boolean; counts: Counts };
 
 export async function personalProgress(accountId: string, signal: AbortSignal, offset = 0) {
   const progress = await accountResource<ResourcePage<ChallengeProgress> & { userId: string; summary: ProgressSummary }>(

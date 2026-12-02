@@ -1,14 +1,14 @@
 // Browser-only HTTP fixtures. Production always loads the published API records.
 export const challengeFixtureTitles = [
   'Olá, mundo', 'Somando dois números', 'Variáveis e tipos', 'Troca de valores',
-  'Par ou ímpar', 'Maior de dois números', 'Pode participar?', 'Tabuada',
-  'Nota e conceito', 'Soma até N', 'Número primo', 'Fatorial',
-  'Sequência de Fibonacci', 'Média de notas', 'Contagem regressiva', 'Soma dos pares',
-  'Triplo de um número',
+  'Par ou ímpar', 'Maior de dois números', 'Pode participar?', 'Triplo de um número',
+  'Tabuada', 'Nota e conceito', 'Soma até N', 'Média de notas',
+  'Contagem regressiva', 'Soma dos pares', 'Número primo', 'Fatorial', 'Sequência de Fibonacci',
 ] as const;
 
 export const challengeFixtures = challengeFixtureTitles.map((title, index) => ({
   id: `fixture-${index + 1}`, title, status: 'active',
+  difficulty: index < 8 ? 'easy' : index < 14 ? 'medium' : 'hard',
   description: `Enunciado publicado de ${title}.\nEspaços e saídas fazem parte do exemplo.`,
   initialSource: 'exiba "NÃO APLICAR AUTOMATICAMENTE"',
   testCases: title === 'Triplo de um número' ? [
@@ -27,7 +27,7 @@ export const challengeFixtures = challengeFixtureTitles.map((title, index) => ({
 export function challengeFixturePreload() {
   return `(()=>{
     const records=${JSON.stringify(challengeFixtures)};
-    const summaries=records.map(({id,title,status,testCases,createdAt,updatedAt})=>({id,title,status,testCaseCount:testCases.length,createdAt,updatedAt})).reverse();
+    const summaries=records.map(({id,title,difficulty,status,testCases,createdAt,updatedAt})=>({id,title,difficulty,status,testCaseCount:testCases.length,createdAt,updatedAt}));
     const harness=window.challengeHarness={mode:'ready',requests:[],holdIds:[],missingIds:[],pending:[],released:0};
     const response=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
     harness.release=id=>{const matches=harness.pending.filter(item=>item.id===id);harness.pending=harness.pending.filter(item=>item.id!==id);matches.forEach(item=>item.resolve(response(item.record)));harness.released+=matches.length;return matches.length};
@@ -45,7 +45,7 @@ export function challengeFixturePreload() {
       if(list){
         if(harness.mode==='error')return response({error:{code:'internal_error',message:'Falha temporária'}},500);
         const offset=Number(url.searchParams.get('offset')??0),limit=Number(url.searchParams.get('limit')??20);
-        return response({items:harness.mode==='empty'?[]:summaries.slice(offset,offset+limit),limit,offset});
+        return response({items:harness.mode==='empty'?[]:summaries.slice(offset,offset+limit),limit,offset,total:harness.mode==='empty'?0:summaries.length});
       }
       const id=decodeURIComponent(url.pathname.split('/').at(-1)),record=records.find(item=>item.id===id);
       if(!record||harness.missingIds.includes(id))return response({error:{code:'challenge_not_found',message:'Desafio inexistente'}},404);

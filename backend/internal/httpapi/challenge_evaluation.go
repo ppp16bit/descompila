@@ -50,7 +50,7 @@ func (s *Server) evaluateChallenge(w http.ResponseWriter, r *http.Request) {
 	if !validEvaluationSource(w, request.Source) {
 		return
 	}
-	custom, validation := decodeCustomCases(request.CustomCases)
+	custom, validation := decodeEvaluationCases(request.CustomCases, "customCases")
 	if validation != nil {
 		writeError(w, validation.status, validation.code, validation.message)
 		return
@@ -86,7 +86,7 @@ func (s *Server) evaluateChallenge(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, response)
 }
 
-func decodeCustomCases(raw json.RawMessage) ([]challenges.TestCase, *requestValidationError) {
+func decodeEvaluationCases(raw json.RawMessage, field string) ([]challenges.TestCase, *requestValidationError) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
@@ -94,7 +94,7 @@ func decodeCustomCases(raw json.RawMessage) ([]challenges.TestCase, *requestVali
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&requests); err != nil || requests == nil || len(requests) > maxTestCases {
-		return nil, invalidChallenge("invalid_test_cases", fmt.Sprintf("O campo 'customCases' deve ser um array com até %d casos válidos.", maxTestCases))
+		return nil, invalidChallenge("invalid_test_cases", fmt.Sprintf("O campo '%s' deve ser um array com até %d casos válidos.", field, maxTestCases))
 	}
 	result := make([]challenges.TestCase, 0, len(requests))
 	for index, request := range requests {

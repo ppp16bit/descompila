@@ -46,8 +46,9 @@ func (p *Parser) parseStringLiteral(token Token) *StringLiteral {
 			if comment >= 0 {
 				position := stringContentPosition(token, value, comment)
 				p.addDiagnostic(
-					"Comentários não são permitidos dentro de uma expressão interpolada.",
+					"Coloque o comentário fora da parte entre ${ e }.",
 					tokenAtPosition(TokenString, "#", position),
+					hintInterpolationComment,
 				)
 
 				end := len(value)
@@ -68,8 +69,9 @@ func (p *Parser) parseStringLiteral(token Token) *StringLiteral {
 			if !found {
 				position := stringContentPosition(token, value, current)
 				p.addDiagnostic(
-					"A interpolação iniciada com '${' precisa ser fechada com '}'.",
+					"Falta } para fechar a parte do texto que começa com ${.",
 					tokenAtPosition(TokenString, "${", position),
+					hintInterpolationClose,
 				)
 				literal.Parts = append(literal.Parts, &StringExpressionPart{
 					Raw:      value[current:],
@@ -88,6 +90,7 @@ func (p *Parser) parseStringLiteral(token Token) *StringLiteral {
 				p.addDiagnostic(
 					"Interpolações aninhadas ainda não são suportadas dentro de '${...}'.",
 					tokenAtPosition(TokenString, "${", position),
+					hintNestedInterpolation,
 				)
 			} else {
 				expressionPosition := stringContentPosition(token, value, expressionStart)
@@ -117,8 +120,9 @@ func (p *Parser) parseStringLiteral(token Token) *StringLiteral {
 				p.appendStringTextPart(literal, token, value, textStart, current)
 				position := stringContentPosition(token, value, nextIndex)
 				p.addDiagnostic(
-					fmt.Sprintf("A interpolação curta exige um nome de variável, mas %q é uma palavra reservada.", name),
+					fmt.Sprintf("Depois de $, escreva o nome de uma variável. %q é uma palavra reservada.", name),
 					tokenAtPosition(identifierType(name), name, position),
+					hintInterpolationName,
 				)
 				p.appendStringTextPart(literal, token, value, current, identifierEnd)
 				current = identifierEnd
@@ -209,20 +213,30 @@ func (p *Parser) parseInterpolationExpression(source string, position SourcePosi
 	}
 	if trimmed == "" {
 		p.addDiagnostic(
-			"A interpolação '${...}' precisa conter uma expressão.",
+			"Escreva um valor ou cálculo entre ${ e }.",
 			tokenAtPosition(TokenEOF, "", expressionPosition),
+			hintInterpolationValue,
 		)
 		return nil
 	}
 
 	lexicalSource, containsInvalidUTF8 := interpolationLexicalSource(trimmed)
-	tokens, lexicalDiagnostics := Lex(lexicalSource)
+	lexer := NewLexer(lexicalSource)
+	if p.hints != nil {
+		// The embedded lexer reports relative positions. Use its hints after
+		// translating the diagnostic back to the outer source.
+		lexer.hints = make(diagnosticHints)
+	}
+	tokens, lexicalDiagnostics := lexer.ScanTokens()
 	for _, diagnostic := range lexicalDiagnostics {
-		p.diagnostics = append(p.diagnostics, Diagnostic{
-			Message: diagnostic.Message,
-			Line:    expressionPosition.Line,
-			Column:  expressionPosition.Column + diagnostic.Column - 1,
-		})
+		hint := lexer.hints[diagnostic]
+		if hint.Code == hintUnknownSymbol.Code {
+			hint = hintInterpolationSymbol
+		}
+		diagnostic.Line = expressionPosition.Line
+		diagnostic.Column += expressionPosition.Column - 1
+		p.diagnostics = append(p.diagnostics, diagnostic)
+		p.hints.record(diagnostic, hint)
 	}
 	if containsInvalidUTF8 || len(lexicalDiagnostics) > 0 {
 		return nil
@@ -239,10 +253,12 @@ func (p *Parser) parseInterpolationExpression(source string, position SourcePosi
 	}
 
 	embedded := NewParser(mapped)
+	embedded.hints = p.hints
 	if !isExpressionStart(embedded.peek().Type) {
 		embedded.addDiagnostic(
-			"A interpolação '${...}' precisa conter uma expressão válida.",
+			"Escreva um valor ou cálculo válido entre ${ e }.",
 			embedded.peek(),
+			hintInterpolationValue,
 		)
 		p.diagnostics = append(p.diagnostics, embedded.diagnostics...)
 		return nil
@@ -252,10 +268,11 @@ func (p *Parser) parseInterpolationExpression(source string, position SourcePosi
 	if expression != nil && !embedded.isAtEnd() {
 		embedded.addDiagnostic(
 			fmt.Sprintf(
-				"O token %s não era esperado após a expressão da interpolação.",
+				"O trecho %s não era esperado depois do cálculo entre ${ e }.",
 				describeToken(embedded.peek()),
 			),
 			embedded.peek(),
+			hintInterpolationValue,
 		)
 	}
 	p.diagnostics = append(p.diagnostics, embedded.diagnostics...)

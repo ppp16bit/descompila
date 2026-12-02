@@ -31,6 +31,22 @@ func TestJobPreservesOutputAndEventEncoding(t *testing.T) {
 	}
 }
 
+func TestJobPreservesDecisionObservations(t *testing.T) {
+	var output bytes.Buffer
+	service := NewService(func(event caminho.Event) (any, error) { return event.Category, nil })
+	source := `{"source":"se 2 > 1:\n    exiba 1\nsenao:\n    exiba 0"}`
+	if err := RunJob(strings.NewReader(source), &output, service); err != nil {
+		t.Fatal(err)
+	}
+	var result jobResult
+	if err := json.Unmarshal(output.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Decisions) != 1 || result.Decisions[0].Line != 1 || !result.Decisions[0].Result {
+		t.Fatalf("decision observations lost in worker result: %+v", result.Decisions)
+	}
+}
+
 func TestExecutionRecoveryDoesNotExposePanicValue(t *testing.T) {
 	service := NewService(func(event caminho.Event) (any, error) { panic("internal test marker") })
 	result := service.Execute(t.Context(), "exiba 1", nil)

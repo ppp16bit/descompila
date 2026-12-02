@@ -19,6 +19,31 @@ func awarenessFrame(id, clock uint64, state string) []byte {
 	return frame(1, e.Bytes(), true)
 }
 
+func TestSoloPeerReceivesPresenceRenewal(t *testing.T) {
+	d := NewDocument()
+	defer d.Close()
+	p, err := d.Add("a", "Ana", "#0672c8", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-p.Out // Initial document sync.
+	<-p.Out // Initial presence snapshot.
+	for clock := uint64(1); clock <= 2; clock++ {
+		if err := d.Receive(p, awarenessFrame(10, clock, `{"user":{"name":"Spoof"}}`)); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case got := <-p.Out:
+			want := awarenessFrame(10, clock, `{"user":{"color":"#0672c8","colorLight":"#0672c833","name":"Ana","participantId":"a"}}`)
+			if string(got) != string(want) {
+				t.Fatalf("unexpected presence reply: %q", got)
+			}
+		default:
+			t.Fatalf("solo peer received no reply for presence clock %d", clock)
+		}
+	}
+}
+
 func TestAwarenessOwnershipAndCanonicalNames(t *testing.T) {
 	d := NewDocument()
 	defer d.Close()

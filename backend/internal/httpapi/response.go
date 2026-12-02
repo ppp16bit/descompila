@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"net/http"
 
-	caminho "github.com/ppp16bit/descompila/caminho"
 	"github.com/ppp16bit/descompila/backend/internal/execution"
+	caminho "github.com/ppp16bit/descompila/caminho"
 )
 
 type positionDTO struct {
@@ -16,13 +16,15 @@ type positionDTO struct {
 	Column int `json:"column"`
 }
 type diagnosticDTO struct {
-	Message string `json:"message"`
-	Line    int    `json:"line"`
-	Column  int    `json:"column"`
+	Message string             `json:"message"`
+	Line    int                `json:"line"`
+	Column  int                `json:"column"`
+	Hint    *diagnosticHintDTO `json:"hint,omitempty"`
 }
 type apiError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code    string             `json:"code"`
+	Message string             `json:"message"`
+	Hint    *diagnosticHintDTO `json:"hint,omitempty"`
 }
 
 type executeResponse struct {
@@ -58,7 +60,7 @@ func executionError(result caminho.ExecutionResult) *apiError {
 	case execution.ErrorEventLimit:
 		return &apiError{Code: string(execution.ErrorEventLimit), Message: "A execução atingiu o limite de 2048 eventos ou 262144 bytes de eventos."}
 	case execution.ErrorStepLimit:
-		return &apiError{Code: string(execution.ErrorStepLimit), Message: "A execução atingiu o limite de passos."}
+		return &apiError{Code: string(execution.ErrorStepLimit), Message: "O programa repetiu comandos muitas vezes e a execução foi interrompida.", Hint: &diagnosticHintDTO{Code: "step_limit_exceeded", Message: "Confira se a condição do laço pode deixar de ser verdadeira. Você também pode usar pare para encerrar a repetição quando chegar ao resultado desejado.", Example: "var contador = 0\nenquanto contador < 3:\n    contador = contador + 1"}}
 	case execution.ErrorTextLimit:
 		return &apiError{Code: string(execution.ErrorTextLimit), Message: "A execução atingiu o limite de tamanho do texto."}
 	case execution.ErrorUnavailable:
@@ -66,7 +68,7 @@ func executionError(result caminho.ExecutionResult) *apiError {
 	case execution.ErrorCancelled:
 		return &apiError{Code: string(execution.ErrorCancelled), Message: "A execução foi cancelada ou excedeu o prazo de 2 segundos."}
 	case execution.ErrorInputExhausted:
-		return &apiError{Code: string(execution.ErrorInputExhausted), Message: "O programa tentou executar 'leia', mas não há outra entrada fornecida."}
+		return &apiError{Code: string(execution.ErrorInputExhausted), Message: "Faltou um valor para o comando leia.", Hint: &diagnosticHintDTO{Code: "missing_input", Message: "No Console, forneça o próximo valor para leia ou prepare as entradas antes de executar novamente.", Example: "var idade: numero\nleia idade\nexiba idade"}}
 	case execution.ErrorExecution:
 		return &apiError{Code: string(execution.ErrorExecution), Message: "Falha ao executar o programa."}
 	default:
@@ -77,7 +79,11 @@ func executionError(result caminho.ExecutionResult) *apiError {
 func diagnostics(source []caminho.Diagnostic) []diagnosticDTO {
 	result := make([]diagnosticDTO, 0, len(source))
 	for _, diagnostic := range source {
-		result = append(result, diagnosticDTO{Message: diagnostic.Message, Line: diagnostic.Line, Column: diagnostic.Column})
+		item := diagnosticDTO{Message: diagnostic.Message, Line: diagnostic.Line, Column: diagnostic.Column}
+		if hint := diagnostic.Hint; hint != nil {
+			item.Hint = &diagnosticHintDTO{Code: hint.Code, Message: hint.Message, Example: hint.Example}
+		}
+		result = append(result, item)
 	}
 	return result
 }

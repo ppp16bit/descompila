@@ -19,7 +19,7 @@ try {
   await send('session.new', { capabilities: {} }); const { context } = await send('browsingContext.create', { type: 'tab' });
   async function evaluate(expression: string) { const r = await send('script.evaluate', { expression, target: { context }, awaitPromise: true }); if (r.type === 'exception') throw Error(expression + '\n' + JSON.stringify(r)); return r.result.value; }
   async function click(label: string) {
-    const find = `Array.from((Array.from(document.querySelectorAll('dialog[open]')).at(-1) ?? document).querySelectorAll('button,a')).find(el => el.getAttribute('aria-label') === ${JSON.stringify(label)} || el.textContent.trim() === ${JSON.stringify(label)})`;
+    const find = `Array.from((Array.from(document.querySelectorAll('dialog[open]')).at(-1) ?? document).querySelectorAll('button,a')).find(el => el.getAttribute('aria-label') === ${JSON.stringify(label)} || el.getAttribute('aria-label')?.startsWith(${JSON.stringify(label + ', nível ')}) || el.textContent.trim() === ${JSON.stringify(label)})`;
     await until(() => evaluate(`Boolean(${find})`), 'control ' + label);
     await evaluate(`(${find}).click(); true`);
   }
@@ -32,8 +32,9 @@ try {
   await until(() => evaluate('Boolean(document.querySelector(".cm-content"))'), 'workspace');
   // HTTP challenge responses are controlled; only manual execution uses the temporary API.
   const titles = ['Olá, mundo', 'Somando dois números', 'Variáveis e tipos', 'Troca de valores', 'Par ou ímpar', 'Maior de dois números', 'Pode participar?', 'Tabuada', 'Nota e conceito', 'Soma até N', 'Número primo', 'Fatorial', 'Sequência de Fibonacci', 'Média de notas', 'Contagem regressiva', 'Soma dos pares'];
-  const records = ['Extra B', ...titles.toReversed(), 'Extra A'].map((title, i) => ({ id: String(i), title, status: 'active', testCaseCount: 1, description: '<img src=x onerror="window.unsafe=true">\nEnunciado', initialSource: 'exiba "NÃO APLICAR"', testCases: [{ inputs: ['5'], expectedOutput: '10\n' }], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }));
-  await evaluate(`window.realFetch=window.fetch; window.records=${JSON.stringify(records)}; window.challengeFetch=(url,init)=>{const u=new URL(url,location.href);if(u.pathname==='/api/challenges') {const offset=Number(u.searchParams.get('offset'));return Promise.resolve(new Response(JSON.stringify({items:window.records.slice(offset,offset+20),limit:20,offset})));}if(u.pathname.startsWith('/api/challenges/'))return Promise.resolve(new Response(JSON.stringify(window.records.find(c=>c.id===u.pathname.split('/').at(-1)))));return window.realFetch(url,init);}; window.fetch=window.challengeFetch; true`);
+  const levels = new Map(titles.map((title, index) => [title, index < 7 ? 'easy' : index < 10 || index >= 13 ? 'medium' : 'hard']));
+  const records = ['Extra B', ...titles.toReversed(), 'Extra A'].map((title, i) => ({ id: String(i), title, difficulty: levels.get(title) ?? 'hard', status: 'active', testCaseCount: 1, description: '<img src=x onerror="window.unsafe=true">\nEnunciado', initialSource: 'exiba "NÃO APLICAR"', testCases: [{ inputs: ['5'], expectedOutput: '10\n' }], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' })).sort((a, b) => ['easy', 'medium', 'hard'].indexOf(a.difficulty) - ['easy', 'medium', 'hard'].indexOf(b.difficulty));
+  await evaluate(`window.realFetch=window.fetch; window.records=${JSON.stringify(records)}; window.challengeFetch=(url,init)=>{const u=new URL(url,location.href);if(u.pathname==='/api/challenges') {const offset=Number(u.searchParams.get('offset'));return Promise.resolve(new Response(JSON.stringify({items:window.records.slice(offset,offset+20),limit:20,offset,total:window.records.length})));}if(u.pathname.startsWith('/api/challenges/'))return Promise.resolve(new Response(JSON.stringify(window.records.find(c=>c.id===u.pathname.split('/').at(-1)))));return window.realFetch(url,init);}; window.fetch=window.challengeFetch; true`);
   assert.equal((await evaluate('document.querySelector(".cm-content").innerText')).trim(), '# <3');
   for (const width of [1440,768,390]) {
     await send('browsingContext.setViewport',{context,viewport:{width,height:900},devicePixelRatio:1});
@@ -50,8 +51,9 @@ try {
   await send('browsingContext.setViewport',{context,viewport:{width:1440,height:900},devicePixelRatio:1});
   await click('Desafios');
   await until(()=>evaluate('document.querySelectorAll(".challenge-rows li").length===18'),'ordered list');
-  const labels=JSON.parse(await evaluate('JSON.stringify(Array.from(document.querySelectorAll(".challenge-rows button span:first-child"),el=>el.textContent))'));
-  assert.deepEqual(labels,[...titles,'Extra B','Extra A'].map((t,i)=>`${i+1}. ${t}`));
+  const labels=JSON.parse(await evaluate('JSON.stringify(Array.from(document.querySelectorAll(".challenge-row-title"),el=>el.textContent))'));
+  assert.deepEqual(labels,records.map(item=>item.title));
+  assert.deepEqual(JSON.parse(await evaluate('JSON.stringify(Array.from(document.querySelectorAll(".challenge-list-group-heading h3"),el=>el.textContent))')),['Fácil','Médio','Difícil']);
   await screenshot('ordered-list');
   await click('Abrir desafio Olá, mundo'); await until(()=>evaluate('!document.querySelector("dialog[open]")'),'selected');
   assert.equal((await evaluate('document.querySelector(".cm-content").innerText')).trim(),'# <3');

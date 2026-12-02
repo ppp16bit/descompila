@@ -121,7 +121,7 @@ func TestSemanticPipelineStopsAfterMalformedInterpolation(t *testing.T) {
 	if result.program == nil || result.program.Valid || len(result.syntacticDiagnostics) == 0 {
 		t.Fatalf("expected interpolation syntax failure: program=%#v diagnostics=%#v", result.program, result.syntacticDiagnostics)
 	}
-	if !strings.Contains(result.syntacticDiagnostics[0].Message, "precisa conter uma expressão") {
+	if !strings.Contains(result.syntacticDiagnostics[0].Message, "Escreva um valor ou cálculo entre ${ e }") {
 		t.Fatalf("interpolation diagnostic was not preserved: %#v", result.syntacticDiagnostics)
 	}
 	if result.semanticRan || len(result.semanticDiagnostics) != 0 {

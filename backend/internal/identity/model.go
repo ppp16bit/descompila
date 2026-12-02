@@ -15,7 +15,7 @@ const (
 	RoleTeacher           Role = "professor"
 	SessionLifetime            = 12 * time.Hour
 	MaxSessionsPerUser         = 10
-	MinPasswordCharacters      = 15
+	MinPasswordCharacters      = 8
 	MaxPasswordCharacters      = 128
 )
 

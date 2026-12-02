@@ -33,8 +33,14 @@ type participantDTO struct {
 	Name          string  `json:"name"`
 	Color         string  `json:"color"`
 	Connected     bool    `json:"connected"`
+	InVoice       bool    `json:"inVoice"`
 	ConnectionID  string  `json:"connectionId,omitempty"`
 	UserID        *string `json:"userId"`
+	IsCreator     bool    `json:"isCreator"`
+}
+
+func roomMembership(value rooms.Membership) membershipDTO {
+	return membershipDTO{value.RoomID, value.InstanceID, value.ParticipantID, value.ResumeToken, value.Name, value.Color, optionalUserID(value.UserID)}
 }
 
 func RegisterRooms(mux *http.ServeMux, manager *rooms.Manager) {
@@ -54,6 +60,7 @@ func registerRooms(mux *http.ServeMux, manager *rooms.Manager, accounts *identit
 	registerRoomManagement(mux, manager, accounts)
 	registerRoomMessages(mux, manager, accounts)
 	registerRoomBoard(mux, manager, accounts)
+	registerRoomAttachments(mux, manager, accounts)
 	mux.HandleFunc("/api/rooms", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -65,36 +72,64 @@ func registerRooms(mux *http.ServeMux, manager *rooms.Manager, accounts *identit
 			return
 		}
 		var options rooms.CreateOptions
-		// Empty-body guest creation remains compatible. A richer room requires
-		// an account; owner identity is always resolved from the session.
+		var name *string
 		if r.ContentLength != 0 {
 			var request *struct {
-				Title string `json:"title"`
+				Title *string `json:"title"`
+				Name  *string `json:"name"`
 			}
 			if !readRoomJSON(w, r, &request) {
 				return
 			}
 			if request == nil {
-				writeError(w, 400, "invalid_request", "Envie um objeto com title opcional.")
+				writeError(w, 400, "invalid_request", "Envie um objeto com name e title opcionais.")
 				return
 			}
-			if user == nil {
+			if user == nil && (request.Title != nil || request.Name == nil) {
 				writeIdentityError(w, identity.ErrSession)
 				return
 			}
-			options.Title = request.Title
+			if request.Title != nil {
+				options.Title = *request.Title
+			}
+			name = request.Name
 		}
 		ownerID := ""
 		if user != nil {
 			ownerID = user.ID
 		}
-		identity, err := manager.CreateRoom(r.Context(), ownerID, options)
+		if name != nil {
+			displayName := *name
+			joinSession := ""
+			var checkSession func() error
+			if user != nil {
+				displayName = user.Name
+				joinSession, _ = sessionCookie(r)
+				checkSession = accounts.sessionCheck(r, user.ID)
+			}
+			room, membership, err := manager.CreateJoinedRoom(r.Context(), ownerID, options, displayName, joinSession, checkSession)
+			if errors.Is(err, identity.ErrSession) || errors.Is(err, identity.ErrBusy) {
+				writeIdentityError(w, err)
+				return
+			}
+			if err != nil {
+				writeRoomError(w, err)
+				return
+			}
+			w.Header().Set("Location", "/api/rooms/"+room.RoomID)
+			writeJSON(w, 201, struct {
+				membershipDTO
+				AccessCode string `json:"accessCode"`
+			}{roomMembership(membership), room.AccessCode})
+			return
+		}
+		room, err := manager.CreateRoom(r.Context(), ownerID, options)
 		if err != nil {
 			writeRoomError(w, err)
 			return
 		}
-		w.Header().Set("Location", "/api/rooms/"+identity.RoomID)
-		writeJSON(w, 201, roomIdentityDTO{identity.RoomID, identity.AccessCode, identity.InstanceID})
+		w.Header().Set("Location", "/api/rooms/"+room.RoomID)
+		writeJSON(w, 201, roomIdentityDTO{room.RoomID, room.AccessCode, room.InstanceID})
 	})
 	mux.HandleFunc("/api/rooms/join", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -147,7 +182,7 @@ func registerRooms(mux *http.ServeMux, manager *rooms.Manager, accounts *identit
 			writeRoomError(w, err)
 			return
 		}
-		writeJSON(w, 200, membershipDTO{membership.RoomID, membership.InstanceID, membership.ParticipantID, membership.ResumeToken, membership.Name, membership.Color, optionalUserID(membership.UserID)})
+		writeJSON(w, 200, roomMembership(membership))
 	})
 	mux.HandleFunc("/api/rooms/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -164,15 +199,26 @@ func registerRooms(mux *http.ServeMux, manager *rooms.Manager, accounts *identit
 		}
 		participants := make([]participantDTO, 0, len(state.Participants))
 		for _, p := range state.Participants {
-			participants = append(participants, participantDTO{p.ID, p.Name, p.Color, p.Connected, p.ConnectionID, optionalUserID(p.UserID)})
+			participants = append(participants, participantDTO{
+				ParticipantID: p.ID, Name: p.Name, Color: p.Color,
+				Connected: p.Connected, InVoice: p.InVoice, ConnectionID: p.ConnectionID,
+				UserID: optionalUserID(p.UserID), IsCreator: p.IsCreator,
+			})
 		}
 		sort.Slice(participants, func(i, j int) bool { return participants[i].ParticipantID < participants[j].ParticipantID })
 		writeJSON(w, 200, struct {
 			roomIdentityDTO
 			roomMetadataDTO
-			Participants []participantDTO `json:"participants"`
-			Source       string           `json:"source"`
-		}{roomIdentityDTO{state.RoomID, state.AccessCode, state.InstanceID}, roomMetadata(state.Record), participants, state.Source})
+			Participants       []participantDTO         `json:"participants"`
+			Attachments        []rooms.Attachment       `json:"attachments"`
+			AttachmentCapacity rooms.AttachmentCapacity `json:"attachmentCapacity"`
+			Source             string                   `json:"source"`
+		}{
+			roomIdentityDTO: roomIdentityDTO{state.RoomID, state.AccessCode, state.InstanceID},
+			roomMetadataDTO: roomMetadata(state.Record),
+			Participants:    participants, Attachments: state.Attachments,
+			AttachmentCapacity: state.AttachmentCapacity, Source: state.Source,
+		})
 	})
 	mux.HandleFunc("/api/rooms/{id}/leave", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

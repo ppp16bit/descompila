@@ -1,4 +1,5 @@
-export type ChallengeSummary = { id: string; title: string; status: 'active' | 'archived'; testCaseCount: number; createdAt: string; updatedAt: string };
+export type Difficulty = 'easy' | 'medium' | 'hard';
+export type ChallengeSummary = { id: string; title: string; difficulty: Difficulty; status: 'active' | 'archived'; testCaseCount: number; createdAt: string; updatedAt: string };
 export type TestCase = { inputs: string[]; expectedOutput: string };
 export type ExampleExplanation = { title: string; description: string; expression?: string[]; sequence?: string[] };
 export type Challenge = Omit<ChallengeSummary, 'testCaseCount'> & {
@@ -10,6 +11,7 @@ export class ChallengeError extends Error {}
 function object(value: unknown): value is Record<string, unknown> { return !!value && typeof value === 'object' && !Array.isArray(value); }
 function identity(value: unknown) {
   return object(value) && typeof value.id === 'string' && typeof value.title === 'string' &&
+    (value.difficulty === 'easy' || value.difficulty === 'medium' || value.difficulty === 'hard') &&
     (value.status === 'active' || value.status === 'archived') && typeof value.createdAt === 'string' && typeof value.updatedAt === 'string';
 }
 export function isChallenge(value: unknown): value is Challenge {

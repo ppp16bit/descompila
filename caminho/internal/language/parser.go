@@ -9,9 +9,11 @@ import (
 // grammar precedence level has a corresponding function; repeated grammar
 // tails are loops so long left-associative sequences do not grow the stack.
 type Parser struct {
-	tokens      []Token
-	current     int
-	diagnostics []Diagnostic
+	tokens             []Token
+	current            int
+	diagnostics        []Diagnostic
+	hints              diagnosticHints
+	missingBlockColons map[int]struct{}
 }
 
 // NewParser creates a parser at the first token. A private copy is completed
@@ -46,7 +48,7 @@ func (p *Parser) ParseProgram() (*Program, []Diagnostic) {
 	statements := p.parseStatementList(TokenEOF)
 
 	if !p.check(TokenEOF) {
-		p.addExpectedDiagnostic("o fim do programa", p.peek())
+		p.addExpectedDiagnostic("o fim do programa", p.peek(), hintCommandEnd)
 	}
 	if len(statements) > 0 {
 		start = statements[0].NodePosition()
@@ -70,7 +72,7 @@ func (p *Parser) parseStatementList(stop TokenType) []Statement {
 		if !isCommandStart(p.peek().Type) {
 			unexpected := p.peek()
 			if unexpected.Type == TokenIndent {
-				p.addDiagnostic("A indentação não era esperada neste ponto.", unexpected)
+				p.addDiagnostic("A indentação não era esperada neste ponto.", unexpected, hintUnexpectedIndent)
 				p.recoverUnexpectedIndent()
 				continue
 			}
@@ -80,14 +82,23 @@ func (p *Parser) parseStatementList(stop TokenType) []Statement {
 				if stop == TokenDedent {
 					break
 				}
-				p.addDiagnostic("O fim de um bloco não era esperado neste ponto.", unexpected)
+				p.addDiagnostic("O fim de um bloco não era esperado neste ponto.", unexpected, hintIndentation)
 				p.advance()
 				continue
 			}
 
+			hint := hintCommandStart
+			switch unexpected.Type {
+			case TokenSenao:
+				hint = hintElse
+			case TokenNewline:
+				// The lexer can leave a line break after rejecting all code on a line.
+				hint = DiagnosticHint{}
+			}
 			p.addDiagnostic(
-				fmt.Sprintf("O token %s não era esperado no início de um comando.", describeToken(unexpected)),
+				fmt.Sprintf("O trecho %s não era esperado no início desta linha.", describeToken(unexpected)),
 				unexpected,
+				hint,
 			)
 			p.synchronizeLine()
 			continue
@@ -153,7 +164,7 @@ func (p *Parser) parseSimple() Statement {
 
 func (p *Parser) parseVariableDeclaration() Statement {
 	keyword := p.advance()
-	name, ok := p.consume(TokenIdentifier, "um nome de variável após 'var'")
+	name, ok := p.consume(TokenIdentifier, "um nome de variável após 'var'", hintVariableName)
 	if !ok {
 		p.synchronizeLineWithoutConsumingBoundary()
 		return nil
@@ -171,7 +182,7 @@ func (p *Parser) parseVariableDeclaration() Statement {
 	if p.match(TokenAssign) {
 		assignment := p.previous()
 		if !isExpressionStart(p.peek().Type) {
-			p.addDiagnostic("Era esperada uma expressão após '='.", assignment)
+			p.addDiagnostic("Era esperada uma expressão após '='.", assignment, hintAssignmentValue)
 			if !p.isLineBoundary() {
 				p.synchronizeLineWithoutConsumingBoundary()
 			}
@@ -198,6 +209,7 @@ func (p *Parser) parseTypeAnnotation() *TypeAnnotation {
 		p.addDiagnostic(
 			"Era esperado um tipo válido após ':'. Use 'numero', 'texto' ou 'logico'.",
 			token,
+			hintTypeName,
 		)
 		if !p.isLineBoundary() && !p.check(TokenAssign) {
 			p.advance()
@@ -217,13 +229,13 @@ func (p *Parser) parseAssignment() Statement {
 		Position:      positionOf(name),
 	}
 
-	operator, ok := p.consume(TokenAssign, "'=' após o nome da variável")
+	operator, ok := p.consume(TokenAssign, "'=' após o nome da variável", hintAssignmentEquals)
 	if !ok {
 		p.synchronizeLineWithoutConsumingBoundary()
 		return assignment
 	}
 	if !isExpressionStart(p.peek().Type) {
-		p.addDiagnostic("Era esperada uma expressão após '='.", operator)
+		p.addDiagnostic("Era esperada uma expressão após '='.", operator, hintAssignmentValue)
 		if !p.isLineBoundary() {
 			p.synchronizeLineWithoutConsumingBoundary()
 		}
@@ -237,7 +249,7 @@ func (p *Parser) parseAssignment() Statement {
 func (p *Parser) parseRead() Statement {
 	keyword := p.advance()
 	statement := &ReadStatement{Position: positionOf(keyword)}
-	name, ok := p.consume(TokenIdentifier, "um nome de variável após 'leia'")
+	name, ok := p.consume(TokenIdentifier, "um nome de variável após 'leia'", hintReadTarget)
 	if !ok {
 		p.synchronizeLineWithoutConsumingBoundary()
 		return statement
@@ -252,7 +264,7 @@ func (p *Parser) parseShow() Statement {
 	keyword := p.advance()
 	statement := &ShowStatement{Position: positionOf(keyword)}
 	if !isExpressionStart(p.peek().Type) {
-		p.addDiagnostic("O comando 'exiba' precisa de uma expressão.", keyword)
+		p.addDiagnostic("O comando 'exiba' precisa de uma expressão.", keyword, hintShowValue)
 		if !p.isLineBoundary() {
 			p.synchronizeLineWithoutConsumingBoundary()
 		}
@@ -265,14 +277,14 @@ func (p *Parser) parseShow() Statement {
 func (p *Parser) parseDecision() Statement {
 	keyword := p.advance()
 	statement := &IfStatement{Position: positionOf(keyword)}
-	statement.Condition = p.parseRequiredExpression("uma condição após 'se'")
+	statement.Condition = p.parseRequiredExpression("uma condição após 'se'", hintCondition)
 	statement.Then = p.parseBlock()
 
 	for p.match(TokenSenao) {
 		senao := p.previous()
 		if p.match(TokenSe) {
 			clause := &ElseIfClause{Position: positionOf(senao)}
-			clause.Condition = p.parseRequiredExpression("uma condição após 'senao se'")
+			clause.Condition = p.parseRequiredExpression("uma condição após 'senao se'", hintCondition)
 			clause.Body = p.parseBlock()
 			statement.ElseIfs = append(statement.ElseIfs, clause)
 			continue
@@ -290,7 +302,7 @@ func (p *Parser) parseFor() Statement {
 	keyword := p.advance()
 	statement := &ForStatement{Position: positionOf(keyword)}
 
-	iterator, ok := p.consume(TokenIdentifier, "um nome para o contador após 'para'")
+	iterator, ok := p.consume(TokenIdentifier, "um nome para o contador após 'para'", hintForIterator)
 	if ok {
 		statement.Iterator = iterator.Lexeme
 		statement.IteratorCanonical = iterator.Canonical
@@ -298,20 +310,20 @@ func (p *Parser) parseFor() Statement {
 		statement.Body = p.parseBlock()
 		return statement
 	}
-	if _, ok = p.consume(TokenEm, "'em' após o contador do 'para'"); !ok && p.isBlockStartOrBoundary() {
+	if _, ok = p.consume(TokenEm, "'em' após o contador do 'para'", hintForRange); !ok && p.isBlockStartOrBoundary() {
 		statement.Body = p.parseBlock()
 		return statement
 	}
-	statement.Start = p.parseRequiredExpression("o início do intervalo")
+	statement.Start = p.parseRequiredExpression("o início do intervalo", hintForRange)
 	if statement.Start == nil && p.isBlockStartOrBoundary() {
 		statement.Body = p.parseBlock()
 		return statement
 	}
-	if _, ok = p.consume(TokenRange, "'..' entre o início e o fim do intervalo"); !ok && p.isBlockStartOrBoundary() {
+	if _, ok = p.consume(TokenRange, "'..' entre o início e o fim do intervalo", hintForRange); !ok && p.isBlockStartOrBoundary() {
 		statement.Body = p.parseBlock()
 		return statement
 	}
-	statement.End = p.parseRequiredExpression("o fim do intervalo")
+	statement.End = p.parseRequiredExpression("o fim do intervalo", hintForRange)
 	statement.Body = p.parseBlock()
 	return statement
 }
@@ -319,7 +331,7 @@ func (p *Parser) parseFor() Statement {
 func (p *Parser) parseWhile() Statement {
 	keyword := p.advance()
 	statement := &WhileStatement{Position: positionOf(keyword)}
-	statement.Condition = p.parseRequiredExpression("uma condição após 'enquanto'")
+	statement.Condition = p.parseRequiredExpression("uma condição após 'enquanto'", hintCondition)
 	statement.Body = p.parseBlock()
 	return statement
 }
@@ -329,12 +341,12 @@ func (p *Parser) parseRepeat() Statement {
 	statement := &RepeatStatement{Position: positionOf(keyword)}
 	statement.Body = p.parseBlock()
 
-	_, ok := p.consume(TokenEnquanto, "'enquanto' após o bloco de 'repita'")
+	_, ok := p.consume(TokenEnquanto, "'enquanto' após o bloco de 'repita'", hintRepeatCondition)
 	if !ok {
 		return statement
 	}
 	diagnosticsBefore := len(p.diagnostics)
-	statement.Condition = p.parseRequiredExpression("uma condição após 'enquanto'")
+	statement.Condition = p.parseRequiredExpression("uma condição após 'enquanto'", hintRepeatCondition)
 	p.finishSimpleCommand(diagnosticsBefore)
 	return statement
 }
@@ -345,8 +357,15 @@ func (p *Parser) parseRepeat() Statement {
 // the block that owns it.
 func (p *Parser) parseBlock() *Block {
 	block := &Block{Position: positionOf(p.peek())}
+	if p.check(TokenNewline) {
+		// A missing delimiter alone does not damage the expression before it.
+		if p.missingBlockColons == nil {
+			p.missingBlockColons = make(map[int]struct{})
+		}
+		p.missingBlockColons[len(p.diagnostics)] = struct{}{}
+	}
 
-	if colon, ok := p.consume(TokenColon, "':' antes do bloco"); ok {
+	if colon, ok := p.consume(TokenColon, "':' antes do bloco", hintBlockColon); ok {
 		block.Position = positionOf(colon)
 	} else {
 		p.synchronizeBlockHeader()
@@ -356,32 +375,32 @@ func (p *Parser) parseBlock() *Block {
 	}
 
 	if !p.match(TokenNewline) {
-		p.addExpectedDiagnostic("o fim da linha antes do bloco", p.peek())
+		p.addExpectedDiagnostic("o fim da linha antes do bloco", p.peek(), hintIndentedBlock)
 		p.synchronizeBlockHeader()
 		p.match(TokenNewline)
 	}
 
 	if !p.match(TokenIndent) {
-		p.addExpectedDiagnostic("um bloco indentado com pelo menos um comando", p.peek())
+		p.addExpectedDiagnostic("um bloco indentado com pelo menos um comando", p.peek(), hintIndentedBlock)
 		return block
 	}
 	indent := p.previous()
 	block.Position = positionOf(indent)
 
 	if p.check(TokenDedent) || p.isAtEnd() {
-		p.addExpectedDiagnostic("um comando dentro do bloco", p.peek())
+		p.addExpectedDiagnostic("um comando dentro do bloco", p.peek(), hintIndentedBlock)
 	}
 	block.Statements = p.parseStatementList(TokenDedent)
 
 	if !p.match(TokenDedent) {
-		p.addExpectedDiagnostic("o fim do bloco indentado", p.peek())
+		p.addExpectedDiagnostic("o fim do bloco indentado", p.peek(), hintIndentation)
 	}
 	return block
 }
 
-func (p *Parser) parseRequiredExpression(expected string) Expression {
+func (p *Parser) parseRequiredExpression(expected string, hint DiagnosticHint) Expression {
 	if !isExpressionStart(p.peek().Type) {
-		p.addExpectedDiagnostic(expected, p.peek())
+		p.addExpectedDiagnostic(expected, p.peek(), hint)
 		return nil
 	}
 	return p.parseExpression()
@@ -452,6 +471,7 @@ func (p *Parser) parseComparison() Expression {
 		p.addDiagnostic(
 			"Comparações encadeadas não são permitidas. Escreva duas comparações completas ligadas por 'e', como: 1 < idade e idade < 18.",
 			p.peek(),
+			hintChainedComparison,
 		)
 		// Consume further comparison tails to prevent a second, less useful
 		// command-boundary diagnostic while keeping the first comparison tree.
@@ -502,7 +522,7 @@ func (p *Parser) parseUnary() Expression {
 	if p.match(TokenNao, TokenPlus, TokenMinus) {
 		operator := p.previous()
 		if !isExpressionStart(p.peek().Type) {
-			p.addDiagnostic(fmt.Sprintf("O operador %q precisa de um operando.", operator.Lexeme), operator)
+			p.addDiagnostic(fmt.Sprintf("O operador %q precisa de um operando.", operator.Lexeme), operator, hintUnaryOperand)
 			return nil
 		}
 		operand := p.parseUnary()
@@ -542,7 +562,7 @@ func (p *Parser) parsePrimary() Expression {
 	if p.match(TokenLeftParen) {
 		opening := p.previous()
 		if p.check(TokenRightParen) {
-			p.addDiagnostic("A expressão entre parênteses está incompleta.", p.peek())
+			p.addDiagnostic("A expressão entre parênteses está incompleta.", p.peek(), hintParentheses)
 			p.advance()
 			return nil
 		}
@@ -554,7 +574,7 @@ func (p *Parser) parsePrimary() Expression {
 			return nil
 		}
 		if !p.match(TokenRightParen) {
-			p.addExpectedDiagnostic("')' para fechar a expressão", p.peek())
+			p.addExpectedDiagnostic("')' para fechar a expressão", p.peek(), hintParentheses)
 			p.synchronizeExpression()
 			p.match(TokenRightParen)
 			return nil
@@ -567,13 +587,15 @@ func (p *Parser) parsePrimary() Expression {
 		p.addDiagnostic(
 			fmt.Sprintf("O operador %q precisa de um operando à esquerda.", unexpected.Lexeme),
 			unexpected,
+			hintBinaryOperand,
 		)
 		p.advance()
 		return nil
 	}
 	p.addDiagnostic(
-		fmt.Sprintf("O token %s não era esperado em uma expressão.", describeToken(unexpected)),
+		fmt.Sprintf("O trecho %s não era esperado neste cálculo.", describeToken(unexpected)),
 		unexpected,
+		hintUnexpectedExpression,
 	)
 	if !p.isExpressionBoundary() {
 		p.advance()
@@ -586,6 +608,7 @@ func (p *Parser) parseBinaryOperand(operator Token, parse func() Expression) Exp
 		p.addDiagnostic(
 			fmt.Sprintf("O operador %q precisa de um operando à direita.", operator.Lexeme),
 			operator,
+			hintBinaryOperand,
 		)
 		return nil
 	}
@@ -616,12 +639,13 @@ func (p *Parser) finishSimpleCommand(diagnosticsBefore int) {
 
 	unexpected := p.peek()
 	if p.check(TokenDedent) || p.isAtEnd() {
-		p.addExpectedDiagnostic("o fim da linha após o comando", unexpected)
+		p.addExpectedDiagnostic("o fim da linha após o comando", unexpected, hintCommandEnd)
 		return
 	}
 	p.addDiagnostic(
-		fmt.Sprintf("O token %s não era esperado após o comando.", describeToken(unexpected)),
+		fmt.Sprintf("O trecho %s não era esperado após o comando.", describeToken(unexpected)),
 		unexpected,
+		hintCommandEnd,
 	)
 	p.synchronizeLine()
 }
@@ -665,7 +689,7 @@ func (p *Parser) recoverUnexpectedIndent() {
 	p.advance() // INDENT
 	p.parseStatementList(TokenDedent)
 	if !p.match(TokenDedent) {
-		p.addExpectedDiagnostic("o fim da indentação inesperada", p.peek())
+		p.addExpectedDiagnostic("o fim da indentação inesperada", p.peek(), hintIndentation)
 	}
 }
 
@@ -679,18 +703,19 @@ func (p *Parser) synchronizeBlockHeader() {
 	}
 }
 
-func (p *Parser) consume(tokenType TokenType, expected string) (Token, bool) {
+func (p *Parser) consume(tokenType TokenType, expected string, hint DiagnosticHint) (Token, bool) {
 	if p.check(tokenType) {
 		return p.advance(), true
 	}
-	p.addExpectedDiagnostic(expected, p.peek())
+	p.addExpectedDiagnostic(expected, p.peek(), hint)
 	return Token{}, false
 }
 
-func (p *Parser) addExpectedDiagnostic(expected string, found Token) {
+func (p *Parser) addExpectedDiagnostic(expected string, found Token, hint DiagnosticHint) {
 	p.addDiagnostic(
-		fmt.Sprintf("Era esperado %s, mas foi encontrado um token %s.", expected, describeToken(found)),
+		fmt.Sprintf("Era esperado %s, mas foi encontrado %s.", expected, describeToken(found)),
 		found,
+		hint,
 	)
 }
 
@@ -739,12 +764,10 @@ func (p *Parser) previous() Token {
 	return p.tokens[p.current-1]
 }
 
-func (p *Parser) addDiagnostic(message string, token Token) {
-	p.diagnostics = append(p.diagnostics, Diagnostic{
-		Message: message,
-		Line:    token.Line,
-		Column:  token.Column,
-	})
+func (p *Parser) addDiagnostic(message string, token Token, hint DiagnosticHint) {
+	issue := Diagnostic{Message: message, Line: token.Line, Column: token.Column}
+	p.diagnostics = append(p.diagnostics, issue)
+	p.hints.record(issue, hint)
 }
 
 func positionOf(token Token) SourcePosition {

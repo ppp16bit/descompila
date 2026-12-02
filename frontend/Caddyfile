@@ -15,7 +15,8 @@
 		max_header_size 32KiB
 		timeouts {
 			read_header 5s
-			read_body 20s
+			read_body 2m
+			read_body_idle 20s 1048576
 			idle 1m
 		}
 	}
@@ -45,14 +46,30 @@ http://:8081 {
 			X-Content-Type-Options nosniff
 			X-Frame-Options DENY
 			Referrer-Policy strict-origin-when-cross-origin
-			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+			Permissions-Policy "camera=(), microphone=(self), geolocation=()"
 			Content-Security-Policy "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' {$CAMINHO_WS_SCHEME:ws}://{hostport}"
 		}
 
 		@api path /api /api/*
 		handle @api {
 			header >Cache-Control no-store
-			request_body {
+			@attachment_upload {
+				method PUT
+				path_regexp "^/api/rooms/[0-9a-f]{32}/attachments/[0-9a-f]{32}$"
+			}
+			@other_api {
+				not {
+					method PUT
+					path_regexp "^/api/rooms/[0-9a-f]{32}/attachments/[0-9a-f]{32}$"
+				}
+			}
+			timeouts @attachment_upload {
+				read_timeout 20s 524288
+			}
+			request_body @attachment_upload {
+				max_size 40MiB
+			}
+			request_body @other_api {
 				max_size 2MiB
 			}
 			reverse_proxy api:8080 {
