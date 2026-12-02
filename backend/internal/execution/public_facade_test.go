@@ -13,7 +13,7 @@ func TestPublicRun(t *testing.T) {
 	var output strings.Builder
 	var events []caminho.Event
 	ctx := context.WithValue(context.Background(), contextKey{}, "consumer")
-	result := caminho.Run(ctx, "var nome: texto\nleia nome\nexiba \"Olá, $nome\"\n", caminho.Host{
+	result := caminho.Run(ctx, "var nome: texto\nleia nome\nescreva \"Olá, $nome\"\n", caminho.Host{
 		Read: func(received context.Context, request caminho.InputRequest) (string, error) {
 			if received != ctx || request.Name != "nome" || request.Type != caminho.TypeText || request.Position.Line != 2 {
 				t.Fatalf("unexpected request/context: %+v", request)
@@ -53,9 +53,9 @@ func TestPublicDiagnostics(t *testing.T) {
 		name, source      string
 		selectDiagnostics func(caminho.ExecutionResult) []caminho.Diagnostic
 	}{
-		{"lexical", "exiba @\n", func(r caminho.ExecutionResult) []caminho.Diagnostic { return r.LexicalDiagnostics }},
+		{"lexical", "escreva @\n", func(r caminho.ExecutionResult) []caminho.Diagnostic { return r.LexicalDiagnostics }},
 		{"syntactic", "var =\n", func(r caminho.ExecutionResult) []caminho.Diagnostic { return r.SyntacticDiagnostics }},
-		{"semantic", "exiba ausente\n", func(r caminho.ExecutionResult) []caminho.Diagnostic { return r.SemanticDiagnostics }},
+		{"semantic", "escreva ausente\n", func(r caminho.ExecutionResult) []caminho.Diagnostic { return r.SemanticDiagnostics }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			unexpected := func() { t.Fatal("invalid source invoked a callback") }
@@ -70,7 +70,7 @@ func TestPublicDiagnostics(t *testing.T) {
 			}
 		})
 	}
-	r := caminho.Run(nil, "exiba 1 / 0\n", caminho.Host{})
+	r := caminho.Run(nil, "escreva 1 / 0\n", caminho.Host{})
 	if r.Succeeded() || !r.Started || r.Err != nil || len(r.RuntimeDiagnostics) != 1 {
 		t.Fatalf("unexpected runtime diagnostic: %+v", r)
 	}
@@ -80,7 +80,7 @@ func TestPublicErrorsAndCancellation(t *testing.T) {
 	cause := errors.New("transport failed")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	r := caminho.Run(ctx, "exiba 1\n", caminho.Host{
+	r := caminho.Run(ctx, "escreva 1\n", caminho.Host{
 		Write: func(context.Context, string) error { cancel(); return cause },
 	})
 	var hostError *caminho.HostError
@@ -91,7 +91,7 @@ func TestPublicErrorsAndCancellation(t *testing.T) {
 		source string
 		want   error
 	}{
-		{"exiba 1\n", caminho.ErrWriteCallbackMissing},
+		{"escreva 1\n", caminho.ErrWriteCallbackMissing},
 		{"var n: numero\nleia n\n", caminho.ErrReadCallbackMissing},
 	} {
 		r := caminho.Run(nil, tc.source, caminho.Host{})
