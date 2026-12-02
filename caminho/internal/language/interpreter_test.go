@@ -12,7 +12,7 @@ func TestInterpreterRunsFirstFunctionalProgram(t *testing.T) {
 	source := strings.Join([]string{
 		`var nome = "Ana"`,
 		"var resultado = 2 + 3 * 4",
-		`exiba "Olá, $nome! Resultado: $resultado"`,
+		`escreva "Olá, $nome! Resultado: $resultado"`,
 	}, "\n")
 	host := newMemoryExecutionHost()
 	result := Run(context.Background(), source, host.callbacks())
@@ -47,11 +47,11 @@ func TestInterpreterRunsFirstFunctionalProgram(t *testing.T) {
 func TestInterpreterRepresentsAndFormatsPrimitiveValues(t *testing.T) {
 	host := newMemoryExecutionHost()
 	result := Run(context.Background(), strings.Join([]string{
-		"exiba 10",
-		"exiba 10.5",
-		`exiba "texto"`,
-		"exiba verdadeiro",
-		"exiba falso",
+		"escreva 10",
+		"escreva 10.5",
+		`escreva "texto"`,
+		"escreva verdadeiro",
+		"escreva falso",
 	}, "\n"), host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if got := host.output(); got != "10\n10.5\ntexto\nverdadeiro\nfalso\n" {
@@ -73,10 +73,10 @@ func TestInterpreterRepresentsAndFormatsPrimitiveValues(t *testing.T) {
 func TestInterpreterPreservesExpressionPrecedenceGroupingAndAssociativity(t *testing.T) {
 	host := newMemoryExecutionHost()
 	result := Run(context.Background(), strings.Join([]string{
-		"exiba 2 + 3 * 4",
-		"exiba (2 + 3) * 4",
-		"exiba 10 - 3 - 2",
-		"exiba 20 / 5 / 2",
+		"escreva 2 + 3 * 4",
+		"escreva (2 + 3) * 4",
+		"escreva 10 - 3 - 2",
+		"escreva 20 / 5 / 2",
 	}, "\n"), host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if got := host.output(); got != "14\n20\n5\n2\n" {
@@ -86,7 +86,7 @@ func TestInterpreterPreservesExpressionPrecedenceGroupingAndAssociativity(t *tes
 
 func TestInterpreterEvaluatesOperandsFromLeftToRight(t *testing.T) {
 	host := newMemoryExecutionHost()
-	result := Run(context.Background(), "exiba (1 + 2) * (3 + 4)", host.callbacks())
+	result := Run(context.Background(), "escreva (1 + 2) * (3 + 4)", host.callbacks())
 	requireSuccessfulExecution(t, result)
 	operations := eventsOfCategory(host.events, EventBinaryOperation)
 	if len(operations) != 3 {
@@ -105,16 +105,16 @@ func TestInterpreterEvaluatesOperandsFromLeftToRight(t *testing.T) {
 func TestInterpreterExecutesUnaryArithmeticComparisonAndLogicalOperators(t *testing.T) {
 	host := newMemoryExecutionHost()
 	result := Run(context.Background(), strings.Join([]string{
-		"exiba -5",
-		"exiba +2",
-		"exiba nao falso",
-		"exiba 5 > 2",
-		"exiba 2 <= 2",
-		"exiba 1 == 1",
-		`exiba "a" != "b"`,
-		"exiba verdadeiro e verdadeiro",
-		"exiba falso ou verdadeiro",
-		"exiba 0.1 + 0.2 == 0.3",
+		"escreva -5",
+		"escreva +2",
+		"escreva nao falso",
+		"escreva 5 > 2",
+		"escreva 2 <= 2",
+		"escreva 1 == 1",
+		`escreva "a" != "b"`,
+		"escreva verdadeiro e verdadeiro",
+		"escreva falso ou verdadeiro",
+		"escreva 0.1 + 0.2 == 0.3",
 	}, "\n"), host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if got := host.output(); got != "-5\n2\nverdadeiro\nverdadeiro\nverdadeiro\nverdadeiro\nverdadeiro\nverdadeiro\nverdadeiro\nfalso\n" {
@@ -125,8 +125,8 @@ func TestInterpreterExecutesUnaryArithmeticComparisonAndLogicalOperators(t *test
 func TestInterpreterLogicalShortCircuitSkipsRightOperand(t *testing.T) {
 	host := newMemoryExecutionHost()
 	result := Run(context.Background(), strings.Join([]string{
-		"exiba falso e (1 / 0 == 0)",
-		"exiba verdadeiro ou (1 / 0 == 0)",
+		"escreva falso e (1 / 0 == 0)",
+		"escreva verdadeiro ou (1 / 0 == 0)",
 	}, "\n"), host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if got := host.output(); got != "falso\nverdadeiro\n" {
@@ -145,9 +145,9 @@ func TestInterpreterLogicalShortCircuitSkipsRightOperand(t *testing.T) {
 
 func TestInterpreterStopsOnEvaluatedDivisionByZero(t *testing.T) {
 	host := newMemoryExecutionHost()
-	result := Run(context.Background(), "exiba 1 / 0", host.callbacks())
+	result := Run(context.Background(), "escreva 1 / 0", host.callbacks())
 	requireRuntimeDiagnosticContaining(t, result, "dividir um número por zero")
-	if result.RuntimeDiagnostics[0].Line != 1 || result.RuntimeDiagnostics[0].Column != 9 {
+	if result.RuntimeDiagnostics[0].Line != 1 || result.RuntimeDiagnostics[0].Column != 11 {
 		t.Fatalf("division diagnostic position = %#v", result.RuntimeDiagnostics[0])
 	}
 	if host.output() != "" || len(eventsOfCategory(host.events, EventOutput)) != 0 {
@@ -162,14 +162,14 @@ func TestInterpreterStopsOnEvaluatedDivisionByZero(t *testing.T) {
 func TestInterpreterRejectsOutOfRangeAndNonFiniteNumbers(t *testing.T) {
 	t.Run("literal outside float64", func(t *testing.T) {
 		host := newMemoryExecutionHost()
-		result := Run(context.Background(), "exiba "+strings.Repeat("9", 400), host.callbacks())
+		result := Run(context.Background(), "escreva "+strings.Repeat("9", 400), host.callbacks())
 		requireRuntimeDiagnosticContaining(t, result, "fora do intervalo finito")
 	})
 
 	t.Run("operation result is infinite", func(t *testing.T) {
 		operand := strings.Repeat("9", 200)
 		host := newMemoryExecutionHost()
-		result := Run(context.Background(), "exiba "+operand+" * "+operand, host.callbacks())
+		result := Run(context.Background(), "escreva "+operand+" * "+operand, host.callbacks())
 		requireRuntimeDiagnosticContaining(t, result, "resultado do operador")
 		if len(eventsOfCategory(host.events, EventBinaryOperation)) != 0 {
 			t.Fatal("non-finite operation emitted a successful result event")
@@ -183,7 +183,7 @@ func TestInterpreterDeclaresAssignsAndTracksUninitializedVariables(t *testing.T)
 		"var valor: numero",
 		"valor = 10",
 		"valor = 20",
-		"exiba valor",
+		"escreva valor",
 	}, "\n"), host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if host.output() != "20\n" {
@@ -215,7 +215,7 @@ func TestInterpreterUsesStructuredInterpolation(t *testing.T) {
 		"var quantidade = 10",
 		`var nome = "Ana"`,
 		"var ativo = verdadeiro",
-		`exiba "Número: $quantidade; nome: ${nome}; ativo: $ativo; soma: ${quantidade + 2}"`,
+		`escreva "Número: $quantidade; nome: ${nome}; ativo: $ativo; soma: ${quantidade + 2}"`,
 	}, "\n")
 	program := parseAndAnalyzeForExecution(t, source)
 	show := program.Statements[3].(*ShowStatement)
@@ -238,7 +238,7 @@ func TestInterpreterResolvesCanonicalUnicodeNames(t *testing.T) {
 	result := Run(context.Background(), strings.Join([]string{
 		"var " + composed + " = 10",
 		decomposed + " = 20",
-		`exiba "Valor: $` + decomposed + `"`,
+		`escreva "Valor: $` + decomposed + `"`,
 	}, "\n"), host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if host.output() != "Valor: 20\n" {
@@ -280,7 +280,7 @@ func TestInterpreterShowWritesBeforeEmittingOutputEvent(t *testing.T) {
 			return nil
 		},
 	}
-	result := Run(context.Background(), "exiba 10.5", host)
+	result := Run(context.Background(), "escreva 10.5", host)
 	requireSuccessfulExecution(t, result)
 	if want := []string{"write:10.5\n", "event:10.5\n"}; !reflect.DeepEqual(order, want) {
 		t.Fatalf("write/output-event order = %#v, want %#v", order, want)
@@ -290,7 +290,7 @@ func TestInterpreterShowWritesBeforeEmittingOutputEvent(t *testing.T) {
 func TestInterpreterHandlesMissingAndFailingHostCallbacks(t *testing.T) {
 	t.Run("events are optional", func(t *testing.T) {
 		var output string
-		result := Run(context.Background(), "exiba 1", Host{
+		result := Run(context.Background(), "escreva 1", Host{
 			Write: func(_ context.Context, text string) error {
 				output += text
 				return nil
@@ -306,7 +306,7 @@ func TestInterpreterHandlesMissingAndFailingHostCallbacks(t *testing.T) {
 		host := newMemoryExecutionHost()
 		callbacks := host.callbacks()
 		callbacks.Write = nil
-		result := Run(context.Background(), "exiba 1", callbacks)
+		result := Run(context.Background(), "escreva 1", callbacks)
 		if !errors.Is(result.Err, ErrWriteCallbackMissing) || result.Cancelled {
 			t.Fatalf("missing Write result = %#v", result)
 		}
@@ -320,7 +320,7 @@ func TestInterpreterHandlesMissingAndFailingHostCallbacks(t *testing.T) {
 		cause := errors.New("saída indisponível")
 		host := newMemoryExecutionHost()
 		host.writeErr = cause
-		result := Run(context.Background(), "exiba 1", host.callbacks())
+		result := Run(context.Background(), "escreva 1", host.callbacks())
 		if !errors.Is(result.Err, cause) || result.Cancelled {
 			t.Fatalf("Write error result = %#v", result)
 		}
@@ -335,7 +335,7 @@ func TestInterpreterHandlesMissingAndFailingHostCallbacks(t *testing.T) {
 		host := newMemoryExecutionHost()
 		host.emitErr = cause
 		host.emitFailAt = 0
-		result := Run(context.Background(), "exiba 1", host.callbacks())
+		result := Run(context.Background(), "escreva 1", host.callbacks())
 		if !errors.Is(result.Err, cause) || result.Started || host.output() != "" {
 			t.Fatalf("Emit error result = %#v, output=%q", result, host.output())
 		}
@@ -350,7 +350,7 @@ func TestInterpreterHandlesCancellation(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		host := newMemoryExecutionHost()
-		result := Run(ctx, "exiba 1", host.callbacks())
+		result := Run(ctx, "escreva 1", host.callbacks())
 		if !result.Cancelled || !errors.Is(result.Err, context.Canceled) || result.Started {
 			t.Fatalf("pre-cancelled result = %#v", result)
 		}
@@ -372,7 +372,7 @@ func TestInterpreterHandlesCancellation(t *testing.T) {
 				return nil
 			},
 		}
-		result := Run(ctx, "exiba 1", host)
+		result := Run(ctx, "escreva 1", host)
 		if !result.Cancelled || !errors.Is(result.Err, context.Canceled) {
 			t.Fatalf("callback cancellation result = %#v", result)
 		}
@@ -393,7 +393,7 @@ func TestInterpreterHandlesCancellation(t *testing.T) {
 				return ctx.Err()
 			},
 		}
-		result := Run(ctx, "exiba 1", host)
+		result := Run(ctx, "escreva 1", host)
 		if !result.Cancelled || !errors.Is(result.Err, context.Canceled) {
 			t.Fatalf("Emit cancellation result = %#v", result)
 		}
@@ -407,7 +407,7 @@ func TestInterpreterDetectsCancellationAfterSuccessfulCallbacks(t *testing.T) {
 	t.Run("Write without Emit", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		var writes []string
-		result := Run(ctx, "exiba 1", Host{
+		result := Run(ctx, "escreva 1", Host{
 			Write: func(_ context.Context, text string) error {
 				writes = append(writes, text)
 				cancel()
@@ -427,7 +427,7 @@ func TestInterpreterDetectsCancellationAfterSuccessfulCallbacks(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		var writes []string
 		var events []Event
-		result := Run(ctx, "exiba 1\nexiba 2", Host{
+		result := Run(ctx, "escreva 1\nescreva 2", Host{
 			Write: func(_ context.Context, text string) error {
 				writes = append(writes, text)
 				cancel()
@@ -454,7 +454,7 @@ func TestInterpreterDetectsCancellationAfterSuccessfulCallbacks(t *testing.T) {
 	t.Run("Emit", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		var events []Event
-		result := Run(ctx, "exiba 1", Host{
+		result := Run(ctx, "escreva 1", Host{
 			Write: func(context.Context, string) error {
 				t.Fatal("Write called after cancellation in Emit")
 				return nil
@@ -568,7 +568,7 @@ func TestInterpreterPreservesCallbackFailureDuringCancellation(t *testing.T) {
 				}
 			}
 
-			result := Run(ctx, "exiba 1", host)
+			result := Run(ctx, "escreva 1", host)
 			if !result.Cancelled || result.Succeeded() || result.Started != test.started {
 				t.Fatalf("simultaneous cancellation result = %#v", result)
 			}
@@ -602,7 +602,7 @@ func TestInterpreterDoesNotRetryFailingEventEmitter(t *testing.T) {
 			cause := errors.New("emissor indisponível")
 			calls := 0
 			var output string
-			result := Run(context.Background(), "var valor = 1\nexiba valor", Host{
+			result := Run(context.Background(), "var valor = 1\nescreva valor", Host{
 				Write: func(_ context.Context, text string) error {
 					output += text
 					return nil
@@ -635,7 +635,7 @@ func TestInterpreterPreservesFailureOfCancellationEvent(t *testing.T) {
 	terminalCause := errors.New("falha ao registrar cancelamento")
 	var events []EventCategory
 	var output string
-	result := Run(ctx, "exiba 1", Host{
+	result := Run(ctx, "escreva 1", Host{
 		Write: func(_ context.Context, text string) error {
 			output += text
 			cancel()
@@ -697,9 +697,9 @@ func TestInterpreterFailedAssignmentPreservesPreviousValue(t *testing.T) {
 func TestInterpreterPreservesOutputBeforeRuntimeError(t *testing.T) {
 	host := newMemoryExecutionHost()
 	result := Run(context.Background(), strings.Join([]string{
-		"exiba 1",
-		"exiba 2 / 0",
-		"exiba 3",
+		"escreva 1",
+		"escreva 2 / 0",
+		"escreva 3",
 	}, "\n"), host.callbacks())
 	requireRuntimeDiagnosticContaining(t, result, "dividir um número por zero")
 	if host.output() != "1\n" {
@@ -711,7 +711,7 @@ func TestInterpreterPreservesOutputBeforeRuntimeError(t *testing.T) {
 }
 
 func TestInterpreterExecutionsOfSameASTAreIndependent(t *testing.T) {
-	source := "var valor = 0\npara i em 1..3:\n    valor = valor + i\nexiba valor"
+	source := "var valor = 0\npara i em 1..3:\n    valor = valor + i\nescreva valor"
 	program := parseAndAnalyzeForExecution(t, source)
 	wantAST := parseAndAnalyzeForExecution(t, source)
 
@@ -734,11 +734,11 @@ func TestCheckReportsErrorsBeforeAndAfterIncompleteCommands(t *testing.T) {
 		`var idade = 11`,
 		`var total = idade + pontos`,
 		`se idade >= "dez"`,
-		`    exiba premio`,
+		`    escreva premio`,
 		`    calculo =`,
 		`senao:`,
-		`    exiba saldo`,
-		`exiba mensagem`,
+		`    escreva saldo`,
+		`escreva mensagem`,
 	}, "\n")
 	result := Check(source)
 	if result.Program.Valid || len(result.SyntacticDiagnostics) != 2 ||
@@ -765,7 +765,7 @@ func TestCheckReportsErrorsBeforeAndAfterIncompleteCommands(t *testing.T) {
 
 func TestCheckDefersWarningsThatDependOnAnIncompleteValue(t *testing.T) {
 	for _, setup := range []string{"var valor: numero\nvalor =", "var valor: numero ="} {
-		source := setup + "\nexiba valor\nvar saldo: numero\nexiba saldo"
+		source := setup + "\nescreva valor\nvar saldo: numero\nescreva saldo"
 		result := Check(source)
 		if len(result.SyntacticDiagnostics) != 1 || len(result.SemanticDiagnostics) != 1 ||
 			!strings.Contains(result.SemanticDiagnostics[0].Message, `"saldo" ainda não foi inicializada`) {
@@ -780,9 +780,9 @@ func TestInterpreterPipelineHasNoEffectsForRejectedPrograms(t *testing.T) {
 		source string
 		stage  string
 	}{
-		{name: "lexical", source: "exiba 1 @", stage: "lexical"},
-		{name: "syntactic", source: "exiba", stage: "syntactic"},
-		{name: "semantic", source: "exiba ausente", stage: "semantic"},
+		{name: "lexical", source: "escreva 1 @", stage: "lexical"},
+		{name: "syntactic", source: "escreva", stage: "syntactic"},
+		{name: "semantic", source: "escreva ausente", stage: "semantic"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
