@@ -28,7 +28,7 @@ func BenchmarkLexerLargeProgram(b *testing.B) {
 func buildBenchmarkProgram(blocks int) string {
 	const block = "var média_final = 8.5\n" +
 		"se média_final >= 7:\n" +
-		"    exiba \"Resultado\"\n" +
+		"    escreva \"Resultado\"\n" +
 		"\n"
 
 	var source strings.Builder
