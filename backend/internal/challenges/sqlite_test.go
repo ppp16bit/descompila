@@ -77,7 +77,7 @@ func TestSQLiteListUpdateAndStatus(t *testing.T) {
 	}
 	updatedAt := base.Add(time.Minute)
 	store.now = func() time.Time { return updatedAt }
-	newValues := Values{Title: "Editado", Description: "Novo", InitialSource: "exiba 2", TestCases: []TestCase{{Inputs: []string{"x"}, ExpectedOutput: "novo\n"}}}
+	newValues := Values{Title: "Editado", Description: "Novo", InitialSource: "escreva 2", TestCases: []TestCase{{Inputs: []string{"x"}, ExpectedOutput: "novo\n"}}}
 	updated, err := store.Update(t.Context(), first.ID, newValues)
 	if err != nil || updated.ID != first.ID || updated.Status != StatusActive || !updated.CreatedAt.Equal(first.CreatedAt) || !updated.UpdatedAt.Equal(updatedAt) || !reflect.DeepEqual(updated.TestCases, newValues.TestCases) {
 		t.Fatalf("updated=%+v err=%v", updated, err)
@@ -130,7 +130,7 @@ func TestSQLiteUpdateRollsBackChallengeAndCases(t *testing.T) {
 
 func TestCatalogOrderAndIllustrationsSurviveRename(t *testing.T) {
 	_, store, _ := openTestStore(t)
-	sumValues := Values{Title: "Somando dois números", Description: "Exiba a soma.",
+	sumValues := Values{Title: "Somando dois números", Description: "Escreva a soma.",
 		TestCases: []TestCase{{Inputs: []string{"2", "3"}, ExpectedOutput: "5\n"}}}
 	sum, err := store.Create(t.Context(), sumValues)
 	if err != nil {
@@ -140,7 +140,7 @@ func TestCatalogOrderAndIllustrationsSurviveRename(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hello, err := store.Create(t.Context(), Values{Title: "Olá, mundo", Description: "Exiba a mensagem.",
+	hello, err := store.Create(t.Context(), Values{Title: "Olá, mundo", Description: "Escreva a mensagem.",
 		TestCases: []TestCase{{ExpectedOutput: "Olá, mundo\n"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -208,7 +208,7 @@ func TestCatalogSyncUpdatesByStableKeyAndArchivesWithoutLosingHistory(t *testing
 	if _, err := store.db.ExecContext(ctx, `INSERT INTO attempts
         (id, challenge_id, source, snapshot_json, state, results_json, passed_count, total_count,
          interruption_reason, created_at, completed_at)
-        VALUES ('prior-attempt', ?, 'exiba 2', ?, 'completed', '[]', 1, 2, '', ?, ?)`,
+        VALUES ('prior-attempt', ?, 'escreva 2', ?, 'completed', '[]', 1, 2, '', ?, ?)`,
 		original.ID, string(snapshot), formatTime(now), formatTime(now)); err != nil {
 		t.Fatal(err)
 	}
