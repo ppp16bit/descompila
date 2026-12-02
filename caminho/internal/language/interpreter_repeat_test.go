@@ -20,9 +20,9 @@ func TestInterpreterExecutesRepeat(t *testing.T) {
 				"var contador = 0",
 				"repita:",
 				"    contador = contador + 1",
-				"    exiba contador",
+				"    escreva contador",
 				"enquanto falso",
-				`exiba "Fim"`,
+				`escreva "Fim"`,
 			}, "\n"),
 			want: "1\nFim\n",
 		},
@@ -32,9 +32,9 @@ func TestInterpreterExecutesRepeat(t *testing.T) {
 				"var contador = 0",
 				"repita:",
 				"    contador = contador + 1",
-				"    exiba contador",
+				"    escreva contador",
 				"enquanto contador < 3",
-				`exiba "Fim"`,
+				`escreva "Fim"`,
 			}, "\n"),
 			want: "1\n2\n3\nFim\n",
 		},
@@ -58,9 +58,9 @@ func TestInterpreterRepeatMatchesSemanticScope(t *testing.T) {
 		result := Run(context.Background(), strings.Join([]string{
 			"repita:",
 			"    var continuar = falso",
-			`    exiba "corpo: $continuar"`,
+			`    escreva "corpo: $continuar"`,
 			"enquanto continuar",
-			`exiba "fim"`,
+			`escreva "fim"`,
 		}, "\n"), host.callbacks())
 		requireSuccessfulExecution(t, result)
 		if got := host.output(); got != "corpo: falso\nfim\n" {
@@ -74,7 +74,7 @@ func TestInterpreterRepeatMatchesSemanticScope(t *testing.T) {
 			"repita:",
 			"    var local = falso",
 			"enquanto local",
-			"exiba local",
+			"escreva local",
 		}, "\n"), Host{
 			Write: func(context.Context, string) error {
 				callbackCalls++
@@ -100,7 +100,7 @@ func TestInterpreterRepeatInitializesExternalBeforeConditionAndFollowingUse(t *t
 		"repita:",
 		"    valor = 10",
 		"enquanto valor < 0",
-		"exiba valor",
+		"escreva valor",
 	}, "\n"), host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if got := host.output(); got != "10\n" {
@@ -113,7 +113,7 @@ func TestInterpreterRepeatRecreatesIterationScopeAndDiscardsLocals(t *testing.T)
 		"var contador = 0",
 		"repita:",
 		"    var local = contador < 2",
-		"    exiba local",
+		"    escreva local",
 		"    contador = contador + 1",
 		"enquanto local",
 	}, "\n"))
@@ -154,11 +154,11 @@ func TestInterpreterBreakStopsRepeatBeforeFinalCondition(t *testing.T) {
 			name: "direct",
 			source: strings.Join([]string{
 				"repita:",
-				`    exiba "antes"`,
+				`    escreva "antes"`,
 				"    pare",
-				`    exiba "ignorado"`,
+				`    escreva "ignorado"`,
 				"enquanto 1 / 0 == 0",
-				`exiba "depois"`,
+				`escreva "depois"`,
 			}, "\n"),
 			want: "antes\ndepois\n",
 		},
@@ -169,9 +169,9 @@ func TestInterpreterBreakStopsRepeatBeforeFinalCondition(t *testing.T) {
 				"    se verdadeiro:",
 				"        se verdadeiro:",
 				"            pare",
-				`        exiba "ignorado"`,
+				`        escreva "ignorado"`,
 				"enquanto verdadeiro",
-				`exiba "depois"`,
+				`escreva "depois"`,
 			}, "\n"),
 			want: "depois\n",
 		},
@@ -203,7 +203,7 @@ func TestInterpreterNestedWhileAndRepeatConsumeNearestBreak(t *testing.T) {
 			"        contador = contador + 1",
 			"        pare",
 			"    enquanto 1 / 0 == 0",
-			"    exiba contador",
+			"    escreva contador",
 		}, "\n"), host.callbacks())
 		requireSuccessfulExecution(t, result)
 		if got := host.output(); got != "1\n2\n" {
@@ -230,7 +230,7 @@ func TestInterpreterNestedWhileAndRepeatConsumeNearestBreak(t *testing.T) {
 			"        pare",
 			"    contador = contador + 1",
 			"enquanto contador < 2",
-			"exiba contador",
+			"escreva contador",
 		}, "\n"), host.callbacks())
 		requireSuccessfulExecution(t, result)
 		if got := host.output(); got != "2\n" {
@@ -250,7 +250,7 @@ func TestInterpreterRepeatStopsOnBodyOrConditionError(t *testing.T) {
 				"var valor = 0",
 				"repita:",
 				"    valor = valor + 1",
-				"    exiba 1 / 0",
+				"    escreva 1 / 0",
 				"enquanto verdadeiro",
 			}, "\n"),
 		},
@@ -371,7 +371,7 @@ func TestInterpreterRepeatEventFailuresAndCancellationStopExecution(t *testing.T
 		cause := errors.New("falha no evento de repita")
 		failed := false
 		laterCalls := 0
-		result := Run(context.Background(), "repita:\n    exiba 1\nenquanto falso\nexiba 2", Host{
+		result := Run(context.Background(), "repita:\n    escreva 1\nenquanto falso\nescreva 2", Host{
 			Write: func(context.Context, string) error {
 				if failed {
 					laterCalls++
@@ -400,7 +400,7 @@ func TestInterpreterRepeatEventFailuresAndCancellationStopExecution(t *testing.T
 		ctx, cancel := context.WithCancel(context.Background())
 		cause := errors.New("falha independente no evento de repita")
 		writes := 0
-		result := Run(ctx, "repita:\n    exiba 1\nenquanto verdadeiro", Host{
+		result := Run(ctx, "repita:\n    escreva 1\nenquanto verdadeiro", Host{
 			Write: func(context.Context, string) error {
 				writes++
 				return nil
@@ -428,7 +428,7 @@ func TestInterpreterExecutesRepeatWithoutEventCallback(t *testing.T) {
 		"var contador = 0",
 		"repita:",
 		"    contador = contador + 1",
-		"    exiba contador",
+		"    escreva contador",
 		"enquanto contador < 2",
 	}, "\n"), Host{
 		Write: func(_ context.Context, text string) error {
@@ -447,7 +447,7 @@ func TestInterpreterCancelsInfiniteRepeatDeterministically(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		iterations := 0
 		writes := 0
-		result := Run(ctx, "repita:\n    exiba 1\nenquanto verdadeiro", Host{
+		result := Run(ctx, "repita:\n    escreva 1\nenquanto verdadeiro", Host{
 			Write: func(context.Context, string) error {
 				writes++
 				return nil
@@ -470,7 +470,7 @@ func TestInterpreterCancelsInfiniteRepeatDeterministically(t *testing.T) {
 	t.Run("Write without Emit", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		writes := 0
-		result := Run(ctx, "repita:\n    exiba 1\nenquanto verdadeiro", Host{
+		result := Run(ctx, "repita:\n    escreva 1\nenquanto verdadeiro", Host{
 			Write: func(context.Context, string) error {
 				writes++
 				if writes == 3 {
@@ -519,7 +519,7 @@ func TestInterpreterRepeatRestoresEnvironmentAfterBreakAndCancellation(t *testin
 			"var contador = 0",
 			"repita:",
 			"    contador = contador + 1",
-			"    exiba contador",
+			"    escreva contador",
 			"enquanto verdadeiro",
 		}, "\n"))
 		ctx, cancel := context.WithCancel(context.Background())
@@ -545,7 +545,7 @@ func TestInterpreterRepeatRestoresEnvironmentAfterBreakAndCancellation(t *testin
 
 func TestInterpreterSemanticBlocksNonLogicalRepeatConditionBeforeCallbacks(t *testing.T) {
 	callbackCalls := 0
-	result := Run(context.Background(), "repita:\n    exiba 1\nenquanto 1", Host{
+	result := Run(context.Background(), "repita:\n    escreva 1\nenquanto 1", Host{
 		Write: func(context.Context, string) error {
 			callbackCalls++
 			return nil
