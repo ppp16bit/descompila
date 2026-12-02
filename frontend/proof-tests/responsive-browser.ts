@@ -86,7 +86,7 @@ try {
     await writeFile(join(frontend, '.taste-skill', `responsive-${name}.png`), Buffer.from(shot.data, 'base64'));
   }
   await mkdir(join(frontend,'.taste-skill'),{recursive:true});
-  const created=await fetch(api+'/api/challenges',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'Somando dois números',description:'Leia dois números e exiba a soma.\nUse as entradas e compare a saída esperada.',initialSource:'',testCases:[{inputs:['2','3'],expectedOutput:'5\n'}]})});
+  const created=await fetch(api+'/api/challenges',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'Somando dois números',description:'Leia dois números e escreva a soma.\nUse as entradas e compare a saída esperada.',initialSource:'',testCases:[{inputs:['2','3'],expectedOutput:'5\n'}]})});
   assert.equal(created.status,201,await created.text());
   context=(await send('browsingContext.create',{type:'tab'})).context;
   async function settled(){await until(()=>evaluate('document.querySelector(".learn-layout")?.dataset.layoutAnimating!=="true"&&document.getAnimations().every(a=>a.effect?.getTiming().iterations===Infinity||a.playState!=="running")'),'transitions');}
@@ -126,11 +126,11 @@ try {
     for(const preset of ['Testes','Sala ao vivo','Padrão']){await click('Layout');await evaluate(`Array.from(document.querySelectorAll('.layout-presets button')).find(el=>el.textContent.trim()===${JSON.stringify(preset)}).click();true`);await settled();await inspect('expanded-preset-'+preset,width);await screenshot('expanded-'+preset.replaceAll(' ','-')+'-'+width);}
     await click('Recolher navegação');await click('Layout');await inspect('layout-menu',width);await escape();
     await click('Desafios');await until(()=>evaluate('document.querySelectorAll(".preview-catalog-list li").length===1'),'challenge list');await inspect('catalog',width);await screenshot('catalog-'+width);await click('Abrir desafio Somando dois números');await until(()=>evaluate('document.querySelector("aside[aria-label=Enunciado]")?.getBoundingClientRect().width>50'),'statement loaded');await settled();await inspect('statement',width);
-    await source('exiba 15');await click('Executar');await until(()=>evaluate('Boolean(document.querySelector(".console-output"))'),'real console result');await inspect('console',width);
+    await source('escreva 15');await click('Executar');await until(()=>evaluate('Boolean(document.querySelector(".console-output"))'),'real console result');await inspect('console',width);
     assert.equal(await evaluate(`Boolean(document.querySelector('.learn-editor-bar [aria-label="Mais ações"]'))`),false,'Run toolbar has no secondary menu');
     await click('Limpar saída');
     await until(()=>evaluate('!document.querySelector(".console-output")'),'output cleared from console');
-    await source('exiba desconhecido');await click('Executar');
+    await source('escreva desconhecido');await click('Executar');
     await click('Abrir diagnóstico de execução');await until(()=>evaluate('document.querySelector(".learn-diagnostics")?.hidden===false'),'diagnostics');
     await inspect('diagnostics',width);await screenshot('diagnostics-'+width);await evaluate('document.querySelector(".learn-diagnostics article button").click();true');await settled();
     await open(width);await click('Sala ao vivo');await click('Criar sala');await inspect('create-dialog',width);await screenshot('create-'+width);await escape();await click('Entrar com um código');await inspect('join-dialog',width);await escape();
