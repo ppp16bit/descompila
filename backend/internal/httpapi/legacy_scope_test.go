@@ -14,12 +14,12 @@ func TestLegacyClassResourcesStayPrivate(t *testing.T) {
 	h := newAuthorshipAPI(t, filepath.Join(t.TempDir(), "legacy.db"))
 	owner, client := h.account(t, "Ana", identity.RoleTeacher)
 	public, private := h.challenge(t), h.challenge(t)
-	completed := submitForProgress(t, h, client, private.ID, "exiba 10")
+	completed := submitForProgress(t, h, client, private.ID, "escreva 10")
 	attemptPath := "/api/attempts/" + completed.ID
 	review := map[string]string{"comment": "Parecer privado", "verdict": "approved"}
 	h.call(t, client, "PUT", attemptPath+"/review", "", review, 201)
 	store := attempts.NewSQLite(h.db)
-	active, err := store.Create(t.Context(), private.ID, "exiba 10")
+	active, err := store.Create(t.Context(), private.ID, "escreva 10")
 	if err != nil {
 		t.Fatal(err)
 	}
