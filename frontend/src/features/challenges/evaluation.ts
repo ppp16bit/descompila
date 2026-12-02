@@ -113,7 +113,8 @@ type RawEvaluation = {
 function parseEvaluation(body: RawEvaluation, cases: TestCase[], interrupted: boolean, submitting: boolean) {
   const { passedCount, totalCount } = body;
   if (typeof passedCount !== 'number' || !Number.isInteger(passedCount) ||
-    typeof totalCount !== 'number' || totalCount !== cases.length || body.results.length !== totalCount ||
+    typeof totalCount !== 'number' || !Number.isSafeInteger(totalCount) ||
+    (submitting ? totalCount < cases.length : totalCount !== cases.length) || body.results.length !== cases.length ||
     passedCount < 0 || passedCount > totalCount) {
     throw new Error('O servidor retornou um total de casos inválido.');
   }

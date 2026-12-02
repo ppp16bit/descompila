@@ -37,10 +37,10 @@ test('cliente lista só ativos com paginação, preserva exemplos e não vaza er
   const original = globalThis.fetch;
   try {
     globalThis.fetch = (async (url: unknown, init: RequestInit) => {
-      expect(url).toBe('/api/challenges?status=active&limit=20&offset=20'); expect(init.signal).toBeInstanceOf(AbortSignal);
-      return Response.json({ items: [{ ...challenge('A'), testCaseCount: 1 }], limit: 20, offset: 20, total: 21 });
+      expect(url).toBe('/api/challenges?status=active&limit=30&offset=30'); expect(init.signal).toBeInstanceOf(AbortSignal);
+      return Response.json({ items: [{ ...challenge('A'), testCaseCount: 1 }], limit: 30, offset: 30, total: 31 });
     }) as typeof fetch;
-    expect((await challengesAPI.list(20, new AbortController().signal)).items[0].title).toBe('A');
+    expect((await challengesAPI.list(30, new AbortController().signal)).items[0].title).toBe('A');
     globalThis.fetch = (async (url: unknown) => { expect(url).toBe('/api/challenges/a%2Fb'); return new Response(JSON.stringify(challenge('a/b'))); }) as typeof fetch;
     const value = await challengesAPI.get('a/b', new AbortController().signal);
     expect(value.testCases[0].inputs).toEqual(['', '  á\n😀  ']); expect(value.testCases[0].expectedOutput).toBe('á\n');
@@ -138,16 +138,16 @@ test('fechar catálogo cancela consulta pendente sem perder o desafio já carreg
 test('catálogo mantém a ordem recebida e solicita uma única página', async () => {
   const original = globalThis.fetch;
   const calls: unknown[] = [];
-  const items = ['Extra', 'Soma até N', 'Olá, mundo', ...Array.from({ length: 17 }, (_, i) => String(i))]
+  const items = ['Extra', 'Soma até N', 'Olá, mundo', ...Array.from({ length: 27 }, (_, i) => String(i))]
     .map(title => ({ ...challenge(title), testCaseCount: 1 }));
   try {
     globalThis.fetch = (async url => {
       calls.push(url);
-      return Response.json({ items, limit: 20, offset: 0, total: 21 });
+      return Response.json({ items, limit: 30, offset: 0, total: 30 });
     }) as typeof fetch;
     const page = await challengesAPI.list(0, new AbortController().signal);
     expect(page.items).toEqual(items);
-    expect(page.total).toBe(21);
-    expect(calls).toEqual(['/api/challenges?status=active&limit=20&offset=0']);
+    expect(page.total).toBe(30);
+    expect(calls).toEqual(['/api/challenges?status=active&limit=30&offset=0']);
   } finally { globalThis.fetch = original; }
 });

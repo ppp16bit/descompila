@@ -3,10 +3,10 @@ export type ChallengeSummary = { id: string; title: string; difficulty: Difficul
 export type TestCase = { inputs: string[]; expectedOutput: string };
 export type ExampleExplanation = { title: string; description: string; expression?: string[]; sequence?: string[] };
 export type Challenge = Omit<ChallengeSummary, 'testCaseCount'> & {
-  description: string; initialSource: string; testCases: TestCase[]; examples?: ExampleExplanation[];
+  description: string; initialSource: string; testCases: TestCase[]; examples?: ExampleExplanation[]; visualization?: number;
 };
 export type ChallengePage = { items: ChallengeSummary[]; limit: number; offset: number; total: number };
-export const challengePageSize = 20;
+export const challengePageSize = 30;
 export class ChallengeError extends Error {}
 function object(value: unknown): value is Record<string, unknown> { return !!value && typeof value === 'object' && !Array.isArray(value); }
 function identity(value: unknown) {
@@ -16,6 +16,7 @@ function identity(value: unknown) {
 }
 export function isChallenge(value: unknown): value is Challenge {
   return identity(value) && object(value) && typeof value.description === 'string' && typeof value.initialSource === 'string' &&
+    (value.visualization === undefined || typeof value.visualization === 'number' && Number.isInteger(value.visualization) && value.visualization >= 1 && value.visualization <= 30) &&
     Array.isArray(value.testCases) && value.testCases.every(isTestCase) &&
     (value.examples === undefined || Array.isArray(value.examples) && value.examples.length === value.testCases.length && value.examples.every(isExample));
 }

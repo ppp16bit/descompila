@@ -61,7 +61,7 @@ export function ResultPreview({ evaluation, onTrace, traceBusy = false, idleMess
     {outcomes.length > 0 && <>
       <div className="result-summary">
         <span className={'result-symbol ' + (complete ? 'is-success' : 'is-failure')}><Icon name={complete ? 'check' : 'challenge'}/></span>
-        <div><h3>{passed} de {total} casos aprovados</h3><p>Cada caso usa o mesmo código e suas próprias entradas.</p></div>
+        <div><h3>{passed} de {total} casos aprovados</h3><p>{total > outcomes.length ? 'O envio inclui casos reservados. Os detalhes mostram os exemplos públicos.' : 'Cada caso usa o mesmo código e suas próprias entradas.'}</p></div>
       </div>
       <div className="case-results">{outcomes.map((item, index) => {
         const open = selected === index || (selected === null && item.status !== 'passed');

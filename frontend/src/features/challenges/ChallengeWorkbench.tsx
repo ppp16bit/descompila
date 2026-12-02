@@ -74,7 +74,7 @@ export function ChallengeWorkbench({ challenge, custom, setCustom, evaluation, s
         <label>Saída esperada<textarea value={current.expectedOutput} onChange={event => updateCustom({ expectedOutput: event.target.value })}/></label>
       </div>}
     </>}
-    {tab === 'Resultado' && <><h2>Resultado</h2><p role="status">{busy ? 'Avaliando casos…' : evaluation.phase === 'finished' ? 'Avaliação concluída' : 'Aguardando avaliação'}</p>{evaluation.outcomes.map((item, index) => <CaseResultCard key={index} item={item} index={index} disabled={busy || executionBusy} onTrace={(values, line) => runExample(values, 'Passo a passo', line)}/>)}</>}
+    {tab === 'Resultado' && <><h2>Resultado</h2><p role="status">{busy ? 'Avaliando casos…' : evaluation.phase === 'finished' ? `${evaluation.passed} de ${evaluation.total} casos aprovados` : 'Aguardando avaliação'}</p>{evaluation.outcomes.map((item, index) => <CaseResultCard key={index} item={item} index={index} disabled={busy || executionBusy} onTrace={(values, line) => runExample(values, 'Passo a passo', line)}/>)}</>}
     {evaluation.message && <p className="ws-notice" role={evaluation.phase === 'error' ? 'alert' : 'status'}>{evaluation.message}</p>}
     <div className="challenge-evaluation-actions">
       <button disabled={busy || executionBusy || challenge.status !== 'active'} onClick={submit}>Enviar solução</button>
