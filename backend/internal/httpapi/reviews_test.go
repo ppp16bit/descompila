@@ -44,7 +44,7 @@ func TestReviewHTTPCreateUpdateAndAttemptProjection(t *testing.T) {
 	_, cookie := attemptTestSession(t, db)
 	handler = withAttemptSession(handler, cookie)
 	challenge := createEvaluationChallenge(t, challengeStore)
-	attempt := createCompletedAttemptHTTP(t, handler, challenge.ID, "exiba 0")
+	attempt := createCompletedAttemptHTTP(t, handler, challenge.ID, "escreva 0")
 	if attempt.PassedCount != 0 || attempt.Review != nil {
 		t.Fatalf("attempt=%+v", attempt)
 	}
@@ -83,8 +83,8 @@ func TestReviewHTTPValidationRunningAndMissingAttempts(t *testing.T) {
 	account, cookie := attemptTestSession(t, db)
 	handler = withAttemptSession(handler, cookie)
 	challenge := createEvaluationChallenge(t, challengeStore)
-	completed := createCompletedAttemptHTTP(t, handler, challenge.ID, "exiba 0")
-	running, err := attempts.NewSQLite(db).Create(t.Context(), challenge.ID, "exiba 0", attempts.Author{UserID: account.ID, Name: account.Name})
+	completed := createCompletedAttemptHTTP(t, handler, challenge.ID, "escreva 0")
+	running, err := attempts.NewSQLite(db).Create(t.Context(), challenge.ID, "escreva 0", attempts.Author{UserID: account.ID, Name: account.Name})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestReviewHTTPRealFlowPersistsAcrossRestart(t *testing.T) {
 	challenge := createEvaluationChallenge(t, catalog)
 	_, cookie := attemptTestSession(t, db)
 	server := httptest.NewServer(withAttemptSession(handler, cookie))
-	attemptBody, _ := json.Marshal(map[string]string{"source": "exiba 0"})
+	attemptBody, _ := json.Marshal(map[string]string{"source": "escreva 0"})
 	attemptResponse, err := http.Post(server.URL+"/api/challenges/"+challenge.ID+"/attempts", "application/json", bytes.NewReader(attemptBody))
 	if err != nil {
 		t.Fatal(err)
