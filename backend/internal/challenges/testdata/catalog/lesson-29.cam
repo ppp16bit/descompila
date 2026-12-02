@@ -1,0 +1,11 @@
+var blocos[5]: numero
+para i em 0..tamanho(blocos) - 1:
+    leia blocos[i]
+para i em 0..tamanho(blocos) - 2:
+    para j em i + 1..tamanho(blocos) - 1:
+        se blocos[i] > blocos[j]:
+            var guardado = blocos[i]
+            blocos[i] = blocos[j]
+            blocos[j] = guardado
+para i em 0..tamanho(blocos) - 1:
+    escreva blocos[i]

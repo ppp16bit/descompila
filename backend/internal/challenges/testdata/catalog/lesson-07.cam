@@ -1,0 +1,7 @@
+var primeira: numero
+var segunda: numero
+var terceira: numero
+leia primeira
+leia segunda
+leia terceira
+escreva (primeira * 2 + segunda * 3 + terceira * 5) / 10

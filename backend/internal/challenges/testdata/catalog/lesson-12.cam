@@ -1,0 +1,21 @@
+var a: numero
+var b: numero
+var c: numero
+leia a
+leia b
+leia c
+se a > b:
+    var guardado = a
+    a = b
+    b = guardado
+se b > c:
+    var guardado = b
+    b = c
+    c = guardado
+se a > b:
+    var guardado = a
+    a = b
+    b = guardado
+escreva a
+escreva b
+escreva c

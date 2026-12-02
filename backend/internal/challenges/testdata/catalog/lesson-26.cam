@@ -1,0 +1,10 @@
+var cristais[4]: numero
+para i em 0..tamanho(cristais) - 1:
+    leia cristais[i]
+var multiplicador: numero
+leia multiplicador
+var transformados[4]: numero
+para i em 0..tamanho(cristais) - 1:
+    transformados[i] = cristais[i] * multiplicador
+para i em 0..tamanho(transformados) - 1:
+    escreva transformados[i]

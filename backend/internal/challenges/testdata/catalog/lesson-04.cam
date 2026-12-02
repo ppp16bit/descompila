@@ -1,0 +1,5 @@
+var largura: numero
+var altura: numero
+leia largura
+leia altura
+escreva largura * altura

@@ -1,0 +1,11 @@
+var tamanho_cristal: numero
+var dentro = 0
+var fora = 0
+para i em 1..5:
+    leia tamanho_cristal
+    se tamanho_cristal >= 10 e tamanho_cristal <= 20:
+        dentro = dentro + 1
+    senao:
+        fora = fora + 1
+escreva dentro
+escreva fora

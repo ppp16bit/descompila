@@ -1,0 +1,8 @@
+var partida: numero
+var chegada: numero
+leia partida
+leia chegada
+var duracao = chegada - partida
+se duracao <= 0:
+    duracao = duracao + 24
+escreva duracao

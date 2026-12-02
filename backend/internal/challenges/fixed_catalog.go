@@ -55,10 +55,24 @@ func (s *SQLiteStore) syncCatalog(ctx context.Context, data []byte) error {
 	}
 	defer tx.Rollback()
 	now := s.now()
+	active := []any{StatusArchived, formatTime(now), StatusActive}
+	var placeholders []string
 	for _, entry := range entries {
 		if err := syncCatalogEntry(ctx, tx, entry, now); err != nil {
 			return fmt.Errorf("sync catalog entry %q: %w", entry.Key, err)
 		}
+		if entry.Status == StatusActive {
+			active = append(active, entry.Key)
+			placeholders = append(placeholders, "?")
+		}
+	}
+	where := ""
+	if len(placeholders) > 0 {
+		where = " AND (catalog_key IS NULL OR catalog_key NOT IN (" + strings.Join(placeholders, ",") + "))"
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE challenges SET status = ?, updated_at = ?
+        WHERE class_id IS NULL AND status = ?`+where, active...); err != nil {
+		return fmt.Errorf("archive retired challenges: %w", err)
 	}
 	return tx.Commit()
 }

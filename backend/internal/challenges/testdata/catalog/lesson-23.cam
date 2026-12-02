@@ -1,0 +1,12 @@
+var largura: numero
+var altura: numero
+leia largura
+leia altura
+para linha em 1..altura:
+    var desenho = ""
+    para coluna em 1..largura:
+        se linha == 1 ou linha == altura ou coluna == 1 ou coluna == largura:
+            desenho = "${desenho}+"
+        senao:
+            desenho = "$desenho."
+    escreva desenho

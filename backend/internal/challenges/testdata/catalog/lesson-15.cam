@@ -1,0 +1,8 @@
+var missoes: numero
+var pontos: numero
+leia missoes
+leia pontos
+se missoes >= 10 ou pontos >= 100 ou (missoes >= 5 e pontos >= 60):
+    escreva "Conquista liberada"
+senao:
+    escreva "Conquista bloqueada"

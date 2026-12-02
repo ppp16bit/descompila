@@ -1,0 +1,10 @@
+var a[3]: numero
+var b[3]: numero
+var combinado[3]: numero
+para i em 0..tamanho(a) - 1:
+    leia a[i]
+para i em 0..tamanho(b) - 1:
+    leia b[i]
+para i em 0..tamanho(combinado) - 1:
+    combinado[i] = a[i] + b[i]
+    escreva combinado[i]

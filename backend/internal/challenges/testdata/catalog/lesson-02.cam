@@ -1,0 +1,3 @@
+var casa: numero
+leia casa
+escreva casa - 1

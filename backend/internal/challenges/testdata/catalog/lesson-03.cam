@@ -1,0 +1,9 @@
+var a: numero
+var b: numero
+leia a
+leia b
+var guardado = a
+a = b
+b = guardado
+escreva a
+escreva b

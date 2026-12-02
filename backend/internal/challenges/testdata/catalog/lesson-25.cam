@@ -1,0 +1,5 @@
+var vagoes[4]: numero
+para i em 0..tamanho(vagoes) - 1:
+    leia vagoes[i]
+para i em tamanho(vagoes) - 1..0:
+    escreva vagoes[i]

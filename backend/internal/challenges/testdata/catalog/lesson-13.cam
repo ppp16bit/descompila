@@ -1,0 +1,10 @@
+var a: numero
+var b: numero
+var c: numero
+leia a
+leia b
+leia c
+se a > 0 e b > 0 e c > 0 e a < b + c e b < a + c e c < a + b:
+    escreva "Forma um triângulo"
+senao:
+    escreva "Não forma um triângulo"

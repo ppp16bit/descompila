@@ -240,7 +240,7 @@ func TestCatalogSyncUpdatesByStableKeyAndArchivesWithoutLosingHistory(t *testing
 		t.Fatalf("duplicate=%+v err=%v", archivedDuplicate, err)
 	}
 	beforeRepeat, err := store.List(ctx, StatusActive, 20, 0)
-	if err != nil || beforeRepeat.Total != 3 || beforeRepeat.Items[2].Title != "Novo desafio" {
+	if err != nil || beforeRepeat.Total != 2 || beforeRepeat.Items[1].Title != "Novo desafio" {
 		t.Fatalf("active=%+v err=%v", beforeRepeat, err)
 	}
 	now = now.Add(time.Minute)
@@ -257,10 +257,11 @@ func TestCatalogSyncUpdatesByStableKeyAndArchivesWithoutLosingHistory(t *testing
 		t.Fatalf("archived=%+v err=%v", archived, err)
 	}
 	page, err := store.List(ctx, StatusActive, 20, 0)
-	if err != nil || page.Total != 2 {
+	if err != nil || page.Total != 1 {
 		t.Fatalf("active=%+v err=%v", page, err)
 	}
 	got, err := store.Get(ctx, legacy.ID)
+	legacy.Status, legacy.UpdatedAt = StatusArchived, updated.UpdatedAt
 	if err != nil || !reflect.DeepEqual(got, legacy) {
 		t.Fatalf("legacy=%+v err=%v", got, err)
 	}

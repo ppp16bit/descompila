@@ -1,0 +1,7 @@
+var anos: numero
+var meses: numero
+var dias: numero
+leia anos
+leia meses
+leia dias
+escreva anos * 365 + meses * 30 + dias

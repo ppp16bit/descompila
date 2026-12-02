@@ -1,0 +1,6 @@
+var pontos: numero
+leia pontos
+se pontos > 10:
+    escreva "Fase liberada"
+senao:
+    escreva "Fase bloqueada"

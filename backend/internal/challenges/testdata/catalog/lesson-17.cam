@@ -1,0 +1,7 @@
+var valor: numero
+var divisor: numero
+leia valor
+leia divisor
+enquanto divisor == 0:
+    leia divisor
+escreva valor / divisor

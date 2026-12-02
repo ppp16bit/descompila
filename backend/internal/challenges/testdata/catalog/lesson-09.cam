@@ -1,0 +1,6 @@
+var quantidade: numero
+leia quantidade
+var preco = 3
+se quantidade >= 12:
+    preco = 2
+escreva quantidade * preco

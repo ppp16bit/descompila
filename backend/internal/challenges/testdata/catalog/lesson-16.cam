@@ -1,0 +1,4 @@
+var degraus: numero
+leia degraus
+para i em 1..degraus:
+    escreva i

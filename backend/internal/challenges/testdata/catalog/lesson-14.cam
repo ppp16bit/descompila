@@ -1,0 +1,11 @@
+var codigo: numero
+leia codigo
+se codigo == 246:
+    var chave: numero
+    leia chave
+    se chave == 81:
+        escreva "Porta aberta"
+    senao:
+        escreva "Chave incorreta"
+senao:
+    escreva "Código incorreto"

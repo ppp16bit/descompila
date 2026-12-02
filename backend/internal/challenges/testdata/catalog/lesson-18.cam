@@ -1,0 +1,6 @@
+var moedas: numero
+var total = 0
+para fase em 1..5:
+    leia moedas
+    total = total + moedas
+escreva total

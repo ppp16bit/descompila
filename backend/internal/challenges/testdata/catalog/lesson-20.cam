@@ -1,0 +1,12 @@
+var temperatura: numero
+leia temperatura
+var maior = temperatura
+var menor = temperatura
+para i em 2..5:
+    leia temperatura
+    se temperatura > maior:
+        maior = temperatura
+    se temperatura < menor:
+        menor = temperatura
+escreva maior
+escreva menor

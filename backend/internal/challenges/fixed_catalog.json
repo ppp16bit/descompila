@@ -3,9 +3,9 @@
     "key": "hello",
     "status": "active",
     "difficulty": "easy",
-    "title": "Olá, mundo",
-    "description": "Escreva a mensagem Olá, mundo.",
-    "initialSource": "escreva \"Olá, mundo\"\n",
+    "title": "Olá, mundo!",
+    "description": "Mostre uma mensagem na tela. O programa não recebe entradas. Escreva exatamente «Olá, mundo» em uma linha.",
+    "initialSource": "",
     "testCases": [
       {
         "inputs": [],
@@ -14,261 +14,247 @@
     ]
   },
   {
-    "key": "sum",
+    "key": "lesson-02",
     "status": "active",
     "difficulty": "easy",
-    "title": "Somando dois números",
-    "description": "Leia dois números e escreva a soma.",
-    "initialSource": "var a: numero\nvar b: numero\nleia a\nleia b\nescreva a + b\n",
+    "title": "Uma casa atrás",
+    "description": "Um peão está em uma casa numerada do tabuleiro. Leia o número inteiro da casa atual e escreva o número da casa imediatamente anterior. O tabuleiro também tem casas zero e negativas.",
+    "initialSource": "",
     "testCases": [
       {
         "inputs": [
-          "2",
-          "3"
+          "7"
         ],
-        "expectedOutput": "5\n"
+        "expectedOutput": "6\n"
       },
       {
         "inputs": [
-          "10",
-          "7"
+          "0"
         ],
-        "expectedOutput": "17\n"
+        "expectedOutput": "-1\n"
+      },
+      {
+        "inputs": [
+          "1"
+        ],
+        "expectedOutput": "0\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "-4"
+        ],
+        "expectedOutput": "-5\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "90"
+        ],
+        "expectedOutput": "89\n",
+        "hidden": true
       }
     ]
   },
   {
-    "key": "variables",
+    "key": "lesson-03",
     "status": "active",
     "difficulty": "easy",
-    "title": "Variáveis e tipos",
-    "description": "Declare variáveis de tipos diferentes e escreva seus valores.",
-    "initialSource": "var idade: numero = 10\nvar nome: texto = \"Ana\"\nvar ativo: logico = verdadeiro\nescreva idade\nescreva nome\nescreva ativo\n",
+    "title": "Trocando baús",
+    "description": "Dois baús guardam números. Leia primeiro o número do baú A e depois o do baú B. Troque o conteúdo dos baús. Escreva o novo valor de A na primeira linha e o novo valor de B na segunda.",
+    "initialSource": "",
     "testCases": [
       {
-        "inputs": [],
-        "expectedOutput": "10\nAna\nverdadeiro\n"
+        "inputs": [
+          "10",
+          "20"
+        ],
+        "expectedOutput": "20\n10\n"
+      },
+      {
+        "inputs": [
+          "4",
+          "7"
+        ],
+        "expectedOutput": "7\n4\n"
+      },
+      {
+        "inputs": [
+          "5",
+          "5"
+        ],
+        "expectedOutput": "5\n5\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "-6",
+          "0"
+        ],
+        "expectedOutput": "0\n-6\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "12",
+          "-3"
+        ],
+        "expectedOutput": "-3\n12\n",
+        "hidden": true
       }
     ]
   },
   {
-    "key": "swap",
+    "key": "lesson-04",
     "status": "active",
     "difficulty": "easy",
-    "title": "Troca de valores",
-    "description": "Leia dois números e escreva os valores em ordem invertida.",
-    "initialSource": "var a: numero\nvar b: numero\nleia a\nleia b\nescreva b\nescreva a\n",
+    "title": "Construindo um terreno",
+    "description": "O terreno é um retângulo feito de quadrados iguais. Leia a largura e a altura, em número de quadrados. As duas medidas são inteiras e positivas. Escreva quantos quadrados ocupam todo o terreno.",
+    "initialSource": "",
     "testCases": [
       {
         "inputs": [
           "4",
-          "9"
+          "3"
         ],
-        "expectedOutput": "9\n4\n"
-      }
-    ]
-  },
-  {
-    "key": "parity",
-    "status": "active",
-    "difficulty": "easy",
-    "title": "Par ou ímpar",
-    "description": "Verifique se um número é par ou ímpar.",
-    "initialSource": "var valor: numero\nleia valor\nvar resto: numero = valor\nse resto < 0:\n    resto = -resto\nenquanto resto >= 2:\n    resto = resto - 2\nse resto == 0:\n    escreva \"par\"\nsenao:\n    escreva \"ímpar\"\n",
-    "testCases": [
-      {
-        "inputs": [
-          "8"
-        ],
-        "expectedOutput": "par\n"
+        "expectedOutput": "12\n"
       },
       {
         "inputs": [
-          "5"
+          "3",
+          "2"
         ],
-        "expectedOutput": "ímpar\n"
-      }
-    ]
-  },
-  {
-    "key": "maximum",
-    "status": "active",
-    "difficulty": "easy",
-    "title": "Maior de dois números",
-    "description": "Leia dois números e escreva o maior.",
-    "initialSource": "var a: numero\nvar b: numero\nleia a\nleia b\nse a > b:\n    escreva a\nsenao:\n    escreva b\n",
-    "testCases": [
+        "expectedOutput": "6\n"
+      },
       {
         "inputs": [
-          "8",
-          "3"
+          "1",
+          "1"
         ],
-        "expectedOutput": "8\n"
+        "expectedOutput": "1\n",
+        "hidden": true
       },
       {
         "inputs": [
           "2",
-          "9"
-        ],
-        "expectedOutput": "9\n"
-      }
-    ]
-  },
-  {
-    "key": "eligibility",
-    "status": "active",
-    "difficulty": "easy",
-    "title": "Pode participar?",
-    "description": "Verifique se a idade permite participar.",
-    "initialSource": "var idade: numero\nleia idade\nse idade >= 18:\n    escreva \"pode participar\"\nsenao:\n    escreva \"não pode participar\"\n",
-    "testCases": [
-      {
-        "inputs": [
-          "20"
-        ],
-        "expectedOutput": "pode participar\n"
-      },
-      {
-        "inputs": [
-          "15"
-        ],
-        "expectedOutput": "não pode participar\n"
-      }
-    ]
-  },
-  {
-    "key": "table",
-    "status": "active",
-    "difficulty": "medium",
-    "title": "Tabuada",
-    "description": "Escreva a tabuada de um número de 1 a 10.",
-    "initialSource": "var valor: numero\nleia valor\npara i em 1..10:\n    escreva valor * i\n",
-    "testCases": [
-      {
-        "inputs": [
-          "3"
-        ],
-        "expectedOutput": "3\n6\n9\n12\n15\n18\n21\n24\n27\n30\n"
-      }
-    ]
-  },
-  {
-    "key": "grade",
-    "status": "active",
-    "difficulty": "medium",
-    "title": "Nota e conceito",
-    "description": "Classifique uma nota como aprovado, recuperação ou reprovado.",
-    "initialSource": "var nota: numero\nleia nota\nse nota >= 7:\n    escreva \"aprovado\"\nsenao se nota >= 5:\n    escreva \"recuperação\"\nsenao:\n    escreva \"reprovado\"\n",
-    "testCases": [
-      {
-        "inputs": [
-          "8"
-        ],
-        "expectedOutput": "aprovado\n"
-      },
-      {
-        "inputs": [
-          "6"
-        ],
-        "expectedOutput": "recuperação\n"
-      },
-      {
-        "inputs": [
-          "3"
-        ],
-        "expectedOutput": "reprovado\n"
-      }
-    ]
-  },
-  {
-    "key": "series_sum",
-    "status": "active",
-    "difficulty": "medium",
-    "title": "Soma até N",
-    "description": "Some todos os números de 1 até N.",
-    "initialSource": "var n: numero\nvar soma: numero = 0\nleia n\npara i em 1..n:\n    soma = soma + i\nescreva soma\n",
-    "testCases": [
-      {
-        "inputs": [
-          "5"
-        ],
-        "expectedOutput": "15\n"
-      },
-      {
-        "inputs": [
-          "10"
-        ],
-        "expectedOutput": "55\n"
-      }
-    ]
-  },
-  {
-    "key": "prime",
-    "status": "active",
-    "difficulty": "hard",
-    "title": "Número primo",
-    "description": "Verifique se um número é primo.",
-    "initialSource": "var valor: numero\nleia valor\nvar primo: logico = valor >= 2\nvar divisor: numero = 2\nenquanto primo e divisor * divisor <= valor:\n    var resto: numero = valor\n    enquanto resto >= divisor:\n        resto = resto - divisor\n    se resto == 0:\n        primo = falso\n    divisor = divisor + 1\nse primo:\n    escreva \"primo\"\nsenao:\n    escreva \"não primo\"\n",
-    "testCases": [
-      {
-        "inputs": [
           "7"
         ],
-        "expectedOutput": "primo\n"
+        "expectedOutput": "14\n",
+        "hidden": true
       },
       {
         "inputs": [
-          "8"
+          "8",
+          "1"
         ],
-        "expectedOutput": "não primo\n"
+        "expectedOutput": "8\n",
+        "hidden": true
       }
     ]
   },
   {
-    "key": "factorial",
+    "key": "lesson-05",
     "status": "active",
-    "difficulty": "hard",
-    "title": "Fatorial",
-    "description": "Calcule o fatorial de um número.",
-    "initialSource": "var n: numero\nvar resultado: numero = 1\nleia n\npara i em 1..n:\n    resultado = resultado * i\nescreva resultado\n",
+    "difficulty": "easy",
+    "title": "Quantos dias você viveu?",
+    "description": "Leia três inteiros nesta ordem: anos completos, meses restantes e dias restantes. Para esta estimativa, conte cada ano como 365 dias e cada mês como 30 dias. Escreva somente o total de dias.",
+    "initialSource": "",
     "testCases": [
       {
         "inputs": [
-          "5"
+          "10",
+          "2",
+          "3"
         ],
-        "expectedOutput": "120\n"
+        "expectedOutput": "3713\n"
       },
       {
         "inputs": [
-          "10"
+          "11",
+          "0",
+          "1"
         ],
-        "expectedOutput": "3628800\n"
+        "expectedOutput": "4016\n"
+      },
+      {
+        "inputs": [
+          "0",
+          "0",
+          "0"
+        ],
+        "expectedOutput": "0\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "0",
+          "11",
+          "29"
+        ],
+        "expectedOutput": "359\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "12",
+          "1",
+          "15"
+        ],
+        "expectedOutput": "4425\n",
+        "hidden": true
       }
     ]
   },
   {
-    "key": "fibonacci",
+    "key": "lesson-06",
     "status": "active",
-    "difficulty": "hard",
-    "title": "Sequência de Fibonacci",
-    "description": "Escreva os primeiros N termos da sequência de Fibonacci.",
-    "initialSource": "var n: numero\nvar a: numero = 0\nvar b: numero = 1\nleia n\npara i em 1..n:\n    escreva a\n    var proximo: numero = a + b\n    a = b\n    b = proximo\n",
+    "difficulty": "easy",
+    "title": "O termômetro",
+    "description": "Um termômetro mostrou uma temperatura em Fahrenheit. Leia o valor. Para obter o valor em Celsius, tire 32 do valor lido, multiplique por 5 e divida por 9. Escreva somente o número em Celsius.",
+    "initialSource": "",
     "testCases": [
       {
         "inputs": [
-          "6"
+          "68"
         ],
-        "expectedOutput": "0\n1\n1\n2\n3\n5\n"
+        "expectedOutput": "20\n"
+      },
+      {
+        "inputs": [
+          "32"
+        ],
+        "expectedOutput": "0\n"
+      },
+      {
+        "inputs": [
+          "-40"
+        ],
+        "expectedOutput": "-40\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "212"
+        ],
+        "expectedOutput": "100\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "14"
+        ],
+        "expectedOutput": "-10\n",
+        "hidden": true
       }
     ]
   },
   {
-    "key": "average",
+    "key": "lesson-07",
     "status": "active",
-    "difficulty": "medium",
-    "title": "Média de notas",
-    "description": "Leia três notas e escreva a média.",
-    "initialSource": "var a: numero\nvar b: numero\nvar c: numero\nleia a\nleia b\nleia c\nescreva (a + b + c) / 3\n",
+    "difficulty": "easy",
+    "title": "Pontuação final",
+    "description": "Um jogo soma pontos de três etapas que têm importâncias diferentes. Leia as três pontuações na ordem das etapas. A primeira vale peso 2, a segunda peso 3 e a terceira peso 5. Some os pontos com esses pesos e divida pelo total dos pesos. Escreva somente o resultado.",
+    "initialSource": "",
     "testCases": [
       {
         "inputs": [
@@ -276,55 +262,95 @@
           "8",
           "9"
         ],
-        "expectedOutput": "8\n"
+        "expectedOutput": "8.3\n"
+      },
+      {
+        "inputs": [
+          "10",
+          "0",
+          "10"
+        ],
+        "expectedOutput": "7\n"
+      },
+      {
+        "inputs": [
+          "0",
+          "0",
+          "0"
+        ],
+        "expectedOutput": "0\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "1",
+          "1",
+          "1"
+        ],
+        "expectedOutput": "1\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "0",
+          "10",
+          "0"
+        ],
+        "expectedOutput": "3\n",
+        "hidden": true
       }
     ]
   },
   {
-    "key": "countdown",
+    "key": "lesson-08",
     "status": "active",
-    "difficulty": "medium",
-    "title": "Contagem regressiva",
-    "description": "Escreva uma contagem regressiva até zero.",
-    "initialSource": "var n: numero\nleia n\npara i em n..0:\n    escreva i\n",
+    "difficulty": "easy",
+    "title": "Desbloqueando uma fase",
+    "description": "Leia a pontuação de uma pessoa. Quem fez mais de 10 pontos pode jogar a próxima fase. Escreva «Fase liberada» se ela passou desse limite ou «Fase bloqueada» nos demais casos.",
+    "initialSource": "",
     "testCases": [
       {
         "inputs": [
-          "3"
+          "12"
         ],
-        "expectedOutput": "3\n2\n1\n0\n"
-      }
-    ]
-  },
-  {
-    "key": "even_sum",
-    "status": "active",
-    "difficulty": "medium",
-    "title": "Soma dos pares",
-    "description": "Some os números pares de 1 até N.",
-    "initialSource": "var n: numero\nvar soma: numero = 0\nvar par: numero = 2\nleia n\nenquanto par <= n:\n    soma = soma + par\n    par = par + 2\nescreva soma\n",
-    "testCases": [
+        "expectedOutput": "Fase liberada\n"
+      },
       {
         "inputs": [
           "10"
         ],
-        "expectedOutput": "30\n"
+        "expectedOutput": "Fase bloqueada\n"
       },
       {
         "inputs": [
-          "5"
+          "11"
         ],
-        "expectedOutput": "6\n"
+        "expectedOutput": "Fase liberada\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "0"
+        ],
+        "expectedOutput": "Fase bloqueada\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "9"
+        ],
+        "expectedOutput": "Fase bloqueada\n",
+        "hidden": true
       }
     ]
   },
   {
-    "key": "triple",
+    "key": "lesson-09",
     "status": "active",
     "difficulty": "easy",
-    "title": "Triplo de um número",
-    "description": "Leia um número e escreva seu triplo.",
-    "initialSource": "var valor: numero\nleia valor\n",
+    "title": "A loja de maçãs",
+    "description": "Leia a quantidade inteira de maçãs compradas. Cada maçã custa 3 moedas se a compra tiver menos de 12. A partir de 12 maçãs, cada uma custa 2 moedas. Escreva o custo total em moedas, só com o número.",
+    "initialSource": "",
     "testCases": [
       {
         "inputs": [
@@ -334,138 +360,1209 @@
       },
       {
         "inputs": [
-          "8"
+          "12"
         ],
         "expectedOutput": "24\n"
+      },
+      {
+        "inputs": [
+          "0"
+        ],
+        "expectedOutput": "0\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "11"
+        ],
+        "expectedOutput": "33\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "20"
+        ],
+        "expectedOutput": "40\n",
+        "hidden": true
       }
     ]
   },
   {
-    "key": "withdrawal_rule",
+    "key": "lesson-10",
     "status": "active",
     "difficulty": "easy",
-    "title": "Posso sacar?",
-    "description": "Leia o saldo e depois o valor de um saque. Escreva verdadeiro se o valor for positivo e couber no saldo. Caso contrário, escreva falso.",
-    "initialSource": "var saldo: numero\nvar valor: numero\nleia saldo\nleia valor\n",
+    "title": "Quem venceu a partida?",
+    "description": "Leia o nome da primeira equipe, seus gols, o nome da segunda equipe e seus gols, nessa ordem. Escreva o nome de quem fez mais gols. Se as duas equipes fizeram a mesma quantidade, escreva «Empate».",
+    "initialSource": "",
     "testCases": [
       {
         "inputs": [
+          "Lua",
+          "3",
+          "Sol",
+          "1"
+        ],
+        "expectedOutput": "Lua\n"
+      },
+      {
+        "inputs": [
+          "Raios",
+          "2",
+          "Nuvens",
+          "2"
+        ],
+        "expectedOutput": "Empate\n"
+      },
+      {
+        "inputs": [
+          "Rosas",
+          "1",
+          "Verdes",
+          "3"
+        ],
+        "expectedOutput": "Verdes\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "Time Azul",
+          "0",
+          "Time Verde",
+          "0"
+        ],
+        "expectedOutput": "Empate\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "Rosas",
+          "1",
+          "Verdes",
+          "0"
+        ],
+        "expectedOutput": "Rosas\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-11",
+    "status": "active",
+    "difficulty": "medium",
+    "title": "A missão da meia-noite",
+    "description": "Leia a hora de partida e a hora de chegada da missão, como inteiros de 0 a 23. A missão dura de 1 a 24 horas e pode cruzar a meia-noite. Se as duas horas forem iguais, passou um dia inteiro. Escreva o total de horas da missão.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "22",
+          "2"
+        ],
+        "expectedOutput": "4\n"
+      },
+      {
+        "inputs": [
+          "8",
+          "13"
+        ],
+        "expectedOutput": "5\n"
+      },
+      {
+        "inputs": [
+          "9",
+          "9"
+        ],
+        "expectedOutput": "24\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "23",
+          "0"
+        ],
+        "expectedOutput": "1\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "0",
+          "23"
+        ],
+        "expectedOutput": "23\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-12",
+    "status": "active",
+    "difficulty": "medium",
+    "title": "Organizando o pódio",
+    "description": "Leia três pontuações inteiras. Organize os valores do menor para o maior, mantendo todas as ocorrências em caso de empate. Escreva uma pontuação por linha.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "9",
+          "3",
+          "6"
+        ],
+        "expectedOutput": "3\n6\n9\n"
+      },
+      {
+        "inputs": [
+          "5",
+          "2",
+          "5"
+        ],
+        "expectedOutput": "2\n5\n5\n"
+      },
+      {
+        "inputs": [
+          "0",
+          "0",
+          "0"
+        ],
+        "expectedOutput": "0\n0\n0\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "1",
+          "2",
+          "3"
+        ],
+        "expectedOutput": "1\n2\n3\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "8",
+          "4",
+          "0"
+        ],
+        "expectedOutput": "0\n4\n8\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-13",
+    "status": "active",
+    "difficulty": "medium",
+    "title": "Construindo triângulos",
+    "description": "Leia três comprimentos inteiros de varetas. Elas formam um triângulo se cada comprimento for positivo e cada vareta for menor que as outras duas juntas. Escreva «Forma um triângulo» ou «Não forma um triângulo».",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "3",
+          "4",
+          "5"
+        ],
+        "expectedOutput": "Forma um triângulo\n"
+      },
+      {
+        "inputs": [
+          "2",
+          "3",
+          "5"
+        ],
+        "expectedOutput": "Não forma um triângulo\n"
+      },
+      {
+        "inputs": [
+          "4",
+          "4",
+          "4"
+        ],
+        "expectedOutput": "Forma um triângulo\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "5",
+          "1",
+          "1"
+        ],
+        "expectedOutput": "Não forma um triângulo\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "0",
+          "3",
+          "3"
+        ],
+        "expectedOutput": "Não forma um triângulo\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-14",
+    "status": "active",
+    "difficulty": "medium",
+    "title": "A porta secreta",
+    "description": "A porta tem duas travas. Leia o código numérico. Se ele for diferente de 246, escreva «Código incorreto» e encerre. Se o código estiver certo, leia o número da chave. Escreva «Porta aberta» para a chave 81 ou «Chave incorreta» para qualquer outra.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "246",
+          "81"
+        ],
+        "expectedOutput": "Porta aberta\n"
+      },
+      {
+        "inputs": [
+          "240"
+        ],
+        "expectedOutput": "Código incorreto\n"
+      },
+      {
+        "inputs": [
+          "246",
+          "82"
+        ],
+        "expectedOutput": "Chave incorreta\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "0"
+        ],
+        "expectedOutput": "Código incorreto\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "246",
+          "0"
+        ],
+        "expectedOutput": "Chave incorreta\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-15",
+    "status": "active",
+    "difficulty": "medium",
+    "title": "Desbloqueando uma conquista",
+    "description": "Leia o número de missões concluídas e a pontuação. A conquista é liberada em três situações: ter pelo menos 10 missões, ter pelo menos 100 pontos ou ter pelo menos 5 missões e 60 pontos ao mesmo tempo. Escreva «Conquista liberada» ou «Conquista bloqueada».",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "5",
+          "60"
+        ],
+        "expectedOutput": "Conquista liberada\n"
+      },
+      {
+        "inputs": [
+          "4",
+          "90"
+        ],
+        "expectedOutput": "Conquista bloqueada\n"
+      },
+      {
+        "inputs": [
+          "10",
+          "0"
+        ],
+        "expectedOutput": "Conquista liberada\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "0",
+          "100"
+        ],
+        "expectedOutput": "Conquista liberada\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "9",
+          "59"
+        ],
+        "expectedOutput": "Conquista bloqueada\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-16",
+    "status": "active",
+    "difficulty": "medium",
+    "title": "Subindo a escada",
+    "description": "Leia um número inteiro N entre 1 e 20, a quantidade de degraus. Escreva os números dos degraus desde 1 até N, em ordem crescente, um por linha.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "4"
+        ],
+        "expectedOutput": "1\n2\n3\n4\n"
+      },
+      {
+        "inputs": [
+          "6"
+        ],
+        "expectedOutput": "1\n2\n3\n4\n5\n6\n"
+      },
+      {
+        "inputs": [
+          "1"
+        ],
+        "expectedOutput": "1\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "2"
+        ],
+        "expectedOutput": "1\n2\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "20"
+        ],
+        "expectedOutput": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-17",
+    "status": "active",
+    "difficulty": "medium",
+    "title": "Divisão segura",
+    "description": "Leia o número a dividir. Depois leia o divisor. Se o divisor for zero, continue lendo o próximo valor até encontrar um divisor diferente de zero. Sempre haverá um valor válido. Escreva somente o resultado da divisão.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "12",
+          "0",
+          "0",
+          "3"
+        ],
+        "expectedOutput": "4\n"
+      },
+      {
+        "inputs": [
+          "15",
+          "5"
+        ],
+        "expectedOutput": "3\n"
+      },
+      {
+        "inputs": [
+          "0",
+          "0",
+          "2"
+        ],
+        "expectedOutput": "0\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "12",
+          "-3"
+        ],
+        "expectedOutput": "-4\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "5",
+          "0",
+          "2"
+        ],
+        "expectedOutput": "2.5\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-18",
+    "status": "active",
+    "difficulty": "medium",
+    "title": "Coletando moedas",
+    "description": "Cada uma das cinco fases entrega uma quantidade de moedas. Leia cinco inteiros não negativos, na ordem das fases. Escreva a quantidade total de moedas coletadas.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "2",
+          "3",
+          "1",
+          "4",
+          "2"
+        ],
+        "expectedOutput": "12\n"
+      },
+      {
+        "inputs": [
+          "0",
+          "5",
+          "0",
+          "2",
+          "1"
+        ],
+        "expectedOutput": "8\n"
+      },
+      {
+        "inputs": [
+          "0",
+          "0",
+          "0",
+          "0",
+          "0"
+        ],
+        "expectedOutput": "0\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "20",
+          "0",
+          "0",
+          "0",
+          "0"
+        ],
+        "expectedOutput": "20\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "10",
+          "10",
+          "10",
+          "10",
+          "10"
+        ],
+        "expectedOutput": "50\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-19",
+    "status": "active",
+    "difficulty": "medium",
+    "title": "Separando cristais",
+    "description": "Leia os tamanhos inteiros de cinco cristais. Os tamanhos de 10 a 20, incluindo os limites, entram em um grupo; os demais entram no outro. Escreva a quantidade do primeiro grupo e depois a do segundo, uma por linha.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "8",
+          "10",
+          "12",
+          "20",
+          "22"
+        ],
+        "expectedOutput": "3\n2\n"
+      },
+      {
+        "inputs": [
+          "10",
+          "20",
+          "15",
+          "14",
+          "19"
+        ],
+        "expectedOutput": "5\n0\n"
+      },
+      {
+        "inputs": [
+          "1",
+          "2",
+          "9",
+          "21",
+          "42"
+        ],
+        "expectedOutput": "0\n5\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "10",
+          "10",
+          "20",
           "20",
           "20"
         ],
-        "expectedOutput": "verdadeiro\n"
+        "expectedOutput": "5\n0\n",
+        "hidden": true
       },
       {
         "inputs": [
+          "9",
+          "10",
           "20",
-          "21"
+          "21",
+          "100"
         ],
-        "expectedOutput": "falso\n"
-      },
-      {
-        "inputs": [
-          "20",
-          "0"
-        ],
-        "expectedOutput": "falso\n"
+        "expectedOutput": "2\n3\n",
+        "hidden": true
       }
     ]
   },
   {
-    "key": "above_average",
+    "key": "lesson-20",
     "status": "active",
     "difficulty": "medium",
-    "title": "Notas acima da média",
-    "description": "Leia quatro notas em um vetor. Escreva “Média: ” e a média na primeira linha. Percorra as notas novamente e escreva em linhas separadas apenas as que ficaram acima da média, na ordem de entrada.",
-    "initialSource": "var notas[4]: numero\n# Guarde as notas, calcule a média e depois percorra o vetor novamente.\n",
+    "title": "Recordes de temperatura",
+    "description": "Leia cinco temperaturas na ordem em que foram registradas. Valores negativos e repetidos podem aparecer. Escreva a maior temperatura na primeira linha e a menor na segunda.",
+    "initialSource": "",
     "testCases": [
       {
         "inputs": [
-          "8",
-          "6",
-          "9",
+          "12",
+          "18",
+          "15",
+          "11",
+          "16"
+        ],
+        "expectedOutput": "18\n11\n"
+      },
+      {
+        "inputs": [
+          "-7",
+          "-2",
+          "-4",
+          "0",
+          "-5"
+        ],
+        "expectedOutput": "0\n-7\n"
+      },
+      {
+        "inputs": [
+          "5",
+          "5",
+          "5",
+          "5",
           "5"
         ],
-        "expectedOutput": "Média: 7\n8\n9\n"
+        "expectedOutput": "5\n5\n",
+        "hidden": true
       },
       {
         "inputs": [
+          "-2",
+          "-8",
+          "-3",
+          "-6",
+          "-4"
+        ],
+        "expectedOutput": "-2\n-8\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "10",
+          "7",
+          "2",
+          "1",
+          "0"
+        ],
+        "expectedOutput": "10\n0\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-21",
+    "status": "active",
+    "difficulty": "hard",
+    "title": "Inventário da aventura",
+    "description": "Leia o valor de um item do inventário e, em seguida, a resposta «s» se houver outro item ou «n» se o inventário terminou. Repita enquanto a resposta for «s». Há pelo menos um item. Escreva o valor total e o valor médio dos itens, nessa ordem, um por linha.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "2",
+          "s",
           "6",
+          "n"
+        ],
+        "expectedOutput": "8\n4\n"
+      },
+      {
+        "inputs": [
+          "1",
+          "s",
+          "4",
+          "s",
+          "7",
+          "n"
+        ],
+        "expectedOutput": "12\n4\n"
+      },
+      {
+        "inputs": [
+          "0",
+          "n"
+        ],
+        "expectedOutput": "0\n0\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "7",
+          "s",
+          "8",
+          "n"
+        ],
+        "expectedOutput": "15\n7.5\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "3",
+          "s",
+          "3",
+          "s",
+          "3",
+          "s",
+          "3",
+          "n"
+        ],
+        "expectedOutput": "12\n3\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-22",
+    "status": "active",
+    "difficulty": "hard",
+    "title": "A máquina de tabuadas",
+    "description": "Leia um inteiro N entre 1 e 8. Monte uma tabela com N linhas e N colunas. Cada posição mostra o número da linha multiplicado pelo número da coluna, ambos contados a partir de 1. Em cada linha, separe os números com um único espaço, sem espaço no fim.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "3"
+        ],
+        "expectedOutput": "1 2 3\n2 4 6\n3 6 9\n"
+      },
+      {
+        "inputs": [
+          "4"
+        ],
+        "expectedOutput": "1 2 3 4\n2 4 6 8\n3 6 9 12\n4 8 12 16\n"
+      },
+      {
+        "inputs": [
+          "1"
+        ],
+        "expectedOutput": "1\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "2"
+        ],
+        "expectedOutput": "1 2\n2 4\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "8"
+        ],
+        "expectedOutput": "1 2 3 4 5 6 7 8\n2 4 6 8 10 12 14 16\n3 6 9 12 15 18 21 24\n4 8 12 16 20 24 28 32\n5 10 15 20 25 30 35 40\n6 12 18 24 30 36 42 48\n7 14 21 28 35 42 49 56\n8 16 24 32 40 48 56 64\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-23",
+    "status": "active",
+    "difficulty": "hard",
+    "title": "Construindo uma muralha",
+    "description": "Leia a largura e a altura da muralha, dois inteiros de 1 a 8. Desenhe a borda de um retângulo usando «+» e o interior usando «.». Escreva uma linha do desenho por linha da saída, sem espaços entre os símbolos.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "5",
+          "3"
+        ],
+        "expectedOutput": "+++++\n+...+\n+++++\n"
+      },
+      {
+        "inputs": [
+          "4",
+          "4"
+        ],
+        "expectedOutput": "++++\n+..+\n+..+\n++++\n"
+      },
+      {
+        "inputs": [
+          "1",
+          "4"
+        ],
+        "expectedOutput": "+\n+\n+\n+\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "5",
+          "1"
+        ],
+        "expectedOutput": "+++++\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "2",
+          "3"
+        ],
+        "expectedOutput": "++\n++\n++\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-24",
+    "status": "active",
+    "difficulty": "hard",
+    "title": "Encontrando um personagem",
+    "description": "Leia os nomes de quatro personagens e guarde a ordem em que chegaram. Depois leia mais um nome, o que você quer encontrar. Compare a escrita inteira, incluindo maiúsculas e minúsculas. Escreva «Achei» se o nome estiver na lista ou «Não achei» se estiver ausente.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "Lia",
+          "Sol",
+          "Bia",
+          "Leo",
+          "Bia"
+        ],
+        "expectedOutput": "Achei\n"
+      },
+      {
+        "inputs": [
+          "Ina",
+          "Caio",
+          "Lia",
+          "Ivo",
+          "Nina"
+        ],
+        "expectedOutput": "Não achei\n"
+      },
+      {
+        "inputs": [
+          "Ana",
+          "Téo",
+          "Noa",
+          "Beto",
+          "Ana"
+        ],
+        "expectedOutput": "Achei\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "Rui",
+          "Noa",
+          "Teo",
+          "Nico",
+          "Nico"
+        ],
+        "expectedOutput": "Achei\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "Sol",
+          "Sol",
+          "Lu",
+          "Lia",
+          "sol"
+        ],
+        "expectedOutput": "Não achei\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-25",
+    "status": "active",
+    "difficulty": "hard",
+    "title": "O trem invertido",
+    "description": "Leia os números de quatro vagões, na ordem em que aparecem no trem. Escreva os mesmos números de trás para frente, um por linha.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "1",
+          "4",
+          "7",
+          "9"
+        ],
+        "expectedOutput": "9\n7\n4\n1\n"
+      },
+      {
+        "inputs": [
+          "2",
+          "2",
           "6",
-          "6",
+          "8"
+        ],
+        "expectedOutput": "8\n6\n2\n2\n"
+      },
+      {
+        "inputs": [
+          "0",
+          "0",
+          "0",
+          "0"
+        ],
+        "expectedOutput": "0\n0\n0\n0\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "9",
+          "8",
+          "7",
           "6"
         ],
-        "expectedOutput": "Média: 6\n"
-      }
-    ]
-  },
-  {
-    "key": "robot_grid",
-    "status": "active",
-    "difficulty": "hard",
-    "title": "Robô com obstáculos",
-    "description": "O robô começa na linha 0, coluna 0. Leia a quantidade de movimentos e uma direção por movimento (cima, baixo, esquerda ou direita). Mova uma casa somente se ela estiver dentro do tabuleiro e contiver 0. Casas com 1 são obstáculos. Ao final, escreva “Robô em (linha, coluna)”.",
-    "initialSource": "var tabuleiro[3][4]: numero = {\n    {0, 1, 0, 0},\n    {0, 0, 0, 1},\n    {1, 0, 0, 0}\n}\n",
-    "testCases": [
-      {
-        "inputs": [
-          "4",
-          "direita",
-          "baixo",
-          "direita",
-          "baixo"
-        ],
-        "expectedOutput": "Robô em (2, 1)\n"
-      },
-      {
-        "inputs": [
-          "3",
-          "cima",
-          "esquerda",
-          "direita"
-        ],
-        "expectedOutput": "Robô em (0, 0)\n"
-      }
-    ]
-  },
-  {
-    "key": "savings_menu",
-    "status": "active",
-    "difficulty": "hard",
-    "title": "Menu do cofrinho",
-    "description": "Comece com saldo zero. Leia uma opção por vez. A opção 1 lê um valor e deposita se for positivo. A 2 lê um saque e reutiliza a regra de “Posso sacar?” na função pode_sacar. Se o saque falhar, escreva “Saque recusado”. A 3 escreve “Saldo: ” seguido do saldo. A 0 encerra o laço. Para qualquer outra opção, escreva “Opção inválida”.",
-    "initialSource": "var saldo = 0\n# Transforme a regra de saque em uma função e monte o menu com escolha.\n",
-    "testCases": [
-      {
-        "inputs": [
-          "1",
-          "20",
-          "2",
-          "5",
-          "3",
-          "0"
-        ],
-        "expectedOutput": "Saldo: 15\n"
+        "expectedOutput": "6\n7\n8\n9\n",
+        "hidden": true
       },
       {
         "inputs": [
           "1",
-          "4",
+          "8",
+          "8",
+          "1"
+        ],
+        "expectedOutput": "1\n8\n8\n1\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-26",
+    "status": "active",
+    "difficulty": "hard",
+    "title": "Multiplicando cristais",
+    "description": "Leia os valores de quatro cristais e, por último, um multiplicador. Multiplique cada valor por esse mesmo número. Escreva os quatro resultados na ordem original, um por linha.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
           "2",
-          "5",
+          "1",
+          "4",
+          "3",
+          "3"
+        ],
+        "expectedOutput": "6\n3\n12\n9\n"
+      },
+      {
+        "inputs": [
+          "4",
           "2",
           "0",
-          "8",
-          "3",
-          "0"
+          "1",
+          "2"
         ],
-        "expectedOutput": "Saque recusado\nSaque recusado\nOpção inválida\nSaldo: 4\n"
+        "expectedOutput": "8\n4\n0\n2\n"
       },
       {
         "inputs": [
+          "3",
+          "6",
+          "9",
+          "12",
           "0"
         ],
-        "expectedOutput": ""
+        "expectedOutput": "0\n0\n0\n0\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "0",
+          "1",
+          "-2",
+          "3",
+          "-2"
+        ],
+        "expectedOutput": "0\n-2\n4\n-6\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "1",
+          "1",
+          "1",
+          "1",
+          "1"
+        ],
+        "expectedOutput": "1\n1\n1\n1\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-27",
+    "status": "active",
+    "difficulty": "hard",
+    "title": "Combinando inventários",
+    "description": "Leia três quantidades do inventário A e depois três do inventário B. Some os valores que ocupam a mesma posição nos dois inventários. Escreva o inventário combinado na ordem das posições, uma quantidade por linha.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "0",
+          "2"
+        ],
+        "expectedOutput": "5\n2\n5\n"
+      },
+      {
+        "inputs": [
+          "0",
+          "5",
+          "1",
+          "3",
+          "2",
+          "1"
+        ],
+        "expectedOutput": "3\n7\n2\n"
+      },
+      {
+        "inputs": [
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0"
+        ],
+        "expectedOutput": "0\n0\n0\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "8",
+          "1",
+          "6",
+          "0",
+          "1",
+          "0"
+        ],
+        "expectedOutput": "8\n2\n6\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "9",
+          "0",
+          "0",
+          "0",
+          "0",
+          "9"
+        ],
+        "expectedOutput": "9\n0\n9\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-28",
+    "status": "active",
+    "difficulty": "hard",
+    "title": "Acima da média",
+    "description": "Leia quatro pontuações e calcule a média delas. Conte quantas pontuações ficaram acima da média. Uma pontuação igual à média fica fora da contagem. Escreva a média na primeira linha e a quantidade na segunda.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "5",
+          "7",
+          "8",
+          "4"
+        ],
+        "expectedOutput": "6\n2\n"
+      },
+      {
+        "inputs": [
+          "3",
+          "7",
+          "7",
+          "7"
+        ],
+        "expectedOutput": "6\n3\n"
+      },
+      {
+        "inputs": [
+          "5",
+          "5",
+          "5",
+          "5"
+        ],
+        "expectedOutput": "5\n0\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "3",
+          "4",
+          "4",
+          "5"
+        ],
+        "expectedOutput": "4\n1\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "expectedOutput": "2.5\n2\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-29",
+    "status": "active",
+    "difficulty": "hard",
+    "title": "Organizando blocos",
+    "description": "Leia os números inteiros de cinco blocos. Escreva os números do menor para o maior, um por linha. Se um número aparecer mais de uma vez, mantenha todas as cópias.",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "7",
+          "2",
+          "5",
+          "1",
+          "4"
+        ],
+        "expectedOutput": "1\n2\n4\n5\n7\n"
+      },
+      {
+        "inputs": [
+          "3",
+          "1",
+          "3",
+          "2",
+          "2"
+        ],
+        "expectedOutput": "1\n2\n2\n3\n3\n"
+      },
+      {
+        "inputs": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "expectedOutput": "1\n2\n3\n4\n5\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "5",
+          "4",
+          "3",
+          "2",
+          "1"
+        ],
+        "expectedOutput": "1\n2\n3\n4\n5\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "0",
+          "-4",
+          "3",
+          "-4",
+          "-2"
+        ],
+        "expectedOutput": "-4\n-4\n-2\n0\n3\n",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "key": "lesson-30",
+    "status": "active",
+    "difficulty": "hard",
+    "title": "Encontrando duplicatas",
+    "description": "Leia cinco números inteiros. Numere as posições de 0 a 4, na ordem da leitura. Se um número aparece mais de uma vez, escreva todas as posições em que ele aparece. Escreva as posições em ordem crescente, uma por linha. Se nenhum número se repetir, escreva «Sem duplicatas».",
+    "initialSource": "",
+    "testCases": [
+      {
+        "inputs": [
+          "8",
+          "3",
+          "8",
+          "1",
+          "3"
+        ],
+        "expectedOutput": "0\n1\n2\n4\n"
+      },
+      {
+        "inputs": [
+          "1",
+          "4",
+          "5",
+          "7",
+          "0"
+        ],
+        "expectedOutput": "Sem duplicatas\n"
+      },
+      {
+        "inputs": [
+          "4",
+          "4",
+          "4",
+          "4",
+          "4"
+        ],
+        "expectedOutput": "0\n1\n2\n3\n4\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "0"
+        ],
+        "expectedOutput": "0\n4\n",
+        "hidden": true
+      },
+      {
+        "inputs": [
+          "-2",
+          "0",
+          "-2",
+          "0",
+          "-2"
+        ],
+        "expectedOutput": "0\n1\n2\n3\n4\n",
+        "hidden": true
       }
     ]
   }

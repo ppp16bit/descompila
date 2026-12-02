@@ -1,0 +1,11 @@
+var continuar = "s"
+var itens = 0
+var total = 0
+var valor: numero
+enquanto continuar == "s":
+    leia valor
+    total = total + valor
+    itens = itens + 1
+    leia continuar
+escreva total
+escreva total / itens

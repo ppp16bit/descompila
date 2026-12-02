@@ -1,0 +1,15 @@
+var valores[5]: numero
+para i em 0..tamanho(valores) - 1:
+    leia valores[i]
+var tem_duplicata = falso
+para i em 0..tamanho(valores) - 1:
+    var repetido = falso
+    para j em 0..tamanho(valores) - 1:
+        se i != j e valores[i] == valores[j]:
+            repetido = verdadeiro
+            pare
+    se repetido:
+        tem_duplicata = verdadeiro
+        escreva i
+se nao tem_duplicata:
+    escreva "Sem duplicatas"

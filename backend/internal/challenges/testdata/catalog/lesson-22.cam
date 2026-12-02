@@ -1,0 +1,11 @@
+var limite: numero
+leia limite
+para linha em 1..limite:
+    var valores = ""
+    para coluna em 1..limite:
+        var produto = linha * coluna
+        se coluna == 1:
+            valores = "$produto"
+        senao:
+            valores = "$valores $produto"
+    escreva valores

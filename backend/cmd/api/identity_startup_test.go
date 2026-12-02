@@ -131,11 +131,25 @@ func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
 	}
 	var catalog struct {
 		Total int `json:"total"`
+		Items []struct {
+			ID    string `json:"id"`
+			Title string `json:"title"`
+		} `json:"items"`
 	}
-	if err := json.Unmarshal(data, &catalog); err != nil || catalog.Total <= 1 {
+	if err := json.Unmarshal(data, &catalog); err != nil || catalog.Total != 31 || len(catalog.Items) == 0 || catalog.Items[0].Title != "Olá, mundo!" {
 		t.Fatal("startup catalog", string(data), err)
 	}
-	request, err := http.NewRequest("POST", address+"/api/challenges/"+exercise.ID+"/attempts", strings.NewReader(`{"source":"escreva 7"}`))
+	response, err = client.Get(address + "/api/challenges/" + exercise.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err = io.ReadAll(response.Body)
+	response.Body.Close()
+	if err != nil || response.StatusCode != 200 || !strings.Contains(string(data), `"status":"archived"`) ||
+		!strings.Contains(string(data), exercise.Title) {
+		t.Fatal("legacy challenge was not preserved and archived", response.StatusCode, string(data), err)
+	}
+	request, err := http.NewRequest("POST", address+"/api/challenges/"+catalog.Items[0].ID+"/attempts", strings.NewReader(`{"source":"escreva \"Olá, mundo\""}`))
 	if err != nil {
 		t.Fatal(err)
 	}

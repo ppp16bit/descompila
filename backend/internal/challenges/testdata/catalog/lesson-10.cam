@@ -1,0 +1,14 @@
+var primeira: texto
+var segunda: texto
+var gols_a: numero
+var gols_b: numero
+leia primeira
+leia gols_a
+leia segunda
+leia gols_b
+se gols_a > gols_b:
+    escreva primeira
+senao se gols_b > gols_a:
+    escreva segunda
+senao:
+    escreva "Empate"

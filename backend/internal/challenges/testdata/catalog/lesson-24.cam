@@ -1,0 +1,14 @@
+var personagens[4]: texto
+para i em 0..tamanho(personagens) - 1:
+    leia personagens[i]
+var busca: texto
+leia busca
+var achou = falso
+para i em 0..tamanho(personagens) - 1:
+    se personagens[i] == busca:
+        achou = verdadeiro
+        pare
+se achou:
+    escreva "Achei"
+senao:
+    escreva "Não achei"

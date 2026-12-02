@@ -1,0 +1,12 @@
+var notas[4]: numero
+var total = 0
+para i em 0..tamanho(notas) - 1:
+    leia notas[i]
+    total = total + notas[i]
+var media = total / tamanho(notas)
+var acima = 0
+para i em 0..tamanho(notas) - 1:
+    se notas[i] > media:
+        acima = acima + 1
+escreva media
+escreva acima
