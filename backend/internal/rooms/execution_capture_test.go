@@ -15,7 +15,7 @@ import (
 func TestExecutionCaptureSerializesConcurrentInputAndSourceChanges(t *testing.T) {
 	m, _ := testManager(t)
 	r, p := membership(t, m)
-	source := "var valor: numero\nleia valor\nexiba valor"
+	source := "var valor: numero\nleia valor\nescreva valor"
 	setRoomSource(t, m, r.RoomID, source)
 	if _, err := m.UpdateInputs(r.RoomID, p.ResumeToken, 0, []string{"5"}); err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestExecutionCaptureSerializesConcurrentInputAndSourceChanges(t *testing.T)
 	}
 	text := replica.GetText("source")
 	length := text.Len()
-	replica.Transact(func(tx *crdt.Transaction) { text.Delete(tx, 0, length); text.Insert(tx, 0, "exiba 99", nil) })
+	replica.Transact(func(tx *crdt.Transaction) { text.Delete(tx, 0, length); text.Insert(tx, 0, "escreva 99", nil) })
 	changed := frame(0, ysync.EncodeUpdate(replica.EncodeStateAsUpdate()), false)
 	type admission struct {
 		status ExecutionStatus
