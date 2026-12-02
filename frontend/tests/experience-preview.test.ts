@@ -14,11 +14,11 @@ const result = (output: string) => ({
 
 test('editor vazio envia só o documento, sem incorporar a mensagem visual de boas-vindas', () => {
   expect(createExecutionPayload(initialSource, [])).toEqual({ source: '', inputs: [] });
-  expect(createExecutionPayload('exiba "Olá"', [{ id: 1, value: '' }])).toEqual({ source: 'exiba "Olá"', inputs: [''] });
+  expect(createExecutionPayload('escreva "Olá"', [{ id: 1, value: '' }])).toEqual({ source: 'escreva "Olá"', inputs: [''] });
 });
 
 const officialCase = { inputs: ['5'], expectedOutput: '10\n' };
-const snapshot = { id: 'desafio', title: 'Exibir', difficulty: 'easy', description: 'Exiba.', initialSource: '', status: 'active',
+const snapshot = { id: 'desafio', title: 'Exibir', difficulty: 'easy', description: 'Escreva.', initialSource: '', status: 'active',
   createdAt: '', updatedAt: '', testCases: [officialCase] };
 
 test('cada caso pode ser executado separadamente com o mesmo código', () => {
@@ -26,7 +26,7 @@ test('cada caso pode ser executado separadamente com o mesmo código', () => {
     tests: [{ inputs: ['5'], expectedOutput: '15\n' }, { inputs: ['8'], expectedOutput: '24\n' }],
     onRun: () => {},
   }));
-  expect(html).toContain('Cada caso executa o mesmo código do início');
+  expect(html).toContain('Executar usa as entradas de cada caso automaticamente');
   expect(html).toContain('Testar caso 1');
   expect(html).toContain('Testar caso 2');
 });
