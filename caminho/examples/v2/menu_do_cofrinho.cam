@@ -1,0 +1,26 @@
+funcao pode_sacar(numero: saldo, numero: valor) como logico:
+    retorne valor > 0 e valor <= saldo
+
+var saldo = 0
+enquanto verdadeiro:
+    var opcao: numero
+    leia opcao
+    escolha opcao:
+        caso 1:
+            var valor: numero
+            leia valor
+            se valor > 0:
+                saldo = saldo + valor
+        caso 2:
+            var valor: numero
+            leia valor
+            se pode_sacar(saldo, valor):
+                saldo = saldo - valor
+            senao:
+                escreva "Saque recusado"
+        caso 3:
+            escreva "Saldo: $saldo"
+        caso 0:
+            pare
+        outro:
+            escreva "Opção inválida"
