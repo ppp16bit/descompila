@@ -1,0 +1,15 @@
+var n: numero
+var resultado = 1
+
+escreva "Digite um inteiro pequeno para calcular o fatorial:"
+leia n
+
+se n < 0:
+    escreva "Nao e possivel calcular o fatorial de um numero negativo."
+senao se n == 0:
+    escreva "0! = 1"
+senao:
+    para i em 1..n:
+        resultado = resultado * i
+
+    escreva "$n! = $resultado"
