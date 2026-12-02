@@ -168,7 +168,7 @@ func TestIdentityRealHTTPTwoAccountsAndCookieLifecycle(t *testing.T) {
 	}
 
 	// Existing guest execution and room contracts still work in this composition.
-	_, result := request(ana, "POST", "/api/execute", map[string]any{"source": "var n: numero\nleia n\nexiba \"Dobro: ${n * 2}\"\n", "inputs": []string{"5"}}, 200)
+	_, result := request(ana, "POST", "/api/execute", map[string]any{"source": "var n: numero\nleia n\nescreva \"Dobro: ${n * 2}\"\n", "inputs": []string{"5"}}, 200)
 	var executed executeResponse
 	if err := json.Unmarshal(result, &executed); err != nil || executed.Output != "Dobro: 10\n" || !executed.Succeeded {
 		t.Fatal("individual execution regression", string(result), err)
