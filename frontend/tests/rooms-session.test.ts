@@ -30,8 +30,8 @@ test('criação e entrada usam contrato atual, papel apenas local, saída destr�
 test('entradas preservam vazio e Unicode; conflito preserva rascunho; execução captura Y.Text',async()=>{
  const f=fixture();try{await f.session.enter('Ana','aluno','CODE');
  f.session.editInputs([{id:1,value:''},{id:2,value:' á\n😀 '}]);await f.session.saveInputs();expect(f.session.getSnapshot().draft.items.map(i=>i.value)).toEqual(['',' á\n😀 ']);
- f.session.doc!.getText('source').insert(0,'exiba 2');await f.session.execute();
- expect(JSON.parse(f.calls.find(c=>c.path.endsWith('/executions')&&c.options.method==='POST')!.options.body as string)).toEqual({expectedSource:'exiba 2',inputsRevision:1});
+ f.session.doc!.getText('source').insert(0,'escreva 2');await f.session.execute();
+ expect(JSON.parse(f.calls.find(c=>c.path.endsWith('/executions')&&c.options.method==='POST')!.options.body as string)).toEqual({expectedSource:'escreva 2',inputsRevision:1});
  await f.session.cancel();expect(f.session.getSnapshot().status?.state).toBe('cancelling');expect(f.session.canExecute()).toBe(false);
  f.conflict();f.session.editInputs([{id:3,value:'rascunho'}]);await f.session.saveInputs();expect(f.session.getSnapshot().draft.conflict).toBe(true);expect(f.session.getSnapshot().draft.items[0].value).toBe('rascunho');
  }finally{f.session.destroy();}
