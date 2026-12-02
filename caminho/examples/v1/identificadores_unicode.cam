@@ -1,0 +1,6 @@
+# Identificadores Unicode podem ser usados normalmente.
+var preço: numero = 12.5
+var pontuação: numero = 0
+
+pontuação = preço + 1.5
+exiba "Preço: $preço; pontuação: $pontuação"
