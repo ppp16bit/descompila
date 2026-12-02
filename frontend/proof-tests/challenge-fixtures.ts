@@ -10,7 +10,7 @@ export const challengeFixtures = challengeFixtureTitles.map((title, index) => ({
   id: `fixture-${index + 1}`, title, status: 'active',
   difficulty: index < 8 ? 'easy' : index < 14 ? 'medium' : 'hard',
   description: `Enunciado publicado de ${title}.\nEspaços e saídas fazem parte do exemplo.`,
-  initialSource: 'exiba "NÃO APLICAR AUTOMATICAMENTE"',
+  initialSource: 'escreva "NÃO APLICAR AUTOMATICAMENTE"',
   testCases: title === 'Triplo de um número' ? [
     { inputs: ['5'], expectedOutput: '15\n' }, { inputs: ['8'], expectedOutput: '24\n' },
   ] : title === 'Somando dois números' ? [
