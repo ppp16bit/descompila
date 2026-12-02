@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { describeEvent, executionStepFacts, type ExecutionEvent } from '../src/events';
+import { eventTitle } from '../src/features/execution/event-title';
 import { findOutputStep } from '../src/features/execution/output-trace';
 
 function event(category: string, data?: unknown): ExecutionEvent {
@@ -65,6 +66,22 @@ describe('explicações de eventos', () => {
     expect(describeEvent(event('loop_exit', { loop: 'para', reason: 'pare', iterations: 2 }))).toBe('O laço “para” terminou por causa de “pare”.');
     expect(describeEvent(event('runtime_error', { message: 'Não é possível dividir um número por zero.' })))
       .toBe('A execução parou: Não é possível dividir um número por zero.');
+  });
+
+  test('passos da V2 identificam a posição, o caso, o laço e os valores da chamada', () => {
+    const cell = { name: 'grade', indices: [1, 2], value: number(5) };
+    expect(describeEvent(event('element_write', cell))).toBe('grade[1][2] recebeu 5.');
+    expect(describeEvent(event('element_read', cell))).toBe('A consulta de grade[1][2] encontrou 5.');
+    expect(describeEvent(event('choice', { selector: number(5), branch: 'caso' }))).toBe('O caso 5 foi escolhido.');
+    expect(describeEvent(event('choice', { selector: number(8), branch: 'outro' }))).toContain('bloco “outro”');
+    expect(describeEvent(event('choice', { selector: number(8), branch: 'nenhum' }))).toContain('Nenhum caso correspondeu a 8');
+    expect(describeEvent(event('choice', { selector: number(8) }))).toBe('Evento de execução registrado.');
+    expect(describeEvent(event('loop_break', { loop: 'enquanto', loopLine: 4 }))).toContain('“enquanto” da linha 4');
+    expect(describeEvent(event('function_call', { name: 'dobro', arguments: [{ name: 'n', value: number(2) }] })))
+      .toBe('Chamada de dobro(n = 2).');
+    expect(describeEvent(event('function_return', { name: 'dobro', result: number(4) }))).toBe('dobro devolveu 4.');
+    expect(describeEvent(event('function_return', { name: 'avisar' }))).toBe('A tarefa avisar terminou.');
+    expect(eventTitle('function_call')).toBe('Chamada de função');
   });
 
   test('dados ausentes e categorias desconhecidas não viram fatos inventados', () => {
