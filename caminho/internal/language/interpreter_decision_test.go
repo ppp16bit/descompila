@@ -18,8 +18,8 @@ func TestInterpreterSelectsDecisionBranches(t *testing.T) {
 			name: "se verdadeiro",
 			source: strings.Join([]string{
 				"se verdadeiro:",
-				`    exiba "se"`,
-				`exiba "fim"`,
+				`    escreva "se"`,
+				`escreva "fim"`,
 			}, "\n"),
 			want: "se\nfim\n",
 		},
@@ -27,8 +27,8 @@ func TestInterpreterSelectsDecisionBranches(t *testing.T) {
 			name: "se falso sem senao",
 			source: strings.Join([]string{
 				"se falso:",
-				`    exiba "ignorado"`,
-				`exiba "fim"`,
+				`    escreva "ignorado"`,
+				`escreva "fim"`,
 			}, "\n"),
 			want: "fim\n",
 		},
@@ -36,9 +36,9 @@ func TestInterpreterSelectsDecisionBranches(t *testing.T) {
 			name: "senao",
 			source: strings.Join([]string{
 				"se falso:",
-				`    exiba "ignorado"`,
+				`    escreva "ignorado"`,
 				"senao:",
-				`    exiba "senao"`,
+				`    escreva "senao"`,
 			}, "\n"),
 			want: "senao\n",
 		},
@@ -46,13 +46,13 @@ func TestInterpreterSelectsDecisionBranches(t *testing.T) {
 			name: "varios senao se",
 			source: strings.Join([]string{
 				"se falso:",
-				`    exiba "se"`,
+				`    escreva "se"`,
 				"senao se falso:",
-				`    exiba "primeiro"`,
+				`    escreva "primeiro"`,
 				"senao se verdadeiro:",
-				`    exiba "segundo"`,
+				`    escreva "segundo"`,
 				"senao:",
-				`    exiba "senao"`,
+				`    escreva "senao"`,
 			}, "\n"),
 			want: "segundo\n",
 		},
@@ -60,11 +60,11 @@ func TestInterpreterSelectsDecisionBranches(t *testing.T) {
 			name: "somente primeiro ramo verdadeiro",
 			source: strings.Join([]string{
 				"se verdadeiro:",
-				`    exiba "primeiro"`,
+				`    escreva "primeiro"`,
 				"senao se 1 / 0 == 0:",
-				`    exiba "segundo"`,
+				`    escreva "segundo"`,
 				"senao:",
-				"    exiba 1 / 0",
+				"    escreva 1 / 0",
 			}, "\n"),
 			want: "primeiro\n",
 		},
@@ -87,12 +87,12 @@ func TestInterpreterDoesNotEvaluateUnselectedDecisionBranches(t *testing.T) {
 	result := Run(context.Background(), strings.Join([]string{
 		"var entrada: numero",
 		"se verdadeiro:",
-		`    exiba "escolhido"`,
+		`    escreva "escolhido"`,
 		"senao se 1 / 0 == 0:",
 		"    leia entrada",
 		"senao:",
-		"    exiba 1 / 0",
-		`exiba "fim"`,
+		"    escreva 1 / 0",
+		`escreva "fim"`,
 	}, "\n"), host.callbacks())
 
 	requireSuccessfulExecution(t, result)
@@ -121,8 +121,8 @@ func TestInterpreterExecutesNestedDecisionsAndUpdatesOuterVariables(t *testing.T
 		"        total = total + entrada",
 		"    senao:",
 		"        total = 100",
-		"exiba total",
-		"exiba entrada",
+		"escreva total",
+		"escreva entrada",
 	}, "\n"), host.callbacks())
 
 	requireSuccessfulExecution(t, result)
@@ -159,10 +159,10 @@ func TestInterpreterAllowsSameLocalNameInIndependentBlocks(t *testing.T) {
 	result := Run(context.Background(), strings.Join([]string{
 		"se verdadeiro:",
 		"    var local = 1",
-		"    exiba local",
+		"    escreva local",
 		"se verdadeiro:",
 		"    var local = 2",
-		"    exiba local",
+		"    escreva local",
 	}, "\n"), host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if got := host.output(); got != "1\n2\n" {
@@ -182,7 +182,7 @@ func TestInterpreterUsesVariableInitializedByEveryDecisionBranch(t *testing.T) {
 				"    valor = 10",
 				"senao:",
 				"    valor = 20",
-				"exiba valor",
+				"escreva valor",
 			}, "\n"), host.callbacks())
 			requireSuccessfulExecution(t, result)
 			want := "10\n"
@@ -204,19 +204,19 @@ func TestInterpreterStopsOnErrorInSelectedDecisionPath(t *testing.T) {
 		{
 			name: "condition",
 			source: strings.Join([]string{
-				`exiba "antes"`,
+				`escreva "antes"`,
 				"se 1 / 0 == 0:",
-				`    exiba "ramo"`,
-				`exiba "depois"`,
+				`    escreva "ramo"`,
+				`escreva "depois"`,
 			}, "\n"),
 		},
 		{
 			name: "selected block",
 			source: strings.Join([]string{
-				`exiba "antes"`,
+				`escreva "antes"`,
 				"se verdadeiro:",
-				"    exiba 1 / 0",
-				`exiba "depois"`,
+				"    escreva 1 / 0",
+				`escreva "depois"`,
 			}, "\n"),
 		},
 	}
@@ -237,11 +237,11 @@ func TestInterpreterDecisionEventsFollowEvaluationOrder(t *testing.T) {
 	host := newMemoryExecutionHost()
 	result := Run(context.Background(), strings.Join([]string{
 		"se falso:",
-		`    exiba "se"`,
+		`    escreva "se"`,
 		"senao se 1 < 2:",
-		`    exiba "senao se"`,
+		`    escreva "senao se"`,
 		"senao:",
-		`    exiba "senao"`,
+		`    escreva "senao"`,
 	}, "\n"), host.callbacks())
 	requireSuccessfulExecution(t, result)
 
@@ -284,9 +284,9 @@ func TestInterpreterDecisionEventsRepresentElseAndNoSelection(t *testing.T) {
 			name: "else",
 			source: strings.Join([]string{
 				"se falso:",
-				`    exiba "se"`,
+				`    escreva "se"`,
 				"senao:",
-				`    exiba "senao"`,
+				`    escreva "senao"`,
 			}, "\n"),
 			branch: DecisionBranchElse,
 		},
@@ -294,7 +294,7 @@ func TestInterpreterDecisionEventsRepresentElseAndNoSelection(t *testing.T) {
 			name: "none",
 			source: strings.Join([]string{
 				"se falso:",
-				`    exiba "se"`,
+				`    escreva "se"`,
 			}, "\n"),
 			branch: DecisionBranchNone,
 		},
@@ -324,7 +324,7 @@ func TestInterpreterDecisionBranchEventsUseKeywordPositions(t *testing.T) {
 	}{
 		{
 			name:     "se",
-			source:   "se verdadeiro:\n    exiba 1",
+			source:   "se verdadeiro:\n    escreva 1",
 			branch:   DecisionBranchIf,
 			position: SourcePosition{Line: 1, Column: 1},
 		},
@@ -332,9 +332,9 @@ func TestInterpreterDecisionBranchEventsUseKeywordPositions(t *testing.T) {
 			name: "senao se",
 			source: strings.Join([]string{
 				"se falso:",
-				"    exiba 1",
+				"    escreva 1",
 				"senao se verdadeiro:",
-				"    exiba 2",
+				"    escreva 2",
 			}, "\n"),
 			branch:   DecisionBranchElseIf,
 			position: SourcePosition{Line: 3, Column: 1},
@@ -343,18 +343,18 @@ func TestInterpreterDecisionBranchEventsUseKeywordPositions(t *testing.T) {
 			name: "senao depois de linhas ignoradas",
 			source: strings.Join([]string{
 				"se falso:",
-				"    exiba 1",
+				"    escreva 1",
 				"",
 				"# comentário antes da alternativa",
 				"senao:",
-				"    exiba 2",
+				"    escreva 2",
 			}, "\n"),
 			branch:   DecisionBranchElse,
 			position: SourcePosition{Line: 5, Column: 1},
 		},
 		{
 			name:     "nenhum ramo usa a posicao do se",
-			source:   "se falso:\n    exiba 1",
+			source:   "se falso:\n    escreva 1",
 			branch:   DecisionBranchNone,
 			position: SourcePosition{Line: 1, Column: 1},
 		},
@@ -378,11 +378,11 @@ func TestInterpreterNestedDecisionBranchEventsUseKeywordPositions(t *testing.T) 
 	source := strings.Join([]string{
 		"se verdadeiro:",
 		"    se falso:",
-		"        exiba 1",
+		"        escreva 1",
 		"    # comentário antes da alternativa interna",
 		"",
 		"    senao:",
-		"        exiba 2",
+		"        escreva 2",
 	}, "\n")
 	host := newMemoryExecutionHost()
 	result := Run(context.Background(), source, host.callbacks())
@@ -405,8 +405,8 @@ func TestInterpreterReadsAndInterpolatesInsideNestedDecisions(t *testing.T) {
 		"se verdadeiro:",
 		"    se verdadeiro:",
 		"        leia nome",
-		`        exiba "Olá, $nome"`,
-		"exiba nome",
+		`        escreva "Olá, $nome"`,
+		"escreva nome",
 	}, "\n"), host.callbacks())
 
 	requireSuccessfulExecution(t, result)
@@ -420,7 +420,7 @@ func TestInterpreterKeepsCompletedOuterUpdateAfterSelectedBlockFailure(t *testin
 		"var valor = 1",
 		"se verdadeiro:",
 		"    leia valor",
-		"    exiba 1 / 0",
+		"    escreva 1 / 0",
 	}, "\n"))
 	host := &readExecutionHost{inputs: []string{"9"}}
 	root := NewEnvironment(nil)
@@ -467,7 +467,7 @@ func TestInterpreterEventCancellationPreservesIndependentCause(t *testing.T) {
 				"var valor = 1",
 				"se verdadeiro:",
 				"    leia valor",
-				"exiba valor",
+				"escreva valor",
 			}, "\n"), Host{
 				Read: func(context.Context, InputRequest) (string, error) {
 					readCalls++
@@ -508,7 +508,7 @@ func TestInterpreterDecisionEventFailureStopsBeforeBranchEffect(t *testing.T) {
 		t.Run(string(failedCategory), func(t *testing.T) {
 			var events []Event
 			writeCalls := 0
-			result := Run(context.Background(), "se verdadeiro:\n    exiba 1", Host{
+			result := Run(context.Background(), "se verdadeiro:\n    escreva 1", Host{
 				Write: func(context.Context, string) error {
 					writeCalls++
 					return nil
@@ -537,7 +537,7 @@ func TestInterpreterDecisionEventCancellationStopsBeforeBranchEffect(t *testing.
 			ctx, cancel := context.WithCancel(context.Background())
 			var events []Event
 			writeCalls := 0
-			result := Run(ctx, "se verdadeiro:\n    exiba 1", Host{
+			result := Run(ctx, "se verdadeiro:\n    escreva 1", Host{
 				Write: func(context.Context, string) error {
 					writeCalls++
 					return nil
@@ -562,7 +562,7 @@ func TestInterpreterDecisionEventCancellationStopsBeforeBranchEffect(t *testing.
 
 func TestInterpreterExecutesDecisionsWithoutEventCallback(t *testing.T) {
 	var output string
-	result := Run(context.Background(), "se verdadeiro:\n    exiba 1", Host{
+	result := Run(context.Background(), "se verdadeiro:\n    escreva 1", Host{
 		Write: func(_ context.Context, text string) error {
 			output += text
 			return nil
@@ -575,7 +575,7 @@ func TestInterpreterExecutesDecisionsWithoutEventCallback(t *testing.T) {
 }
 
 func TestInterpreterRestoresEnvironmentAfterDecisionFailure(t *testing.T) {
-	program := parseAndAnalyzeForExecution(t, "se verdadeiro:\n    exiba 1 / 0")
+	program := parseAndAnalyzeForExecution(t, "se verdadeiro:\n    escreva 1 / 0")
 	outer := NewEnvironment(nil)
 	runner := &interpreter{
 		ctx:         context.Background(),
@@ -590,7 +590,7 @@ func TestInterpreterRestoresEnvironmentAfterDecisionFailure(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	program = parseAndAnalyzeForExecution(t, "se verdadeiro:\n    exiba 1")
+	program = parseAndAnalyzeForExecution(t, "se verdadeiro:\n    escreva 1")
 	runner = &interpreter{
 		ctx: ctx,
 		host: Host{Write: func(context.Context, string) error {
@@ -613,7 +613,7 @@ func TestInterpreterSemanticConditionErrorPreventsDecisionEffects(t *testing.T) 
 	emitCalls := 0
 	result := Run(context.Background(), strings.Join([]string{
 		"se 1:",
-		"    exiba 10",
+		"    escreva 10",
 	}, "\n"), Host{
 		Read: func(context.Context, InputRequest) (string, error) {
 			readCalls++
