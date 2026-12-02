@@ -28,7 +28,7 @@ func TestMigration004RealConnectionPreservesData(t *testing.T) {
 		`INSERT INTO programs VALUES ('p','Nome',' código ','["", "á"]','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
 		`INSERT INTO challenges VALUES ('c','Somando dois números','Descrição','var x =','active','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
 		`INSERT INTO challenge_test_cases VALUES ('c',0,'["á", ""]','10\n')`,
-		`INSERT INTO attempts VALUES ('a','c','exiba 10','{"title":"Título","cases":["á"]}','completed','[{"status":"passed","output":"10\\n"}]',1,1,'','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
+		`INSERT INTO attempts VALUES ('a','c','escreva 10','{"title":"Título","cases":["á"]}','completed','[{"status":"passed","output":"10\\n"}]',1,1,'','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
 	} {
 		if _, err := old.ExecContext(t.Context(), statement); err != nil {
 			t.Fatal(err)
@@ -140,7 +140,7 @@ func TestMigrationAddsChallengesWithoutChangingPrograms(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO programs (id,name,source,inputs_json,created_at,updated_at)
-        VALUES ('kept','Programa','exiba 1','[]','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+        VALUES ('kept','Programa','escreva 1','[]','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := applyMigrations(t.Context(), db, migrationFiles); err != nil {
@@ -181,7 +181,7 @@ func TestReviewMigrationPreservesExistingAttempts(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO attempts
         (id,challenge_id,source,snapshot_json,state,results_json,passed_count,total_count,
          interruption_reason,created_at,completed_at)
-        VALUES ('attempt','challenge','exiba 1','{}','completed','[]',0,0,'',
+        VALUES ('attempt','challenge','escreva 1','{}','completed','[]',0,0,'',
                 '2026-01-01T00:00:00Z','2026-01-01T00:00:01Z')`); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestReviewMigrationPreservesExistingAttempts(t *testing.T) {
 		t.Fatal(err)
 	}
 	var source string
-	if err := db.QueryRow("SELECT source FROM attempts WHERE id = 'attempt'").Scan(&source); err != nil || source != "exiba 1" {
+	if err := db.QueryRow("SELECT source FROM attempts WHERE id = 'attempt'").Scan(&source); err != nil || source != "escreva 1" {
 		t.Fatalf("source=%q err=%v", source, err)
 	}
 	if _, err := db.Exec("UPDATE attempts SET state = 'failed' WHERE id = 'attempt'"); err != nil {
