@@ -28,7 +28,7 @@ func logicalValue(value bool) Value {
 	return Value{Type: TypeLogical, Logical: value}
 }
 
-// FormatValue returns the spelling used by exiba and interpolation.
+// FormatValue returns the spelling used by escreva and interpolation.
 func FormatValue(value Value) (string, error) {
 	switch value.Type {
 	case TypeNumber:
