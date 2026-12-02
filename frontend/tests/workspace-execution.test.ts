@@ -25,12 +25,12 @@ test('snapshot independente, submissão única e consulta cancelada localmente',
 test('editar invalida requisição e resposta antiga não sobrescreve nova', async () => {
   const old = deferred<ExecutionResult>(); let calls = 0; let signal!: AbortSignal;
   const session = new ExecutionSession(async (_, abort) => { calls++; if (calls === 1) { signal = abort; return old.promise; } return result('new'); });
-  const pending = session.run({ source: 'exiba 1', inputs: [] });
+  const pending = session.run({ source: 'escreva 1', inputs: [] });
   session.invalidate(); expect(signal.aborted).toBe(true);
-  await session.run({ source: 'exiba 2', inputs: [] });
+  await session.run({ source: 'escreva 2', inputs: [] });
   old.resolve(result('old')); await pending;
   expect(session.getSnapshot().result?.output).toBe('new');
-  expect(session.getSnapshot().snapshot?.source).toBe('exiba 2');
+  expect(session.getSnapshot().snapshot?.source).toBe('escreva 2');
 });
 
 test('cotas locais impedem transporte; erros preservam snapshot', async () => {
@@ -38,18 +38,18 @@ test('cotas locais impedem transporte; erros preservam snapshot', async () => {
   const session = new ExecutionSession(async () => { calls++; throw new TypeError('fetch failed'); });
   await session.run({ source: 'a'.repeat(65537), inputs: [] }); expect(calls).toBe(0);
   await session.run({ source: '', inputs: ['😀'.repeat(1025)] }); expect(calls).toBe(0);
-  await session.run({ source: 'exiba 1', inputs: [] });
+  await session.run({ source: 'escreva 1', inputs: [] });
   expect(session.getSnapshot().phase).toBe('error');
   expect(session.getSnapshot().message).toContain('conectar');
-  expect(session.getSnapshot().snapshot?.source).toBe('exiba 1');
+  expect(session.getSnapshot().snapshot?.source).toBe('escreva 1');
 });
 
 test('resultado parcial e cancelamento confirmado não viram cancelamento local', async () => {
   const partial = { ...result('antes\n'), succeeded: false, cancelled: true, runtimeDiagnostics: [{ message: 'Cancelado', line: 1, column: 2 }], error: { code: 'cancelled', message: 'Cancelado' } };
   const session = new ExecutionSession(async () => partial);
-  await session.run({ source: 'exiba 1', inputs: [] });
+  await session.run({ source: 'escreva 1', inputs: [] });
   expect(session.getSnapshot().phase).toBe('finished'); expect(session.getSnapshot().result).toEqual(partial);
   expect(hasDiagnostics(partial)).toBe(true);
-  expect(positionOffset('exiba "😀"\nexiba valor', 2, 7)).toBe(17);
+  expect(positionOffset('escreva "😀"\nescreva valor', 2, 9)).toBe(21);
   expect(positionOffset('😀valor', 1, 2)).toBe(2);
 });
