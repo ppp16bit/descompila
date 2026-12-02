@@ -26,6 +26,7 @@ type Lexer struct {
 	lineEnd     int
 	line        int
 	column      int
+	braceDepth  int // Physical line breaks inside collection initializers are whitespace.
 	indentStack []int
 	tokens      []Token
 	diagnostics []Diagnostic
@@ -67,7 +68,7 @@ func (l *Lexer) ScanTokens() ([]Token, []Diagnostic) {
 		l.column = 1
 
 		lineHasCode := l.scanLine()
-		if lineHasCode {
+		if lineHasCode && l.braceDepth == 0 {
 			l.addTokenAt(TokenNewline, "", "", l.line, l.column)
 		}
 
@@ -138,7 +139,9 @@ indentationComplete:
 		return false
 	}
 
-	l.applyIndentation(indentation)
+	if l.braceDepth == 0 {
+		l.applyIndentation(indentation)
+	}
 	for l.current < l.lineEnd {
 		l.scanToken()
 	}
@@ -256,7 +259,7 @@ func (l *Lexer) scanNumber() {
 }
 
 // scanString keeps quotation marks in Lexeme. Strings cannot span lines and do
-// not process escapes in V1. Invalid UTF-8 is diagnosed without discarding the
+// not process escapes. Invalid UTF-8 is diagnosed without discarding the
 // rest of the string, preserving the original bytes for student-facing output.
 func (l *Lexer) scanString() {
 	start := l.current
@@ -316,6 +319,20 @@ func (l *Lexer) scanSymbol() {
 		} else {
 			l.addDiagnostic("O símbolo '.' não é válido sozinho. Use '..' para criar um intervalo.", line, column, hintDot)
 		}
+	case '[':
+		l.addTokenAt(TokenLeftBracket, l.source[start:l.current], "", line, column)
+	case ']':
+		l.addTokenAt(TokenRightBracket, l.source[start:l.current], "", line, column)
+	case '{':
+		l.braceDepth++
+		l.addTokenAt(TokenLeftBrace, l.source[start:l.current], "", line, column)
+	case '}':
+		if l.braceDepth > 0 {
+			l.braceDepth--
+		}
+		l.addTokenAt(TokenRightBrace, l.source[start:l.current], "", line, column)
+	case ',':
+		l.addTokenAt(TokenComma, l.source[start:l.current], "", line, column)
 	case '(':
 		l.addTokenAt(TokenLeftParen, l.source[start:l.current], "", line, column)
 	case ')':
