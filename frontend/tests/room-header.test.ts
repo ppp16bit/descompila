@@ -6,7 +6,7 @@ import {RoomEntry,RoomHeader} from '../src/features/rooms/RoomControls';
 import type {RoomSession} from '../src/features/rooms/session';
 
 function fixture(connection='Conectado') {
- const doc=new Y.Doc();doc.getText('source').insert(0,'exiba 2');
+ const doc=new Y.Doc();doc.getText('source').insert(0,'escreva 2');
  const position=Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(doc.getText('source'),5));
  const session={
   doc,provider:{awareness:{getStates:()=>new Map([[10,{user:{participantId:'other'},cursor:{head:position,anchor:position}}]])}},
