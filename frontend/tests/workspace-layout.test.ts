@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { computeLayout, defaultLayout, dockPanel, dockTargetAt, fitLayout, presetLayout, resizeSplit, visibleTree, type LayoutNode, type LayoutPreset, type PanelId } from '../src/features/workspace-layout/model';
+import { computeLayout, defaultLayout, dockPanel, dockTargetAt, expandedConsoleLayout, fitLayout, presetLayout, resizeSplit, visibleTree, type LayoutNode, type LayoutPreset, type PanelId } from '../src/features/workspace-layout/model';
 import { visibilityWeights, workspaceHeight } from '../src/features/workspace-layout/motion';
 
 const allPanels: PanelId[] = ['board', 'chat', 'console', 'context', 'diagnostics', 'editor', 'tests'];
@@ -68,6 +68,22 @@ describe('geometria do workspace', () => {
     expect(horizontal.max).toBe(horizontal.available - 224);
     expect(vertical.min).toBe(280);
     expect(vertical.max).toBe(vertical.available - 192);
+  });
+
+  test('expandir o console aumenta a altura só na coluna do editor', () => {
+    const tree = defaultLayout();
+    const snapshot = structuredClone(tree);
+    const weights = visibilityWeights(['tests', 'diagnostics', 'board', 'chat']);
+    const before = computeLayout(tree, 1150, 850, weights).panels;
+    const expanded = expandedConsoleLayout(tree, .25);
+    const after = computeLayout(expanded, 1150, 850, weights).panels;
+
+    expect(after.context).toEqual(before.context);
+    expect(after.console!.x).toBe(after.editor!.x);
+    expect(after.console!.width).toBe(after.editor!.width);
+    expect(after.console!.height).toBeGreaterThan(before.console!.height);
+    expect(panelIds(expanded).sort()).toEqual(allPanels);
+    expect(tree).toEqual(snapshot);
   });
 
   test('espaço apertado empilha as divisões necessárias e amplia a área rolável', () => {
