@@ -4,8 +4,8 @@
     "status": "active",
     "difficulty": "easy",
     "title": "Olá, mundo",
-    "description": "Exiba a mensagem Olá, mundo.",
-    "initialSource": "exiba \"Olá, mundo\"\n",
+    "description": "Escreva a mensagem Olá, mundo.",
+    "initialSource": "escreva \"Olá, mundo\"\n",
     "testCases": [
       {
         "inputs": [],
@@ -18,8 +18,8 @@
     "status": "active",
     "difficulty": "easy",
     "title": "Somando dois números",
-    "description": "Leia dois números e exiba a soma.",
-    "initialSource": "var a: numero\nvar b: numero\nleia a\nleia b\nexiba a + b\n",
+    "description": "Leia dois números e escreva a soma.",
+    "initialSource": "var a: numero\nvar b: numero\nleia a\nleia b\nescreva a + b\n",
     "testCases": [
       {
         "inputs": [
@@ -42,8 +42,8 @@
     "status": "active",
     "difficulty": "easy",
     "title": "Variáveis e tipos",
-    "description": "Declare variáveis de tipos diferentes e exiba seus valores.",
-    "initialSource": "var idade: numero = 10\nvar nome: texto = \"Ana\"\nvar ativo: logico = verdadeiro\nexiba idade\nexiba nome\nexiba ativo\n",
+    "description": "Declare variáveis de tipos diferentes e escreva seus valores.",
+    "initialSource": "var idade: numero = 10\nvar nome: texto = \"Ana\"\nvar ativo: logico = verdadeiro\nescreva idade\nescreva nome\nescreva ativo\n",
     "testCases": [
       {
         "inputs": [],
@@ -56,8 +56,8 @@
     "status": "active",
     "difficulty": "easy",
     "title": "Troca de valores",
-    "description": "Leia dois números e exiba os valores em ordem invertida.",
-    "initialSource": "var a: numero\nvar b: numero\nleia a\nleia b\nexiba b\nexiba a\n",
+    "description": "Leia dois números e escreva os valores em ordem invertida.",
+    "initialSource": "var a: numero\nvar b: numero\nleia a\nleia b\nescreva b\nescreva a\n",
     "testCases": [
       {
         "inputs": [
@@ -74,7 +74,7 @@
     "difficulty": "easy",
     "title": "Par ou ímpar",
     "description": "Verifique se um número é par ou ímpar.",
-    "initialSource": "var valor: numero\nleia valor\nvar resto: numero = valor\nse resto < 0:\n    resto = -resto\nenquanto resto >= 2:\n    resto = resto - 2\nse resto == 0:\n    exiba \"par\"\nsenao:\n    exiba \"ímpar\"\n",
+    "initialSource": "var valor: numero\nleia valor\nvar resto: numero = valor\nse resto < 0:\n    resto = -resto\nenquanto resto >= 2:\n    resto = resto - 2\nse resto == 0:\n    escreva \"par\"\nsenao:\n    escreva \"ímpar\"\n",
     "testCases": [
       {
         "inputs": [
@@ -95,8 +95,8 @@
     "status": "active",
     "difficulty": "easy",
     "title": "Maior de dois números",
-    "description": "Leia dois números e exiba o maior.",
-    "initialSource": "var a: numero\nvar b: numero\nleia a\nleia b\nse a > b:\n    exiba a\nsenao:\n    exiba b\n",
+    "description": "Leia dois números e escreva o maior.",
+    "initialSource": "var a: numero\nvar b: numero\nleia a\nleia b\nse a > b:\n    escreva a\nsenao:\n    escreva b\n",
     "testCases": [
       {
         "inputs": [
@@ -120,7 +120,7 @@
     "difficulty": "easy",
     "title": "Pode participar?",
     "description": "Verifique se a idade permite participar.",
-    "initialSource": "var idade: numero\nleia idade\nse idade >= 18:\n    exiba \"pode participar\"\nsenao:\n    exiba \"não pode participar\"\n",
+    "initialSource": "var idade: numero\nleia idade\nse idade >= 18:\n    escreva \"pode participar\"\nsenao:\n    escreva \"não pode participar\"\n",
     "testCases": [
       {
         "inputs": [
@@ -141,8 +141,8 @@
     "status": "active",
     "difficulty": "medium",
     "title": "Tabuada",
-    "description": "Exiba a tabuada de um número de 1 a 10.",
-    "initialSource": "var valor: numero\nleia valor\npara i em 1..10:\n    exiba valor * i\n",
+    "description": "Escreva a tabuada de um número de 1 a 10.",
+    "initialSource": "var valor: numero\nleia valor\npara i em 1..10:\n    escreva valor * i\n",
     "testCases": [
       {
         "inputs": [
@@ -158,7 +158,7 @@
     "difficulty": "medium",
     "title": "Nota e conceito",
     "description": "Classifique uma nota como aprovado, recuperação ou reprovado.",
-    "initialSource": "var nota: numero\nleia nota\nse nota >= 7:\n    exiba \"aprovado\"\nsenao se nota >= 5:\n    exiba \"recuperação\"\nsenao:\n    exiba \"reprovado\"\n",
+    "initialSource": "var nota: numero\nleia nota\nse nota >= 7:\n    escreva \"aprovado\"\nsenao se nota >= 5:\n    escreva \"recuperação\"\nsenao:\n    escreva \"reprovado\"\n",
     "testCases": [
       {
         "inputs": [
@@ -186,7 +186,7 @@
     "difficulty": "medium",
     "title": "Soma até N",
     "description": "Some todos os números de 1 até N.",
-    "initialSource": "var n: numero\nvar soma: numero = 0\nleia n\npara i em 1..n:\n    soma = soma + i\nexiba soma\n",
+    "initialSource": "var n: numero\nvar soma: numero = 0\nleia n\npara i em 1..n:\n    soma = soma + i\nescreva soma\n",
     "testCases": [
       {
         "inputs": [
@@ -208,7 +208,7 @@
     "difficulty": "hard",
     "title": "Número primo",
     "description": "Verifique se um número é primo.",
-    "initialSource": "var valor: numero\nleia valor\nvar primo: logico = valor >= 2\nvar divisor: numero = 2\nenquanto primo e divisor * divisor <= valor:\n    var resto: numero = valor\n    enquanto resto >= divisor:\n        resto = resto - divisor\n    se resto == 0:\n        primo = falso\n    divisor = divisor + 1\nse primo:\n    exiba \"primo\"\nsenao:\n    exiba \"não primo\"\n",
+    "initialSource": "var valor: numero\nleia valor\nvar primo: logico = valor >= 2\nvar divisor: numero = 2\nenquanto primo e divisor * divisor <= valor:\n    var resto: numero = valor\n    enquanto resto >= divisor:\n        resto = resto - divisor\n    se resto == 0:\n        primo = falso\n    divisor = divisor + 1\nse primo:\n    escreva \"primo\"\nsenao:\n    escreva \"não primo\"\n",
     "testCases": [
       {
         "inputs": [
@@ -230,7 +230,7 @@
     "difficulty": "hard",
     "title": "Fatorial",
     "description": "Calcule o fatorial de um número.",
-    "initialSource": "var n: numero\nvar resultado: numero = 1\nleia n\npara i em 1..n:\n    resultado = resultado * i\nexiba resultado\n",
+    "initialSource": "var n: numero\nvar resultado: numero = 1\nleia n\npara i em 1..n:\n    resultado = resultado * i\nescreva resultado\n",
     "testCases": [
       {
         "inputs": [
@@ -251,8 +251,8 @@
     "status": "active",
     "difficulty": "hard",
     "title": "Sequência de Fibonacci",
-    "description": "Exiba os primeiros N termos da sequência de Fibonacci.",
-    "initialSource": "var n: numero\nvar a: numero = 0\nvar b: numero = 1\nleia n\npara i em 1..n:\n    exiba a\n    var proximo: numero = a + b\n    a = b\n    b = proximo\n",
+    "description": "Escreva os primeiros N termos da sequência de Fibonacci.",
+    "initialSource": "var n: numero\nvar a: numero = 0\nvar b: numero = 1\nleia n\npara i em 1..n:\n    escreva a\n    var proximo: numero = a + b\n    a = b\n    b = proximo\n",
     "testCases": [
       {
         "inputs": [
@@ -267,8 +267,8 @@
     "status": "active",
     "difficulty": "medium",
     "title": "Média de notas",
-    "description": "Leia três notas e exiba a média.",
-    "initialSource": "var a: numero\nvar b: numero\nvar c: numero\nleia a\nleia b\nleia c\nexiba (a + b + c) / 3\n",
+    "description": "Leia três notas e escreva a média.",
+    "initialSource": "var a: numero\nvar b: numero\nvar c: numero\nleia a\nleia b\nleia c\nescreva (a + b + c) / 3\n",
     "testCases": [
       {
         "inputs": [
@@ -285,8 +285,8 @@
     "status": "active",
     "difficulty": "medium",
     "title": "Contagem regressiva",
-    "description": "Exiba uma contagem regressiva até zero.",
-    "initialSource": "var n: numero\nleia n\npara i em n..0:\n    exiba i\n",
+    "description": "Escreva uma contagem regressiva até zero.",
+    "initialSource": "var n: numero\nleia n\npara i em n..0:\n    escreva i\n",
     "testCases": [
       {
         "inputs": [
@@ -302,7 +302,7 @@
     "difficulty": "medium",
     "title": "Soma dos pares",
     "description": "Some os números pares de 1 até N.",
-    "initialSource": "var n: numero\nvar soma: numero = 0\nvar par: numero = 2\nleia n\nenquanto par <= n:\n    soma = soma + par\n    par = par + 2\nexiba soma\n",
+    "initialSource": "var n: numero\nvar soma: numero = 0\nvar par: numero = 2\nleia n\nenquanto par <= n:\n    soma = soma + par\n    par = par + 2\nescreva soma\n",
     "testCases": [
       {
         "inputs": [
@@ -323,7 +323,7 @@
     "status": "active",
     "difficulty": "easy",
     "title": "Triplo de um número",
-    "description": "Leia um número e exiba seu triplo.",
+    "description": "Leia um número e escreva seu triplo.",
     "initialSource": "var valor: numero\nleia valor\n",
     "testCases": [
       {
@@ -337,6 +337,135 @@
           "8"
         ],
         "expectedOutput": "24\n"
+      }
+    ]
+  },
+  {
+    "key": "withdrawal_rule",
+    "status": "active",
+    "difficulty": "easy",
+    "title": "Posso sacar?",
+    "description": "Leia o saldo e depois o valor de um saque. Escreva verdadeiro se o valor for positivo e couber no saldo. Caso contrário, escreva falso.",
+    "initialSource": "var saldo: numero\nvar valor: numero\nleia saldo\nleia valor\n",
+    "testCases": [
+      {
+        "inputs": [
+          "20",
+          "20"
+        ],
+        "expectedOutput": "verdadeiro\n"
+      },
+      {
+        "inputs": [
+          "20",
+          "21"
+        ],
+        "expectedOutput": "falso\n"
+      },
+      {
+        "inputs": [
+          "20",
+          "0"
+        ],
+        "expectedOutput": "falso\n"
+      }
+    ]
+  },
+  {
+    "key": "above_average",
+    "status": "active",
+    "difficulty": "medium",
+    "title": "Notas acima da média",
+    "description": "Leia quatro notas em um vetor. Escreva “Média: ” e a média na primeira linha. Percorra as notas novamente e escreva em linhas separadas apenas as que ficaram acima da média, na ordem de entrada.",
+    "initialSource": "var notas[4]: numero\n# Guarde as notas, calcule a média e depois percorra o vetor novamente.\n",
+    "testCases": [
+      {
+        "inputs": [
+          "8",
+          "6",
+          "9",
+          "5"
+        ],
+        "expectedOutput": "Média: 7\n8\n9\n"
+      },
+      {
+        "inputs": [
+          "6",
+          "6",
+          "6",
+          "6"
+        ],
+        "expectedOutput": "Média: 6\n"
+      }
+    ]
+  },
+  {
+    "key": "robot_grid",
+    "status": "active",
+    "difficulty": "hard",
+    "title": "Robô com obstáculos",
+    "description": "O robô começa na linha 0, coluna 0. Leia a quantidade de movimentos e uma direção por movimento (cima, baixo, esquerda ou direita). Mova uma casa somente se ela estiver dentro do tabuleiro e contiver 0. Casas com 1 são obstáculos. Ao final, escreva “Robô em (linha, coluna)”.",
+    "initialSource": "var tabuleiro[3][4]: numero = {\n    {0, 1, 0, 0},\n    {0, 0, 0, 1},\n    {1, 0, 0, 0}\n}\n",
+    "testCases": [
+      {
+        "inputs": [
+          "4",
+          "direita",
+          "baixo",
+          "direita",
+          "baixo"
+        ],
+        "expectedOutput": "Robô em (2, 1)\n"
+      },
+      {
+        "inputs": [
+          "3",
+          "cima",
+          "esquerda",
+          "direita"
+        ],
+        "expectedOutput": "Robô em (0, 0)\n"
+      }
+    ]
+  },
+  {
+    "key": "savings_menu",
+    "status": "active",
+    "difficulty": "hard",
+    "title": "Menu do cofrinho",
+    "description": "Comece com saldo zero. Leia uma opção por vez. A opção 1 lê um valor e deposita se for positivo. A 2 lê um saque e reutiliza a regra de “Posso sacar?” na função pode_sacar. Se o saque falhar, escreva “Saque recusado”. A 3 escreve “Saldo: ” seguido do saldo. A 0 encerra o laço. Para qualquer outra opção, escreva “Opção inválida”.",
+    "initialSource": "var saldo = 0\n# Transforme a regra de saque em uma função e monte o menu com escolha.\n",
+    "testCases": [
+      {
+        "inputs": [
+          "1",
+          "20",
+          "2",
+          "5",
+          "3",
+          "0"
+        ],
+        "expectedOutput": "Saldo: 15\n"
+      },
+      {
+        "inputs": [
+          "1",
+          "4",
+          "2",
+          "5",
+          "2",
+          "0",
+          "8",
+          "3",
+          "0"
+        ],
+        "expectedOutput": "Saque recusado\nSaque recusado\nOpção inválida\nSaldo: 4\n"
+      },
+      {
+        "inputs": [
+          "0"
+        ],
+        "expectedOutput": ""
       }
     ]
   }
