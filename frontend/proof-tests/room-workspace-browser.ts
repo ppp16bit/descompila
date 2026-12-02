@@ -112,7 +112,7 @@ try {
   await until(() => evaluate('document.querySelector(".room-connection-dot[role=status]")?.getAttribute("aria-label")==="Conectado"'), 'second participant connected');
   await until(() => evaluate('document.querySelector(".room-sidebar-participants .room-participant-creator")?.closest("li")?.textContent.includes("Pedro")'), 'creator appears in the real participant list');
   assert((await evaluate('document.querySelector(".room-sidebar-participants").textContent')).includes('Você'));
-  const program = 'var valor: numero\nleia valor\nexiba "Dobro: ${valor * 2}"\n# acentuação e combinação é 😀';
+  const program = 'var valor: numero\nleia valor\nescreva "Dobro: ${valor * 2}"\n# acentuação e combinação é 😀';
   context = a; await source(program);
   context = b; await until(async () => await editorText() === program && await acceptedSource() === program, 'Yjs/CodeMirror and Go converge');
   context = a;
