@@ -23,15 +23,15 @@ func TestAttemptAuthorSnapshotSurvivesProgressRecoveryAndReopen(t *testing.T) {
 	seedAuthors(t, db)
 	snapshot := createSnapshot(t, challenges)
 	author := Author{UserID: "ana", Name: "Ana"}
-	first, err := store.Create(t.Context(), snapshot.ID, "exiba 10", author)
+	first, err := store.Create(t.Context(), snapshot.ID, "escreva 10", author)
 	if err != nil || first.Author == nil || *first.Author != author {
 		t.Fatal(first, err)
 	}
-	second, err := store.Create(t.Context(), snapshot.ID, "exiba 20", Author{UserID: "bia", Name: "Bia"})
+	second, err := store.Create(t.Context(), snapshot.ID, "escreva 20", Author{UserID: "bia", Name: "Bia"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	guest, err := store.Create(t.Context(), snapshot.ID, "exiba 0")
+	guest, err := store.Create(t.Context(), snapshot.ID, "escreva 0")
 	if err != nil || guest.Author != nil {
 		t.Fatal(guest, err)
 	}
@@ -91,7 +91,7 @@ func TestReviewAuthorshipCannotBeOverwrittenByAnotherActor(t *testing.T) {
 	defer db.Close()
 	seedAuthors(t, db)
 	snapshot := createSnapshot(t, challenges)
-	attempt, err := store.Create(t.Context(), snapshot.ID, "exiba 0")
+	attempt, err := store.Create(t.Context(), snapshot.ID, "escreva 0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestConcurrentReviewClaimHasOneCanonicalAuthor(t *testing.T) {
 	defer db.Close()
 	seedAuthors(t, db)
 	snapshot := createSnapshot(t, challenges)
-	attempt, err := store.Create(t.Context(), snapshot.ID, "exiba 0")
+	attempt, err := store.Create(t.Context(), snapshot.ID, "escreva 0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestAttemptRejectsIncompleteOrMissingAccountAuthor(t *testing.T) {
 	defer db.Close()
 	snapshot := createSnapshot(t, challenges)
 	for _, authors := range [][]Author{{{UserID: "missing", Name: "Name"}}, {{UserID: "missing"}}, {{Name: "Name"}}, {{UserID: "a", Name: "A"}, {UserID: "b", Name: "B"}}} {
-		if _, err := store.Create(t.Context(), snapshot.ID, "exiba 1", authors...); err == nil {
+		if _, err := store.Create(t.Context(), snapshot.ID, "escreva 1", authors...); err == nil {
 			t.Fatal("invalid author accepted")
 		}
 	}
