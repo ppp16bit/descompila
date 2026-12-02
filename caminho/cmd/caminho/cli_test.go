@@ -41,7 +41,7 @@ func TestCLIHelpAndUsage(t *testing.T) {
 
 func TestCLIReadsOneFileAndAcceptsExplainOnEitherSide(t *testing.T) {
 	for _, args := range [][]string{{"--explicar", "programa"}, {"programa", "--explicar"}} {
-		stdout, stderr, code := runCLIForTest(t, args, "exiba 42", "")
+		stdout, stderr, code := runCLIForTest(t, args, "escreva 42", "")
 		if code != exitSuccess || stdout != "42\n" || !strings.Contains(stderr, "Execução iniciada") {
 			t.Fatalf("args=%v code=%d stdout=%q stderr=%q", args, code, stdout, stderr)
 		}
@@ -63,7 +63,7 @@ func TestCLIMissingFile(t *testing.T) {
 }
 
 func TestCLIRunsValidProgramWithoutExplanations(t *testing.T) {
-	stdout, stderr, code := runCLIForTest(t, []string{"programa.cam"}, `exiba "Olá"`, "")
+	stdout, stderr, code := runCLIForTest(t, []string{"programa.cam"}, `escreva "Olá"`, "")
 	if code != exitSuccess || stdout != "Olá\n" || stderr != "" {
 		t.Fatalf("valid program: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
@@ -73,10 +73,10 @@ func TestCLIReportsEachDiagnosticStageOnce(t *testing.T) {
 	for _, test := range []struct {
 		name, source, message string
 	}{
-		{name: "lexical", source: "exiba @", message: "não é reconhecido pela linguagem"},
-		{name: "syntactic", source: "exiba", message: "expressão"},
-		{name: "semantic", source: "exiba ausente", message: "não foi declarada"},
-		{name: "runtime", source: "exiba 1 / 0", message: "dividir um número por zero"},
+		{name: "lexical", source: "escreva @", message: "não é reconhecido pela linguagem"},
+		{name: "syntactic", source: "escreva", message: "expressão"},
+		{name: "semantic", source: "escreva ausente", message: "não foi declarada"},
+		{name: "runtime", source: "escreva 1 / 0", message: "dividir um número por zero"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			stdout, stderr, code := runCLIForTest(t, []string{"--explicar", "erro.cam"}, test.source, "")
@@ -95,11 +95,11 @@ func TestCLIExplainModePreservesEventOrderAndValues(t *testing.T) {
 		"var idade: numero",
 		"leia idade",
 		"se idade >= 18:",
-		`    exiba "adulto"`,
+		`    escreva "adulto"`,
 		"senao:",
-		`    exiba "jovem"`,
+		`    escreva "jovem"`,
 		"para i em 1..2:",
-		`    exiba "i=$i"`,
+		`    escreva "i=$i"`,
 	}, "\n")
 	stdout, stderr, code := runCLIForTest(t, []string{"--explicar", "programa.cam"}, source, "15\n")
 	if code != exitSuccess || stdout != "jovem\ni=1\ni=2\n" {
@@ -143,7 +143,7 @@ func TestCLIReadsPrimitiveInputsAndLineEndings(t *testing.T) {
 		{name: "last line without terminator", declaration: "texto", input: "final", want: "final\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			source := "var valor: " + test.declaration + "\nleia valor\nexiba valor"
+			source := "var valor: " + test.declaration + "\nleia valor\nescreva valor"
 			stdout, stderr, code := runCLIForTest(t, []string{"entrada.cam"}, source, test.input)
 			if code != exitSuccess || stdout != test.want || stderr != "" {
 				t.Fatalf("input: code=%d stdout=%q stderr=%q", code, stdout, stderr)
@@ -154,7 +154,7 @@ func TestCLIReadsPrimitiveInputsAndLineEndings(t *testing.T) {
 
 func TestCLIAcceptsInputLongerThanScannerLimit(t *testing.T) {
 	line := strings.Repeat("á", 70_000)
-	stdout, stderr, code := runCLIForTest(t, []string{"longo.cam"}, "var valor: texto\nleia valor\nexiba valor", line+"\n")
+	stdout, stderr, code := runCLIForTest(t, []string{"longo.cam"}, "var valor: texto\nleia valor\nescreva valor", line+"\n")
 	if code != exitSuccess || stdout != line+"\n" || stderr != "" {
 		t.Fatalf("long input: code=%d outputBytes=%d stderr=%q", code, len(stdout), stderr)
 	}
@@ -190,7 +190,7 @@ func TestCLIReadFailurePreservesPreviousOutput(t *testing.T) {
 		stdin:    errorReader{err: errors.New("falha física")},
 		stdout:   &stdout,
 		stderr:   &stderr,
-		readFile: sourceFile("exiba 1\nvar valor: texto\nleia valor\nexiba 2"),
+		readFile: sourceFile("escreva 1\nvar valor: texto\nleia valor\nescreva 2"),
 	})
 	if code != exitFailure || stdout.String() != "1\n" || !strings.Contains(stderr.String(), "falha física") {
 		t.Fatalf("read failure after output: code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
@@ -221,7 +221,7 @@ func TestCLIWriteFailuresAndPreviousOutput(t *testing.T) {
 		code := runCLI(context.Background(), []string{"saida.cam"}, cliDependencies{
 			stdout:   writer,
 			stderr:   &stderr,
-			readFile: sourceFile(`exiba "texto"`),
+			readFile: sourceFile(`escreva "texto"`),
 		})
 		if code != exitFailure || writer.output.String() != "te" || !strings.Contains(stderr.String(), "closed pipe") {
 			t.Fatalf("write failure: code=%d output=%q stderr=%q", code, writer.output.String(), stderr.String())
@@ -234,7 +234,7 @@ func TestCLIWriteFailuresAndPreviousOutput(t *testing.T) {
 		code := runCLI(context.Background(), []string{"saida.cam"}, cliDependencies{
 			stdout:   writer,
 			stderr:   &stderr,
-			readFile: sourceFile(`exiba "texto"`),
+			readFile: sourceFile(`escreva "texto"`),
 		})
 		if code != exitFailure || writer.output.String() != "te" || !strings.Contains(stderr.String(), io.ErrShortWrite.Error()) {
 			t.Fatalf("partial write: code=%d output=%q stderr=%q", code, writer.output.String(), stderr.String())
@@ -242,7 +242,7 @@ func TestCLIWriteFailuresAndPreviousOutput(t *testing.T) {
 	})
 
 	t.Run("output before runtime error", func(t *testing.T) {
-		stdout, stderr, code := runCLIForTest(t, []string{"erro.cam"}, "exiba 1\nexiba 1 / 0\nexiba 2", "")
+		stdout, stderr, code := runCLIForTest(t, []string{"erro.cam"}, "escreva 1\nescreva 1 / 0\nescreva 2", "")
 		if code != exitFailure || stdout != "1\n" || !strings.Contains(stderr, "dividir um número por zero") {
 			t.Fatalf("previous output: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 		}
@@ -256,7 +256,7 @@ func TestCLICancellationStopsExecutionWithoutEmit(t *testing.T) {
 	code := runCLI(ctx, []string{"infinito.cam"}, cliDependencies{
 		stdout:   writer,
 		stderr:   &stderr,
-		readFile: sourceFile("enquanto verdadeiro:\n    exiba 1"),
+		readFile: sourceFile("enquanto verdadeiro:\n    escreva 1"),
 	})
 	if code != exitInterrupt || writer.writes != 1 || !strings.Contains(stderr.String(), "execução interrompida") {
 		t.Fatalf("execution cancellation: code=%d writes=%d stderr=%q", code, writer.writes, stderr.String())
@@ -271,7 +271,7 @@ func TestCLICancellationPreservesIndependentWriteFailure(t *testing.T) {
 	code := runCLI(ctx, []string{"cancelado.cam"}, cliDependencies{
 		stdout:   writer,
 		stderr:   &stderr,
-		readFile: sourceFile(`exiba "texto"`),
+		readFile: sourceFile(`escreva "texto"`),
 	})
 	if code != exitInterrupt || writer.writes != 1 {
 		t.Fatalf("combined cancellation: code=%d writes=%d stderr=%q", code, writer.writes, stderr.String())
