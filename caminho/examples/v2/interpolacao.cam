@@ -3,5 +3,5 @@ var nome = "Ana"
 var primeiro = 2
 var segundo = 3
 
-exiba "Ola, $nome"
-exiba "Resultado: ${primeiro + segundo}"
+escreva "Ola, $nome"
+escreva "Resultado: ${primeiro + segundo}"
