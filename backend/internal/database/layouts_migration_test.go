@@ -32,7 +32,7 @@ func TestMigration010PreservesAttributedHistory(t *testing.T) {
           VALUES ('c','Desafio','Descrição','','active','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`,
 		`INSERT INTO attempts (id,challenge_id,source,snapshot_json,state,results_json,passed_count,total_count,
                 interruption_reason,created_at,completed_at,author_user_id,author_name)
-          VALUES ('a','c','exiba 10','{"Title":"Versão original"}','completed','[{"status":"passed"}]',1,1,'',
+          VALUES ('a','c','escreva 10','{"Title":"Versão original"}','completed','[{"status":"passed"}]',1,1,'',
                 '2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','u','Ana')`,
 		`INSERT INTO attempt_reviews (attempt_id,reviewer_name,comment,verdict,created_at,updated_at)
           VALUES ('a','Professor','Conferido','needs_revision','2026-01-02T00:00:00Z','2026-01-02T00:00:00Z')`,
