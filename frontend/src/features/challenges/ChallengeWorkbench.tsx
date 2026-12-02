@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { Challenge, TestCase } from './api';
 import { caseLabels, differenceLabels, type CaseOutcome, type OutputDifference } from './evaluation';
-import { useEvaluation } from './useEvaluation';
+import type { Evaluation } from './useEvaluation';
 
 function FirstDifference({ value }: { value: OutputDifference }) {
   return <div className="challenge-first-difference">
@@ -31,25 +31,17 @@ export function CaseResultCard({ item, index, onTrace, disabled = false }: {
   </article>;
 }
 
-export function ChallengeWorkbench({ challenge, source, tab, onTab, runExample, executionBusy = false }: {
-  challenge: Challenge; source: string; tab: string; onTab: (tab: 'Resultado' | 'Casos de teste') => void;
+export function ChallengeWorkbench({ challenge, custom, setCustom, evaluation, submit, tab, runExample, executionBusy = false }: {
+  challenge: Challenge; custom: TestCase[]; setCustom: (tests: TestCase[]) => void;
+  evaluation: Evaluation; submit: () => void; tab: string;
   runExample: (inputs: string[], destination?: 'Console' | 'Passo a passo', outputLine?: number) => void; executionBusy?: boolean;
 }) {
-  const [custom, setCustom] = useState<TestCase[]>([]);
   const [selected, setSelected] = useState(0);
-  const { state: evaluation, evaluate: runEvaluation, clear } = useEvaluation();
   const busy = evaluation.phase === 'running';
   const cases = [...challenge.testCases, ...custom];
   function updateCustom(patch: Partial<TestCase>) {
     const customIndex = selected - challenge.testCases.length;
-    setCustom(items => items.map((item, index) => index === customIndex ? { ...item, ...patch } : item));
-  }
-  useEffect(clear, [source, custom, challenge.id]);
-
-  function evaluate(submitting: boolean) {
-    if (busy) return;
-    onTab('Resultado');
-    void runEvaluation(challenge.id, source, custom, submitting);
+    setCustom(custom.map((item, index) => index === customIndex ? { ...item, ...patch } : item));
   }
 
   const current = cases[selected];
@@ -69,7 +61,7 @@ export function ChallengeWorkbench({ challenge, source, tab, onTab, runExample, 
         <button disabled={busy || executionBusy} onClick={() => runExample(current.inputs)}>Testar exemplo</button>
       </>}
       <button onClick={() => {
-        setCustom(items => [...items, { inputs: [], expectedOutput: '' }]);
+        setCustom([...custom, { inputs: [], expectedOutput: '' }]);
         setSelected(cases.length);
       }}>Adicionar teste personalizado</button>
       {selected >= challenge.testCases.length && current && <div className="challenge-custom">
@@ -84,7 +76,9 @@ export function ChallengeWorkbench({ challenge, source, tab, onTab, runExample, 
     </>}
     {tab === 'Resultado' && <><h2>Resultado</h2><p role="status">{busy ? 'Avaliando casos…' : evaluation.phase === 'finished' ? 'Avaliação concluída' : 'Aguardando avaliação'}</p>{evaluation.outcomes.map((item, index) => <CaseResultCard key={index} item={item} index={index} disabled={busy || executionBusy} onTrace={(values, line) => runExample(values, 'Passo a passo', line)}/>)}</>}
     {evaluation.message && <p className="ws-notice" role={evaluation.phase === 'error' ? 'alert' : 'status'}>{evaluation.message}</p>}
-    <div className="challenge-evaluation-actions"><button disabled={busy} onClick={() => void evaluate(false)}>Testar solução</button><button disabled={busy || challenge.status === 'archived'} onClick={() => void evaluate(true)}>Enviar solução</button></div>
-    <p className="ws-help">Testar inclui os casos personalizados. Enviar registra uma tentativa com os casos do desafio.</p>
+    <div className="challenge-evaluation-actions">
+      <button disabled={busy || executionBusy || challenge.status !== 'active'} onClick={submit}>Enviar solução</button>
+    </div>
+    <p className="ws-help">Executar usa as entradas dos casos. Enviar solução registra uma tentativa com os casos do desafio.</p>
   </section>;
 }
