@@ -16,6 +16,7 @@ type valueDTO struct {
 }
 
 type declarationData struct {
+	Dimensions  []int64   `json:"dimensions,omitempty"`
 	Name        string    `json:"name"`
 	Type        string    `json:"type"`
 	Initialized bool      `json:"initialized"`
@@ -75,6 +76,7 @@ type loopIterationData struct {
 }
 
 type loopBreakData struct {
+	LoopLine  int              `json:"loopLine,omitempty"`
 	Loop      caminho.LoopKind `json:"loop"`
 	Iteration int              `json:"iteration"`
 }
@@ -95,6 +97,25 @@ type shortCircuitData struct {
 	Operator string   `json:"operator"`
 	Left     valueDTO `json:"left"`
 	Result   valueDTO `json:"result"`
+}
+
+type elementData struct {
+	Name    string   `json:"name"`
+	Indices []int64  `json:"indices"`
+	Value   valueDTO `json:"value"`
+}
+type choiceData struct {
+	Selector valueDTO `json:"selector"`
+	Branch   string   `json:"branch"`
+}
+type argumentData struct {
+	Name  string   `json:"name"`
+	Value valueDTO `json:"value"`
+}
+type functionData struct {
+	Name      string         `json:"name"`
+	Arguments []argumentData `json:"arguments,omitempty"`
+	Result    *valueDTO      `json:"result,omitempty"`
 }
 
 type outputData struct {
@@ -132,7 +153,7 @@ func mapEvent(event caminho.Event) eventDTO {
 	switch event.Category {
 	case caminho.EventDeclaration:
 		if d := event.Declaration; d != nil {
-			mapped.Data = declarationData{Name: d.Name, Type: string(d.Type), Initialized: d.Initialized, Value: mapOptionalValue(d.Value)}
+			mapped.Data = declarationData{Dimensions: d.Dimensions, Name: d.Name, Type: string(d.Type), Initialized: d.Initialized, Value: mapOptionalValue(d.Value)}
 		}
 	case caminho.EventAssignment:
 		if d := event.Assignment; d != nil {
@@ -172,7 +193,7 @@ func mapEvent(event caminho.Event) eventDTO {
 		}
 	case caminho.EventLoopBreak:
 		if d := event.LoopBreak; d != nil {
-			mapped.Data = loopBreakData{Loop: d.Loop, Iteration: d.Iteration}
+			mapped.Data = loopBreakData{LoopLine: d.LoopPosition.Line, Loop: d.Loop, Iteration: d.Iteration}
 		}
 	case caminho.EventLoopExit:
 		if d := event.LoopExit; d != nil {
@@ -189,6 +210,22 @@ func mapEvent(event caminho.Event) eventDTO {
 	case caminho.EventShortCircuit:
 		if d := event.ShortCircuit; d != nil {
 			mapped.Data = shortCircuitData{Operator: d.Operator, Left: mapValue(d.Left), Result: mapValue(d.Result)}
+		}
+	case caminho.EventElementRead, caminho.EventElementWrite:
+		if d := event.Element; d != nil {
+			mapped.Data = elementData{Name: d.Name, Indices: d.Indices, Value: mapValue(d.Value)}
+		}
+	case caminho.EventChoice:
+		if d := event.Choice; d != nil {
+			mapped.Data = choiceData{Selector: mapValue(d.Selector), Branch: d.Branch}
+		}
+	case caminho.EventFunctionCall, caminho.EventFunctionReturn:
+		if d := event.Function; d != nil {
+			args := make([]argumentData, len(d.Arguments))
+			for k, p := range d.Arguments {
+				args[k] = argumentData{Name: p.Name, Value: mapValue(p.Value)}
+			}
+			mapped.Data = functionData{Name: d.Name, Arguments: args, Result: mapOptionalValue(d.Result)}
 		}
 	case caminho.EventOutput:
 		if d := event.Output; d != nil {
