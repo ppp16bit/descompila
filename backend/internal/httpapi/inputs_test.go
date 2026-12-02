@@ -25,20 +25,20 @@ func TestHTTPInputsAbsentAndEmpty(t *testing.T) {
 }
 
 func TestHTTPReadsPrimitiveTypesAndPreservesText(t *testing.T) {
-	program := "var n: numero\nvar t: texto\nvar b: logico\nleia n\nleia t\nleia b\nexiba n\nexiba t\nexiba b\n"
+	program := "var n: numero\nvar t: texto\nvar b: logico\nleia n\nleia t\nleia b\nescreva n\nescreva t\nescreva b\n"
 	status, got := sourceInputs(t, program, []string{" 10.5 ", "  Olá \nMundo  ", " verdadeiro\n"}, nil)
 	if status != 200 || !got.Succeeded || got.Error != nil || got.InputsConsumed != 3 || got.InputsRemaining != 0 || got.Output != "10.5\n  Olá \nMundo  \nverdadeiro\n" {
 		t.Fatalf("status=%d response=%+v", status, got)
 	}
 
-	status, got = sourceInputs(t, "var vazio: texto\nleia vazio\nexiba vazio\n", []string{""}, nil)
+	status, got = sourceInputs(t, "var vazio: texto\nleia vazio\nescreva vazio\n", []string{""}, nil)
 	if status != 200 || !got.Succeeded || got.Output != "\n" || got.InputsConsumed != 1 {
 		t.Fatalf("empty text: status=%d response=%+v", status, got)
 	}
 }
 
 func TestHTTPInputsFollowDynamicExecutionOrder(t *testing.T) {
-	program := "var executar: logico\nvar valor: numero\nleia executar\nse executar:\n    para i em 1..3:\n        leia valor\n        exiba valor\n"
+	program := "var executar: logico\nvar valor: numero\nleia executar\nse executar:\n    para i em 1..3:\n        leia valor\n        escreva valor\n"
 	status, got := sourceInputs(t, program, []string{"verdadeiro", "10", "20", "30"}, nil)
 	if status != 200 || !got.Succeeded || got.Output != "10\n20\n30\n" || got.InputsConsumed != 4 || got.InputsRemaining != 0 {
 		t.Fatalf("status=%d response=%+v", status, got)
@@ -51,7 +51,7 @@ func TestHTTPInputsFollowDynamicExecutionOrder(t *testing.T) {
 }
 
 func TestHTTPInputExhaustionPreservesEarlierEffects(t *testing.T) {
-	program := "var a: texto\nvar b: texto\nexiba \"antes\"\nleia a\nexiba a\nleia b\nexiba \"depois\"\n"
+	program := "var a: texto\nvar b: texto\nescreva \"antes\"\nleia a\nescreva a\nleia b\nescreva \"depois\"\n"
 	status, got := sourceInputs(t, program, []string{"primeira"}, nil)
 	if status != 422 || got.Error == nil || got.Error.Code != "input_exhausted" || got.Succeeded || got.Output != "antes\nprimeira\n" || got.InputsConsumed != 1 || got.InputsRemaining != 0 {
 		t.Fatalf("status=%d response=%+v", status, got)
@@ -72,12 +72,12 @@ func TestHTTPInputExhaustionPreservesEarlierEffects(t *testing.T) {
 }
 
 func TestHTTPUnusedAndInvalidInputs(t *testing.T) {
-	status, got := sourceInputs(t, "var n: numero\nleia n\nexiba n\n", []string{"12", "sobra", ""}, nil)
+	status, got := sourceInputs(t, "var n: numero\nleia n\nescreva n\n", []string{"12", "sobra", ""}, nil)
 	if status != 200 || !got.Succeeded || got.InputsConsumed != 1 || got.InputsRemaining != 2 || got.Output != "12\n" {
 		t.Fatalf("unused inputs: status=%d response=%+v", status, got)
 	}
 
-	status, got = sourceInputs(t, "var n: numero\nleia n\nexiba \"não deve executar\"\n", []string{"abc", "sobra"}, nil)
+	status, got = sourceInputs(t, "var n: numero\nleia n\nescreva \"não deve executar\"\n", []string{"abc", "sobra"}, nil)
 	if status != 200 || got.Succeeded || got.Error != nil || len(got.RuntimeDiagnostics) != 1 || got.Output != "" || got.InputsConsumed != 1 || got.InputsRemaining != 1 {
 		t.Fatalf("invalid conversion: status=%d response=%+v", status, got)
 	}
@@ -85,11 +85,11 @@ func TestHTTPUnusedAndInvalidInputs(t *testing.T) {
 
 func TestHTTPInvalidInputJSONForms(t *testing.T) {
 	for _, body := range []string{
-		`{"source":"exiba 1","inputs":null}`,
-		`{"source":"exiba 1","inputs":"10"}`,
-		`{"source":"exiba 1","inputs":{}}`,
-		`{"source":"exiba 1","inputs":[10]}`,
-		`{"source":"exiba 1","inputs":["10",false]}`,
+		`{"source":"escreva 1","inputs":null}`,
+		`{"source":"escreva 1","inputs":"10"}`,
+		`{"source":"escreva 1","inputs":{}}`,
+		`{"source":"escreva 1","inputs":[10]}`,
+		`{"source":"escreva 1","inputs":["10",false]}`,
 	} {
 		status, got := rawAPIError(t, body)
 		if status != 400 || got.Code != "invalid_inputs" || got.Message == "" {
@@ -101,14 +101,14 @@ func TestHTTPInvalidInputJSONForms(t *testing.T) {
 func TestHTTPInputLimits(t *testing.T) {
 	t.Run("exact count", func(t *testing.T) {
 		inputs := make([]string, execution.MaxInputs)
-		status, got := sourceInputs(t, "exiba 1\n", inputs, nil)
+		status, got := sourceInputs(t, "escreva 1\n", inputs, nil)
 		if status != 200 || !got.Succeeded || got.InputsRemaining != execution.MaxInputs {
 			t.Fatalf("status=%d response=%+v", status, got)
 		}
 	})
 	t.Run("too many", func(t *testing.T) {
 		inputs := make([]string, execution.MaxInputs+1)
-		status, got := rawInputsError(t, "exiba 1\n", inputs)
+		status, got := rawInputsError(t, "escreva 1\n", inputs)
 		if status != 413 || got.Code != "too_many_inputs" {
 			t.Fatalf("status=%d error=%+v", status, got)
 		}
@@ -122,7 +122,7 @@ func TestHTTPInputLimits(t *testing.T) {
 	})
 	t.Run("item too large in bytes", func(t *testing.T) {
 		input := strings.Repeat("á", execution.MaxInputBytes/2+1)
-		status, got := rawInputsError(t, "exiba 1\n", []string{input})
+		status, got := rawInputsError(t, "escreva 1\n", []string{input})
 		if status != 413 || got.Code != "input_too_large" {
 			t.Fatalf("status=%d error=%+v", status, got)
 		}
@@ -132,7 +132,7 @@ func TestHTTPInputLimits(t *testing.T) {
 		for index := range inputs {
 			inputs[index] = strings.Repeat("x", execution.MaxInputBytes)
 		}
-		status, got := sourceInputs(t, "exiba 1\n", inputs, nil)
+		status, got := sourceInputs(t, "escreva 1\n", inputs, nil)
 		if status != 200 || !got.Succeeded || got.InputsRemaining != len(inputs) {
 			t.Fatalf("status=%d response=%+v", status, got)
 		}
@@ -142,7 +142,7 @@ func TestHTTPInputLimits(t *testing.T) {
 		for index := range inputs {
 			inputs[index] = strings.Repeat("x", execution.MaxInputBytes)
 		}
-		status, got := rawInputsError(t, "exiba 1\n", inputs)
+		status, got := rawInputsError(t, "escreva 1\n", inputs)
 		if status != 413 || got.Code != "inputs_too_large" {
 			t.Fatalf("status=%d error=%+v", status, got)
 		}
@@ -150,7 +150,7 @@ func TestHTTPInputLimits(t *testing.T) {
 }
 
 func TestHTTPDiagnosticsDoNotConsumeInputs(t *testing.T) {
-	for _, program := range []string{"exiba @\n", "var =\n", "exiba ausente\n"} {
+	for _, program := range []string{"escreva @\n", "var =\n", "escreva ausente\n"} {
 		status, got := sourceInputs(t, program, []string{"guardada"}, nil)
 		if status != 200 || got.Started || got.InputsConsumed != 0 || got.InputsRemaining != 1 {
 			t.Fatalf("program=%q status=%d response=%+v", program, status, got)
@@ -159,7 +159,7 @@ func TestHTTPDiagnosticsDoNotConsumeInputs(t *testing.T) {
 }
 
 func TestHTTPInputStateIsIsolatedPerRequest(t *testing.T) {
-	program := "var t: texto\nleia t\nexiba t\n"
+	program := "var t: texto\nleia t\nescreva t\n"
 	for _, input := range []string{"primeira", "segunda"} {
 		status, got := sourceInputs(t, program, []string{input}, nil)
 		if status != 200 || got.Output != input+"\n" || got.InputsConsumed != 1 || got.InputsRemaining != 0 {
@@ -179,7 +179,7 @@ func TestHTTPCancelledBeforeReadDoesNotConsume(t *testing.T) {
 
 func TestHTTPInputAccountingWithExistingQuota(t *testing.T) {
 	text := strings.Repeat("a", execution.MaxOutputBytes/2-1)
-	program := "var t: texto\nleia t\nvar s = \"" + text + "\"\nexiba s\nexiba s\n"
+	program := "var t: texto\nleia t\nvar s = \"" + text + "\"\nescreva s\nescreva s\n"
 	status, got := sourceInputs(t, program, []string{"entregue", "sobra"}, nil)
 	if status != 422 || got.Error == nil || got.Error.Code != "output_limit_exceeded" || got.InputsConsumed != 1 || got.InputsRemaining != 1 {
 		t.Fatalf("status=%d response=%+v", status, got)
