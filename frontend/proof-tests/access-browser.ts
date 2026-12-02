@@ -370,7 +370,7 @@ try {
   await hasText('.workspace-layout-options', 'Layout padrão restaurado.', 'restore layout after drag and resize');
   await key('\uE00C');
 
-  await writeCode('exiba desconhecido');
+  await writeCode('escreva desconhecido');
   await hasText('.cm-caminho-diagnostic-mark', 'desconhecido', 'the wrong token is underlined while editing');
   const inline = '.cm-line .cm-caminho-diagnostic-inline';
   await hasText(inline, 'desconhecido', 'the editor shows a diagnostic beside the active line');
@@ -411,14 +411,14 @@ try {
   assert.equal(await evaluate('window.editorRequests.some(([path, status]) => path === "/api/check" && status === 200)'), true);
   assert.equal(await evaluate('window.editorRequests.some(([path]) => path === "/api/execute")'), false);
   const checked = await evaluate('window.editorRequests.length');
-  await writeCode('exiba "Tudo certo"');
+  await writeCode('escreva "Tudo certo"');
   await until(() => evaluate('window.editorRequests.length > ' + checked + ' && !document.querySelector(".cm-caminho-diagnostic-mark, .cm-caminho-diagnostic-inline")'),
     'correcting the source clears the diagnostics');
 
   await writeCode([
     '# Teste de diagnósticos', 'var idade = 11', 'var total = idade + pontos', '',
-    'exiba mensagem', '', 'decidir idade >= "dez":', '    exiba premio', 'outro:', '    exiba saldo',
-    'exiba resultado',
+    'escreva mensagem', '', 'decidir idade >= "dez":', '    escreva premio', 'outro:', '    escreva saldo',
+    'escreva resultado',
   ].join('\n'));
   await until(() => evaluate(`(() => {
     const marked = Array.from(document.querySelectorAll('.cm-caminho-diagnostic-mark'), mark => mark.textContent);
@@ -427,14 +427,14 @@ try {
   })()`), 'syntax errors leave the earlier and later independent errors marked in the editor');
   await hasText(inline, 'resultado', 'the active line shows its own diagnostic alongside earlier marks');
 
-  await writeCode('se 1 >= "texto"\n    exiba 1');
+  await writeCode('se 1 >= "texto"\n    escreva 1');
   await hasText('.cm-caminho-diagnostic-mark', '>=', 'the complete operator is marked even with a missing colon');
   await waitFor('.cm-caminho-diagnostic-end', 'the error at the end of the line has its own mark');
   await click('.cm-caminho-diagnostic-number');
   await hasText(guidance, 'Coloque dois-pontos', 'the missing colon has its own hint');
   await hasText(guidance, '10 >= 2', 'a type error on the same line keeps its own example');
 
-  await writeCode('exiba "😀 ' + '${cafe\u0301}"');
+  await writeCode('escreva "😀 ' + '${cafe\u0301}"');
   await until(() => evaluate('Array.from(document.querySelectorAll(".cm-caminho-diagnostic-mark"), mark => mark.textContent).join("") === "cafe\\u0301"'),
     'diagnostic offsets handle astral characters and include the full accented identifier');
   await writeCode('\ufeff');
@@ -442,21 +442,21 @@ try {
   await key('\uE038'); // F8
   await hasText(guidance, 'Apague o caractere invisível', 'the diagnostic explains how to remove pasted invisible characters');
 
-  await writeCode('exiba "Olá');
+  await writeCode('escreva "Olá');
   await hasText(inline, 'aspas duplas', 'unterminated string is reported');
   await click(eye);
   await hasText(guidance, 'Feche o texto com aspas duplas', 'the eye opens guidance for strings');
-  await hasText(guidance + ' code', 'exiba "Olá!"', 'the lexical example includes both quotes');
+  await hasText(guidance + ' code', 'escreva "Olá!"', 'the lexical example includes both quotes');
   assert.equal(await evaluate('document.querySelectorAll(' + JSON.stringify(guidance + ' code') + ').length'), 1,
     'diagnostics with the same example only show it once');
 
-  await writeCode('var nome: texto\nexiba nome');
+  await writeCode('var nome: texto\nescreva nome');
   await hasText(inline, 'ainda não foi inicializada', 'the read before initialization is reported');
   await key('\uE038'); // F8
   await hasText(guidance + ' code', 'nome = "Olá"', 'the initialization example matches the declared type');
 
   for (const status of [429, 503]) {
-    const source = 'exiba aviso' + status;
+    const source = 'escreva aviso' + status;
     await evaluate(`(() => {
       const original = window.diagnosticFetch = window.fetch;
       window.diagnosticAttempts = 0;
@@ -477,7 +477,7 @@ try {
   await evaluate(`(() => {
     const original = window.diagnosticFetch = window.fetch;
     window.fetch = (url, options) => {
-      if (url === '/api/check' && JSON.parse(options.body).source === 'exiba antigo') {
+      if (url === '/api/check' && JSON.parse(options.body).source === 'escreva antigo') {
         return new Promise(resolve => {
           window.releaseOldCheck = () => original(url, { ...options, signal: undefined }).then(response => { resolve(response); return true; });
         });
@@ -486,9 +486,9 @@ try {
     };
     return true;
   })()`);
-  await writeCode('exiba antigo');
+  await writeCode('escreva antigo');
   await until(() => evaluate('Boolean(window.releaseOldCheck)'), 'the first diagnostic is held back in transit');
-  await writeCode('exiba atual');
+  await writeCode('escreva atual');
   await hasText(inline, 'atual', 'current diagnostic wins while an old request is pending');
   await evaluate('window.releaseOldCheck()');
   await Bun.sleep(100);
@@ -496,7 +496,7 @@ try {
   await evaluate('window.fetch = window.diagnosticFetch; true');
 
   await viewport(390, 844);
-  await writeCode('exiba "' + 'uma linha de código muito comprida '.repeat(4) + '${faltando}"');
+  await writeCode('escreva "' + 'uma linha de código muito comprida '.repeat(4) + '${faltando}"');
   await hasText(inline, 'faltando', 'long line has a diagnostic');
   const lineNumber = '.cm-caminho-diagnostic-number';
   await slideTouch([
@@ -514,23 +514,38 @@ try {
   await key('\uE038'); // F8
   await hasText(fullMessage, 'var faltando = 0', 'F8 opens the hint on the active line');
   await key('\uE00C');
-  await viewport(1280, 900);
+  await viewport(390, 844);
 
-  const program = 'var valor: numero\nleia valor\nexiba "Dobro: $' + '{valor * 2}"';
-  await writeCode('exiba "Início"\n' + program);
+  const consoleRead = '.execution-continue textarea';
+  const program = 'var valores[2]: numero\nleia valores[0]\nescreva "Dobro: $' + '{valores[0] * 2}"\n' +
+    'leia valores[1]\nescreva "Total: $' + '{valores[0] + valores[1]}"';
+  await writeCode('escreva "Início"\n' + program);
   await clickText('Executar');
   await hasText('.execution-status', 'Aguardando entrada', 'real execution asks for the missing input');
   assert.equal(await evaluate('document.querySelector(".console-output").textContent'), 'Início\n');
-  assert.equal(await evaluate('document.querySelectorAll(".execution-continue").length'), 0);
-  await clickText('Fornecer entrada');
-  await field('.execution-continue textarea', '5');
-  await clickText('Enviar e executar');
-  await hasText('.console-output', 'Dobro: 10', 'program really consumes the supplied input');
+  await waitFor(consoleRead);
+  await settledLayout();
+  await until(async () => {
+    const fields = await boundsOf('.execution-continue-controls');
+    const panel = await boundsOf('.bottom-content');
+    return fields.top >= panel.top - 1 && fields.bottom <= panel.bottom + 1;
+  }, 'the pending read and send button are in view on a phone');
+  assert.equal(await evaluate('Boolean(document.querySelector(".execution-console > .execution-error"))'), false);
+  await evaluate(lookup(consoleRead) + '.focus();true');
+  await key('5');
+  await key('\uE007'); // Enter
+  await hasText('.console-output', 'Dobro: 10', 'Enter sends the first value to leia');
+  await waitFor(consoleRead);
+  await field(consoleRead, '7');
+  await clickText('Enviar valor');
+  await hasText('.console-output', 'Total: 12', 'the second leia receives its own value and preserves the first one');
+  assert.equal(await evaluate(lookup('.console-output') + '.textContent'), 'Início\nDobro: 10\nTotal: 12\n');
+  await viewport(1280, 900);
   await clickText('Ver passo a passo');
   await hasText('.execution-trace-step', 'Início da execução', 'step comes from the interpreter');
   await clickText('Próximo');
   await hasText('.execution-trace-progress', 'Passo 2 de', 'step controls advance real events');
-  await hasText('.execution-trace-source code', 'exiba "Início"', 'the trace shows the executed line');
+  await hasText('.execution-trace-source code', 'escreva "Início"', 'the trace shows the executed line');
   await clickText('Anterior');
   await hasText('.execution-trace-progress', 'Passo 1 de', 'step controls go back');
   await evaluate(`(() => {
@@ -554,32 +569,93 @@ try {
   await settledLayout();
   await clickText('Ir para a linha 1');
   await until(() => evaluate('document.activeElement===document.querySelector(".cm-content")'), 'step locates the line in the editor');
-  await writeCode('exiba desconhecido');
+  await writeCode('escreva desconhecido');
   await clickText('Executar');
   await click('button[aria-label="Abrir diagnóstico de execução"]');
   await waitFor('.learn-diagnostics section');
-  await hasText('.learn-diagnostics', 'Semântica', 'real diagnostics grouped by stage');
+  await hasText('.learn-diagnostics section[aria-label="Valores e variáveis"]', 'desconhecido', 'the error identifies the undeclared name');
   await click('.learn-diagnostics article button');
   await until(() => evaluate('document.activeElement===document.querySelector(".cm-content")'), 'diagnostic moves focus to editor');
 
-  const challengeSource = 'var x: numero\nvar y: numero\nleia x\nleia y\nexiba x + y';
+  await writeCode(`funcao dobro(numero: n) como numero:
+    retorne n * 2
+var valores[2]: numero = {3, 4}
+escolha valores[1]:
+    caso 4:
+        escreva dobro(valores[0])`);
+  await clickText('Executar');
+  await hasText('.console-output', '6', 'V2 runs from the editor');
+  await clickText('Ver passo a passo');
+  for (const [title, message] of [
+    ['Alteração de posição', 'valores[0] recebeu 3'],
+    ['Consulta de posição', 'A consulta de valores[1] encontrou 4'],
+    ['Escolha de caso', 'O caso 4 foi escolhido'],
+    ['Chamada de função', 'Chamada de dobro(n = 3)'],
+    ['Retorno da função', 'dobro devolveu 6'],
+  ]) {
+    await hasText('.execution-trace-select select', title, 'the V2 step is available');
+    await evaluate(`(() => {
+      const select = document.querySelector('.execution-trace-select select');
+      select.value = Array.from(select.options).find(option => option.textContent.endsWith(${JSON.stringify(title)})).value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    })()`);
+    await hasText('.execution-trace-explanation p', message, title);
+  }
+
+  const challengeSource = 'var x: numero\nvar y: numero\nleia x\nleia y\nescreva x + y';
   const catalogResponse = await fetch(target + '/api/challenges');
   assert.equal(catalogResponse.status, 200);
   const catalog = await catalogResponse.json();
-  assert.equal(catalog.total, 17);
+  assert.equal(catalog.total, 21);
   const fixture = catalog.items.find((item: { title: string }) => item.title === 'Somando dois números');
   assert.ok(fixture, 'the startup catalog includes the sum exercise');
   await writeCode(challengeSource);
   await click('button[aria-label="Desafios"]');
-  await click('button[aria-label="Abrir desafio Somando dois números"]');
+  await waitFor('button[aria-label^="Abrir desafio Notas acima da média,"]', 'vector challenge in the catalog');
+  await waitFor('button[aria-label^="Abrir desafio Robô com obstáculos,"]', 'matrix challenge follows vectors');
+  await clickText('Próxima', lookup('.challenge-dialog'));
+  await waitFor('button[aria-label^="Abrir desafio Menu do cofrinho,"]', 'the final challenge can be reached on the next page');
+  await clickText('Anterior', lookup('.challenge-dialog'));
+  await click('button[aria-label^="Abrir desafio Somando dois números,"]');
   await hasText('.learn-context h1', 'Somando dois números', 'real challenge loaded');
   await assertLayout(['Padrão', 'Editor em foco', 'Desafio', 'Testes', 'Personalizado'],
     ['Enunciado', 'Editor', 'Console', 'Testes', 'Diagnósticos']);
   await assertNoRoomTools();
   await hasText('.challenge-explanation', 'Junte os dois valores', 'catalog illustration from the API');
   assert.equal(await evaluate('Array.from(document.querySelectorAll(".cm-content .cm-line"),line=>line.textContent).join("\\n")'), challengeSource);
-  await clickText('Testar solução');
-  await hasText('.results-preview', '2 de 2 casos aprovados', 'test uses the real output');
+  await settledLayout();
+  const statement = await boundsOf('.learn-context');
+  async function assertStatementBesideResults() {
+    await settledLayout();
+    const context = await boundsOf('.learn-context');
+    const console = await boundsOf('.bottom-console');
+    assert.ok(Math.abs(context.height - statement.height) <= 1, 'opening or expanding results preserves the statement height');
+    assert.ok(context.right <= console.left + 1 && Math.abs(context.bottom - console.bottom) <= 1,
+      'the result uses the editor column beside the full-height statement');
+    return console.height;
+  }
+
+  await clickText('Executar');
+  await hasText('.results-preview', '2 de 2 casos aprovados', 'the toolbar runs both published sets of inputs');
+  assert.equal(await evaluate('document.querySelector(".bottom-tabs [aria-selected=true]").dataset.tab'), 'Resultado');
+  const normalConsoleHeight = await assertStatementBesideResults();
+  await click('button[aria-label="Expandir console"]');
+  assert.ok(await assertStatementBesideResults() > normalConsoleHeight, 'expanding gives the console more space in the editor column');
+  await click('button[aria-label="Reduzir console"]');
+  assert.equal(await assertStatementBesideResults(), normalConsoleHeight, 'reducing restores the original split');
+
+  await click('button[data-tab="Testes"]');
+  await clickText('Adicionar teste personalizado', lookup('.bottom-content'));
+  const customCase = '.bottom-content .custom-test';
+  await clickText('Adicionar entrada', lookup(customCase));
+  await clickText('Adicionar entrada', lookup(customCase));
+  await field(customCase + ' label:nth-of-type(1) textarea', '9');
+  await field(customCase + ' label:nth-of-type(2) textarea', '4');
+  await field(customCase + ' label:nth-of-type(3) textarea', '13');
+  await clickText('Adicionar teste', lookup(customCase));
+  await clickText('Executar');
+  await hasText('.results-preview', '3 de 3 casos aprovados', 'custom inputs are optional and run alongside the published cases');
   const attemptsPath = '/api/challenges/' + fixture.id + '/attempts';
   const readHistory = async () => JSON.parse(await evaluate(
     'fetch(' + JSON.stringify(attemptsPath) + ').then(async response=>JSON.stringify({status:response.status,...await response.json()}))',
@@ -589,6 +665,7 @@ try {
   assert.equal(beforeSubmit.items.length, 0, 'testing does not submit an attempt');
   await clickText('Enviar solução');
   await hasText('.results-preview', 'Solução enviada e avaliada.', 'submission is confirmed by the API');
+  await hasText('.results-preview', '2 de 2 casos aprovados', 'a submission records the published cases');
   const userId = await evaluate('fetch("/api/auth/session").then(response=>response.json()).then(result=>result.user.id)');
   const attemptPage = await readHistory();
   assert.equal(attemptPage.items[0].author.userId, userId, 'server assigns the attempt to the authenticated account');
@@ -896,7 +973,7 @@ try {
   context = primary;
 
   await send('browsingContext.activate', { context });
-  await writeCode('exiba "Execução registrada"');
+  await writeCode('escreva "Execução registrada"');
   await key('\uE011');
   context = visitor;
   await hasText('.cm-content', 'Execução registrada', 'room code reaches the other session');
@@ -912,7 +989,7 @@ try {
     throw error;
   });
   context = primary;
-  await writeCode('exiba problema');
+  await writeCode('escreva problema');
   await key('\uE011');
   context = visitor;
   await hasText(inline, 'problema', 'the other participant sees the same source diagnostic');
@@ -926,7 +1003,7 @@ try {
   await click(eye);
   await hasText(guidance + ' code', 'var problema = 0', 'a second participant can open a hint for the shared source');
   context = primary;
-  await writeCode('exiba "Execução registrada"');
+  await writeCode('escreva "Execução registrada"');
   await clickText('Executar');
   await hasText('.ws-output', 'Execução registrada', 'shared execution still works');
   await click('summary[aria-label="Menu da sala"]');
@@ -937,7 +1014,7 @@ try {
   await hasText('dialog[open] .chat-messages', 'Mensagem que chegou', 'history reads chat during the room lifetime');
   await click('button[aria-label="Fechar Histórico da sala"]');
 
-  await writeCode('var mensagem: texto\nleia mensagem\nexiba mensagem');
+  await writeCode('var mensagem: texto\nleia mensagem\nescreva mensagem');
   context = visitor;
   await hasText('.cm-content', 'leia mensagem', 'input program is synchronized');
   context = primary;
@@ -947,8 +1024,7 @@ try {
   await clickText('Console', lookup('.room-workspace-execution'));
   await hasText('.room-workspace-execution .execution-status', 'Aguardando entrada', 'the console highlights the pending input');
   assert.equal(await evaluate('Array.from(document.querySelectorAll(".room-workspace-execution [role=tab]")).some(tab=>tab.textContent==="Participantes")'), false);
-  assert.equal(await evaluate('document.querySelectorAll(".room-workspace-execution textarea").length'), 0);
-  await clickText('Fornecer entrada', lookup('.room-workspace-execution'));
+  await waitFor('.room-workspace-execution .execution-continue textarea', 'a participant can reply in the shared console');
   await viewport(390, 844);
   await settledLayout();
   const consoleInput = '.room-workspace-execution .execution-continue textarea';
@@ -961,9 +1037,16 @@ try {
   await viewport(1024, 760);
   await settledLayout();
   await field(consoleInput, 'Resposta do participante');
-  await clickText('Enviar e executar');
+  await evaluate('(() => { const field = ' + lookup(consoleInput) + ';field.focus();field.setSelectionRange(field.value.length, field.value.length);return true; })()');
+  await send('input.performActions', { context, actions: [{ type: 'key', id: 'keyboard', actions: [
+    { type: 'keyDown', value: '\uE008' }, { type: 'keyDown', value: '\uE007' },
+    { type: 'keyUp', value: '\uE007' }, { type: 'keyUp', value: '\uE008' },
+  ] }] });
+  assert.equal(await evaluate(lookup(consoleInput) + '.value'), 'Resposta do participante\n', 'Shift+Enter adds a line to a text input');
+  await key('!');
+  await key('\uE007');
   context = primary;
-  await hasText('.room-workspace-execution .ws-output', 'Resposta do participante', 'the API accepted the reply and shared the new result');
+  await hasText('.room-workspace-execution .ws-output', 'Resposta do participante\n!', 'Enter sends the exact multiline text to the shared leia');
 
   await click('summary[aria-label="Menu da sala"]');
   await clickText('Encerrar sala', lookup('.room-options'));
