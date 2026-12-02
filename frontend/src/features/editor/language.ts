@@ -1,8 +1,9 @@
 import { indentService, indentUnit, StreamLanguage, type StreamParser } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 
-const blockCommands = new Set(['se', 'senao', 'para', 'enquanto', 'repita']);
-const keywords = new Set([...blockCommands, 'var', 'em', 'pare', 'leia', 'exiba', 'e', 'ou', 'nao']);
+const blockCommands = new Set(['se', 'senao', 'para', 'enquanto', 'repita', 'escolha', 'caso', 'outro', 'funcao']);
+const keywords = new Set([...blockCommands, 'var', 'em', 'pare', 'leia', 'escreva', 'retorne', 'como', 'e', 'ou', 'nao']);
+const measures = new Set(['tamanho', 'linhas', 'colunas']);
 const types = new Set(['numero', 'texto', 'logico']);
 type State = { string: boolean; interpolation: boolean };
 // Highlighting only. Syntax and semantics are always validated by Caminho.
@@ -24,9 +25,10 @@ export const caminhoParser: StreamParser<State> = {
     if (stream.match(/^\d+(?:\.\d+)?/)) return 'number';
     if (stream.match(/^[\p{L}_][\p{L}\p{N}_]*/u)) {
       const word = stream.current();
+      if (measures.has(word) && stream.match(/^\s*\(/, false)) return 'variableName.standard';
       return keywords.has(word) ? 'keyword' : types.has(word) ? 'typeName' : ['verdadeiro', 'falso'].includes(word) ? 'bool' : 'variableName';
     }
-    if (stream.match(/^(?:>=|<=|==|!=|\.\.|[+*/=<>():-])/)) return 'operator';
+    if (stream.match(/^(?:>=|<=|==|!=|\.\.|[+*/=<>():,{}\[\]-])/)) return 'operator';
     stream.next(); return null;
   },
   languageData: { commentTokens: { line: '#' } },
