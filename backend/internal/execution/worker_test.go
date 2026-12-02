@@ -19,7 +19,7 @@ import (
 func TestJobPreservesOutputAndEventEncoding(t *testing.T) {
 	var output bytes.Buffer
 	service := NewService(func(event caminho.Event) (any, error) { return event.Category, nil })
-	if err := RunJob(strings.NewReader(`{"source":"exiba 2 + 3"}`), &output, service); err != nil {
+	if err := RunJob(strings.NewReader(`{"source":"escreva 2 + 3"}`), &output, service); err != nil {
 		t.Fatal(err)
 	}
 	var result jobResult
@@ -34,7 +34,7 @@ func TestJobPreservesOutputAndEventEncoding(t *testing.T) {
 func TestJobPreservesDecisionObservations(t *testing.T) {
 	var output bytes.Buffer
 	service := NewService(func(event caminho.Event) (any, error) { return event.Category, nil })
-	source := `{"source":"se 2 > 1:\n    exiba 1\nsenao:\n    exiba 0"}`
+	source := `{"source":"se 2 > 1:\n    escreva 1\nsenao:\n    escreva 0"}`
 	if err := RunJob(strings.NewReader(source), &output, service); err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestJobPreservesDecisionObservations(t *testing.T) {
 
 func TestExecutionRecoveryDoesNotExposePanicValue(t *testing.T) {
 	service := NewService(func(event caminho.Event) (any, error) { panic("internal test marker") })
-	result := service.Execute(t.Context(), "exiba 1", nil)
+	result := service.Execute(t.Context(), "escreva 1", nil)
 	if ClassifyError(result.Language) != ErrorExecution || result.Language.Succeeded() ||
 		strings.Contains(result.Language.Err.Error(), "internal test marker") {
 		t.Fatalf("unexpected result: %+v", result)
@@ -69,7 +69,7 @@ func TestWorkerReleasesSlotAfterChildStops(t *testing.T) {
 	budget := NewBudget(1)
 	handler := NewWorker(child, budget)
 	request := func(ctx context.Context) *http.Request {
-		return httptest.NewRequest(http.MethodPost, "/execute", strings.NewReader(`{"source":"exiba 1"}`)).WithContext(ctx)
+		return httptest.NewRequest(http.MethodPost, "/execute", strings.NewReader(`{"source":"escreva 1"}`)).WithContext(ctx)
 	}
 	first := httptest.NewRecorder()
 	done := make(chan struct{})
