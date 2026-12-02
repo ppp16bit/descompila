@@ -26,9 +26,9 @@ test('seleção e borracha localizam linhas completas, formas e texto; movimenta
 test('diagnósticos agrupam todas as etapas e não mostram posições antigas após edição',async()=>{
  const {createElement}=await import('react');const {renderToStaticMarkup}=await import('react-dom/server');
  const {ExecutionPanel}=await import('../src/features/execution/ExecutionPanel');
- const result={output:'parcial',lexicalDiagnostics:[{message:'Erro léxico',line:1,column:2}],syntacticDiagnostics:[{message:'Erro sintático',line:2,column:3}],semanticDiagnostics:[{message:'Erro semântico',line:3,column:4}],runtimeDiagnostics:[{message:'Erro de execução',line:4,column:5,hint:{code:'division_by_zero',message:'Confira o divisor',example:'exiba 10 / 2'}}],events:[],started:true,succeeded:false,cancelled:false,inputsConsumed:0,inputsRemaining:0};
- const props={state:{phase:'finished' as const,result,snapshot:{source:'exiba 1',inputs:[]},message:''},inputs:[],onInputs:()=>{},nextID:()=>1,tab:'Diagnósticos' as const,setTab:()=>{},locate:()=>{},close:()=>{},cancel:()=>{}};
+ const result={output:'parcial',lexicalDiagnostics:[{message:'Erro léxico',line:1,column:2}],syntacticDiagnostics:[{message:'Erro sintático',line:2,column:3}],semanticDiagnostics:[{message:'Erro semântico',line:3,column:4}],runtimeDiagnostics:[{message:'Erro de execução',line:4,column:5,hint:{code:'division_by_zero',message:'Confira o divisor',example:'escreva 10 / 2'}}],events:[],started:true,succeeded:false,cancelled:false,inputsConsumed:0,inputsRemaining:0};
+ const props={state:{phase:'finished' as const,result,snapshot:{source:'escreva 1',inputs:[]},message:''},inputs:[],onInputs:()=>{},nextID:()=>1,tab:'Diagnósticos' as const,setTab:()=>{},locate:()=>{},close:()=>{},cancel:()=>{}};
  const html=renderToStaticMarkup(createElement(ExecutionPanel,props));for(const diagnostic of [...result.lexicalDiagnostics,...result.syntacticDiagnostics,...result.semanticDiagnostics,...result.runtimeDiagnostics]){expect(html).toContain(diagnostic.message);expect(html).toContain(`Linha ${diagnostic.line}, coluna ${diagnostic.column}`);}
- expect(html).toContain('Como resolver');expect(html).toContain('Confira o divisor');expect(html).toContain('exiba 10 / 2');
+ expect(html).toContain('Como resolver');expect(html).toContain('Confira o divisor');expect(html).toContain('escreva 10 / 2');
  const stale=renderToStaticMarkup(createElement(ExecutionPanel,{...props,positionsAvailable:false}));expect(stale).toContain('O código foi editado');expect(stale).not.toContain('ws-diagnostic-group');
 });
