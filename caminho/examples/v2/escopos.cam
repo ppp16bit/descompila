@@ -3,7 +3,7 @@ var total = 0
 
 enquanto total < 2:
     var local = total + 1
-    exiba "local = $local"
+    escreva "local = $local"
     total = total + 1
 
-exiba "total = $total"
+escreva "total = $total"
