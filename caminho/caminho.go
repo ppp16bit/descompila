@@ -37,6 +37,10 @@ type (
 	LoopExitEventData          = language.LoopExitEventData
 	OperationEventData         = language.OperationEventData
 	ShortCircuitEventData      = language.ShortCircuitEventData
+	ElementEventData           = language.ElementEventData
+	ChoiceEventData            = language.ChoiceEventData
+	FunctionEventData          = language.FunctionEventData
+	ArgumentEventData          = language.ArgumentEventData
 	OutputEventData            = language.OutputEventData
 	FailureEventData           = language.FailureEventData
 )
@@ -58,6 +62,11 @@ const (
 	EventUnaryOperation    = language.EventUnaryOperation
 	EventBinaryOperation   = language.EventBinaryOperation
 	EventShortCircuit      = language.EventShortCircuit
+	EventElementRead       = language.EventElementRead
+	EventElementWrite      = language.EventElementWrite
+	EventChoice            = language.EventChoice
+	EventFunctionCall      = language.EventFunctionCall
+	EventFunctionReturn    = language.EventFunctionReturn
 	EventOutput            = language.EventOutput
 	EventRuntimeError      = language.EventRuntimeError
 	EventCancelled         = language.EventCancelled
