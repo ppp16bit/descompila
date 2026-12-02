@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -23,8 +24,47 @@ func eventData(t *testing.T, raw json.RawMessage) map[string]any {
 	return data
 }
 
+func TestCollectionChoiceAndFunctionEventContract(t *testing.T) {
+	program := `funcao dobro(numero: n) como numero:
+    retorne n * 2
+var grade[1][2]: numero
+grade[0][1] = 3
+enquanto verdadeiro:
+    escolha grade[0][1]:
+        caso 3:
+            escreva dobro(3)
+            pare`
+	status, result := source(t, program, nil)
+	if status != 200 || !result.Succeeded || result.Output != "6\n" {
+		t.Fatalf("status=%d result=%+v", status, result)
+	}
+	three := map[string]any{"type": "numero", "value": float64(3)}
+	cell := map[string]any{"name": "grade", "indices": []any{float64(0), float64(1)}, "value": three}
+	want := map[string]map[string]any{
+		"element_write":   cell,
+		"element_read":    cell,
+		"choice":          {"branch": "caso", "selector": three},
+		"function_call":   {"name": "dobro", "arguments": []any{map[string]any{"name": "n", "value": three}}},
+		"function_return": {"name": "dobro", "result": map[string]any{"type": "numero", "value": float64(6)}},
+		"loop_break":      {"loop": "enquanto", "loopLine": float64(5), "iteration": float64(1)},
+	}
+	for _, e := range result.Events {
+		expected, ok := want[e.Category]
+		if !ok {
+			continue
+		}
+		if got := eventData(t, e.Data); !reflect.DeepEqual(got, expected) {
+			t.Fatalf("%s: got %v, want %v", e.Category, got, expected)
+		}
+		delete(want, e.Category)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing events: %v", want)
+	}
+}
+
 func TestDescendingForEventContract(t *testing.T) {
-	status, result := source(t, "para i em 5..1:\n    exiba i\n", nil)
+	status, result := source(t, "para i em 5..1:\n    escreva i\n", nil)
 	if status != 200 || !result.Succeeded || result.Output != "5\n4\n3\n2\n1\n" {
 		t.Fatalf("status=%d result=%+v", status, result)
 	}
@@ -74,7 +114,7 @@ func TestDescendingForEventContract(t *testing.T) {
 }
 
 func TestDecisionAssignmentOperationAndFailureEvents(t *testing.T) {
-	status, result := source(t, "var x = 2\nx = 3\nse x > 2:\n    exiba x\n", nil)
+	status, result := source(t, "var x = 2\nx = 3\nse x > 2:\n    escreva x\n", nil)
 	if status != 200 || !result.Succeeded || result.Output != "3\n" {
 		t.Fatalf("status=%d result=%+v", status, result)
 	}
@@ -103,7 +143,7 @@ func TestDecisionAssignmentOperationAndFailureEvents(t *testing.T) {
 		}
 	}
 
-	status, failure := source(t, "exiba 1 / 0\n", nil)
+	status, failure := source(t, "escreva 1 / 0\n", nil)
 	if status != 200 || len(failure.RuntimeDiagnostics) != 1 {
 		t.Fatalf("status=%d failure=%+v", status, failure)
 	}
