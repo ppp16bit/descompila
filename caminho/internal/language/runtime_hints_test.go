@@ -10,10 +10,10 @@ func TestRuntimeErrorsOfferRelevantGuidance(t *testing.T) {
 	for _, test := range []struct {
 		name, source, input, code string
 	}{
-		{"division", "exiba 10 / 0", "", "division_by_zero"},
+		{"division", "escreva 10 / 0", "", "division_by_zero"},
 		{"number input", "var idade: numero\nleia idade", "dez", "invalid_number_input"},
 		{"logical input", "var resposta: logico\nleia resposta", "sim", "invalid_logical_input"},
-		{"fractional interval", "para i em 1..2.5:\n    exiba i", "", "fractional_for_bound"},
+		{"fractional interval", "para i em 1..2.5:\n    escreva i", "", "fractional_for_bound"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			result := Run(context.Background(), test.source, Host{Read: func(context.Context, InputRequest) (string, error) {
