@@ -1,6 +1,10 @@
 package httpapi
 
-import "github.com/ppp16bit/descompila/backend/internal/execution"
+import (
+	"slices"
+
+	"github.com/ppp16bit/descompila/backend/internal/execution"
+)
 
 var _ execution.EventCloner = eventDTO{}
 
@@ -33,6 +37,7 @@ func (event eventDTO) CloneExecutionEvent() (any, error) {
 		loopConditionData, loopBreakData, loopExitData, failureData:
 		// Only strings, numbers, bools and enum values; the envelope is a value.
 	case declarationData:
+		data.Dimensions = slices.Clone(data.Dimensions)
 		data.Value, err = cloneOptionalValue(data.Value)
 		event.Data = data
 	case assignmentData:
@@ -78,6 +83,23 @@ func (event eventDTO) CloneExecutionEvent() (any, error) {
 		if err == nil {
 			data.Result, err = cloneValue(data.Result)
 		}
+		event.Data = data
+	case elementData:
+		data.Indices = slices.Clone(data.Indices)
+		data.Value, err = cloneValue(data.Value)
+		event.Data = data
+	case choiceData:
+		data.Selector, err = cloneValue(data.Selector)
+		event.Data = data
+	case functionData:
+		data.Arguments = slices.Clone(data.Arguments)
+		for k, arg := range data.Arguments {
+			data.Arguments[k].Value, err = cloneValue(arg.Value)
+			if err != nil {
+				return nil, err
+			}
+		}
+		data.Result, err = cloneOptionalValue(data.Result)
 		event.Data = data
 	case outputData:
 		data.Value, err = cloneValue(data.Value)
