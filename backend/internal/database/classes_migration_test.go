@@ -30,7 +30,7 @@ func TestMigration007PreservesGlobalCatalogAndDoesNotGrantTeachingByProfile(t *t
 		`INSERT INTO user_sessions VALUES ('hash','u',1,2)`,
 		`INSERT INTO challenges VALUES ('c','Título','Descrição','','active','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
 		`INSERT INTO challenge_test_cases VALUES ('c',0,'["5"]','10\n')`,
-		`INSERT INTO attempts VALUES ('a','c','exiba 10','{"ID":"c","Title":"Título"}','completed','[]',1,1,'','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','u','Ana')`,
+		`INSERT INTO attempts VALUES ('a','c','escreva 10','{"ID":"c","Title":"Título"}','completed','[]',1,1,'','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','u','Ana')`,
 		`INSERT INTO attempt_reviews VALUES ('a','Ana','Original','approved','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','u')`,
 	} {
 		if _, err := old.Exec(statement); err != nil {
