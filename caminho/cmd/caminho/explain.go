@@ -18,6 +18,9 @@ func explainEvent(event language.Event) (string, error) {
 		if event.Declaration == nil {
 			return "", nil
 		}
+		if d := event.Declaration; len(d.Dimensions) > 0 {
+			return fmt.Sprintf("%sColeção %s criada com dimensões %v e elementos do tipo %s.", prefix, d.Name, d.Dimensions, d.Type), nil
+		}
 		if !event.Declaration.Initialized || event.Declaration.Value == nil {
 			return fmt.Sprintf("%sA variável %q foi declarada como %s, sem valor.", prefix, event.Declaration.Name, event.Declaration.Type), nil
 		}
@@ -140,12 +143,70 @@ func explainEvent(event language.Event) (string, error) {
 		if event.LoopBreak == nil {
 			return "", nil
 		}
-		return fmt.Sprintf("%spare interrompeu a iteração %d de %s.", prefix, event.LoopBreak.Iteration, event.LoopBreak.Loop), nil
+		return fmt.Sprintf("%spare interrompeu a iteração %d de %s (linha %d).", prefix, event.LoopBreak.Iteration, event.LoopBreak.Loop, event.LoopBreak.LoopPosition.Line), nil
 	case language.EventLoopExit:
 		if event.LoopExit == nil {
 			return "", nil
 		}
 		return fmt.Sprintf("%sO laço %s terminou por %s após %d iteração(ões).", prefix, event.LoopExit.Loop, loopExitReason(event.LoopExit.Reason), event.LoopExit.Iterations), nil
+	case language.EventElementRead, language.EventElementWrite:
+		d := event.Element
+		if d == nil {
+			return "", nil
+		}
+		name := d.Name
+		for _, n := range d.Indices {
+			name += fmt.Sprintf("[%d]", n)
+		}
+		v, err := formatValue(d.Value)
+		if err != nil {
+			return "", err
+		}
+		if event.Category == language.EventElementWrite {
+			return fmt.Sprintf("%s%s recebeu %s.", prefix, name, v), nil
+		}
+		return fmt.Sprintf("%sConsulta de %s encontrou %s.", prefix, name, v), nil
+	case language.EventChoice:
+		d := event.Choice
+		if d == nil {
+			return "", nil
+		}
+		v, err := formatValue(d.Selector)
+		if err != nil {
+			return "", err
+		}
+		switch d.Branch {
+		case "caso":
+			return fmt.Sprintf("%sO caso %s foi escolhido.", prefix, v), nil
+		case "outro":
+			return fmt.Sprintf("%sO valor %s seguiu pelo bloco outro.", prefix, v), nil
+		default:
+			return fmt.Sprintf("%sNenhum caso correspondeu a %s.", prefix, v), nil
+		}
+	case language.EventFunctionCall, language.EventFunctionReturn:
+		d := event.Function
+		if d == nil {
+			return "", nil
+		}
+		if event.Category == language.EventFunctionCall {
+			args := make([]string, len(d.Arguments))
+			for k, arg := range d.Arguments {
+				v, err := formatValue(arg.Value)
+				if err != nil {
+					return "", err
+				}
+				args[k] = arg.Name + " = " + v
+			}
+			return fmt.Sprintf("%sChamada de %s(%s).", prefix, d.Name, strings.Join(args, ", ")), nil
+		}
+		if d.Result == nil {
+			return fmt.Sprintf("%sA tarefa %s terminou.", prefix, d.Name), nil
+		}
+		v, err := formatValue(*d.Result)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("%sA função %s devolveu %s.", prefix, d.Name, v), nil
 	case language.EventOutput:
 		return prefix + "Saída do programa concluída.", nil
 	case language.EventRuntimeError, language.EventCancelled:
