@@ -51,7 +51,7 @@ func TestAnalyzeDoesNotTraversePartialInvalidAST(t *testing.T) {
 }
 
 func TestAnalyzeAcceptsValidSyntaxWithSemanticError(t *testing.T) {
-	program := mustParseSource(t, "var idade: numero\nexiba idade")
+	program := mustParseSource(t, "var idade: numero\nescreva idade")
 	diagnostics := Analyze(program)
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "idade" ainda não foi inicializada`)
 	if !program.Valid {
@@ -60,14 +60,14 @@ func TestAnalyzeAcceptsValidSyntaxWithSemanticError(t *testing.T) {
 }
 
 func TestAnalyzeAcceptsValidProgramWithoutDiagnostics(t *testing.T) {
-	program := mustParseSource(t, "var idade = 10\nexiba idade")
+	program := mustParseSource(t, "var idade = 10\nescreva idade")
 	if diagnostics := Analyze(program); len(diagnostics) != 0 {
 		t.Fatalf("unexpected semantic diagnostics: %#v", diagnostics)
 	}
 }
 
 func TestSemanticPipelineAnalyzesApprovedProgram(t *testing.T) {
-	result := runSemanticPipelineForTest("var idade = 10\nexiba idade")
+	result := runSemanticPipelineForTest("var idade = 10\nescreva idade")
 	if len(result.lexicalDiagnostics) != 0 || len(result.syntacticDiagnostics) != 0 {
 		t.Fatalf("unexpected earlier diagnostics: lexical=%#v syntactic=%#v", result.lexicalDiagnostics, result.syntacticDiagnostics)
 	}
@@ -80,13 +80,13 @@ func TestSemanticPipelineAnalyzesApprovedProgram(t *testing.T) {
 }
 
 func TestSemanticPipelineStopsAfterLexicalDiagnostics(t *testing.T) {
-	result := runSemanticPipelineForTest("exiba ausente @")
+	result := runSemanticPipelineForTest("escreva ausente @")
 	if len(result.lexicalDiagnostics) != 1 {
 		t.Fatalf("lexical diagnostic count = %d, want 1: %#v", len(result.lexicalDiagnostics), result.lexicalDiagnostics)
 	}
 	if !strings.Contains(result.lexicalDiagnostics[0].Message, "não é reconhecido") ||
 		result.lexicalDiagnostics[0].Line != 1 ||
-		result.lexicalDiagnostics[0].Column != 15 {
+		result.lexicalDiagnostics[0].Column != 17 {
 		t.Fatalf("lexical diagnostic was not preserved: %#v", result.lexicalDiagnostics[0])
 	}
 	if result.program == nil || !result.program.Valid || len(result.syntacticDiagnostics) != 0 {
@@ -98,7 +98,7 @@ func TestSemanticPipelineStopsAfterLexicalDiagnostics(t *testing.T) {
 }
 
 func TestSemanticPipelineStopsAfterSyntacticDiagnostics(t *testing.T) {
-	result := runSemanticPipelineForTest("exiba\nexiba ausente")
+	result := runSemanticPipelineForTest("escreva\nescreva ausente")
 	if len(result.lexicalDiagnostics) != 0 {
 		t.Fatalf("unexpected lexical diagnostics: %#v", result.lexicalDiagnostics)
 	}
@@ -114,7 +114,7 @@ func TestSemanticPipelineStopsAfterSyntacticDiagnostics(t *testing.T) {
 }
 
 func TestSemanticPipelineStopsAfterMalformedInterpolation(t *testing.T) {
-	result := runSemanticPipelineForTest(`exiba "${}"` + "\nexiba ausente")
+	result := runSemanticPipelineForTest(`escreva "${}"` + "\nescreva ausente")
 	if len(result.lexicalDiagnostics) != 0 {
 		t.Fatalf("unexpected lexical diagnostics: %#v", result.lexicalDiagnostics)
 	}
@@ -130,7 +130,7 @@ func TestSemanticPipelineStopsAfterMalformedInterpolation(t *testing.T) {
 }
 
 func TestAnalyzePreservesValidProgramAndAST(t *testing.T) {
-	source := "var idade: numero\nexiba idade"
+	source := "var idade: numero\nescreva idade"
 	program := mustParseSource(t, source)
 	want := mustParseSource(t, source)
 
@@ -146,7 +146,7 @@ func TestAnalyzePreservesValidProgramAndAST(t *testing.T) {
 }
 
 func TestAnalyzeIsRepeatableForValidAST(t *testing.T) {
-	program := mustParseSource(t, "var idade: numero\nexiba idade\nexiba ausente")
+	program := mustParseSource(t, "var idade: numero\nescreva idade\nescreva ausente")
 	first := Analyze(program)
 	second := Analyze(program)
 
@@ -159,7 +159,7 @@ func TestAnalyzeIsRepeatableForValidAST(t *testing.T) {
 }
 
 func TestSemanticAcceptsTypedDeclarationWithCompatibleValue(t *testing.T) {
-	assertNoSemanticDiagnostics(t, "var idade: numero = 10\nexiba idade")
+	assertNoSemanticDiagnostics(t, "var idade: numero = 10\nescreva idade")
 }
 
 func TestSemanticRejectsTypedDeclarationWithIncompatibleValue(t *testing.T) {
@@ -173,9 +173,9 @@ func TestSemanticInfersTypesFromInitializers(t *testing.T) {
 		"var idade = 10",
 		`var nome = "Ana"`,
 		"var aprovado = verdadeiro",
-		"exiba idade + 1",
-		"exiba nome == \"Ana\"",
-		"exiba aprovado e verdadeiro",
+		"escreva idade + 1",
+		"escreva nome == \"Ana\"",
+		"escreva aprovado e verdadeiro",
 	}, "\n"))
 }
 
@@ -189,7 +189,7 @@ func TestSemanticKeepsInvalidDeclarationInvalidAfterAssignments(t *testing.T) {
 		"var valor",
 		"valor = 10",
 		`valor = "dez"`,
-		"exiba valor",
+		"escreva valor",
 	}, "\n"))
 	analyzer := &semanticAnalyzer{symbols: newSymbolTable()}
 	analyzer.analyzeStatements(program.Statements, newInitializationState(), true)
@@ -217,8 +217,8 @@ func TestSemanticPropagatesInvalidInitializersWithoutCascades(t *testing.T) {
 			source: strings.Join([]string{
 				"var origem",
 				"var derivada = origem",
-				"exiba derivada",
-				"exiba derivada",
+				"escreva derivada",
+				"escreva derivada",
 			}, "\n"),
 			message:    "precisa declarar um tipo",
 			symbolName: "derivada",
@@ -227,8 +227,8 @@ func TestSemanticPropagatesInvalidInitializersWithoutCascades(t *testing.T) {
 			name: "undeclared reference",
 			source: strings.Join([]string{
 				"var derivada = ausente",
-				"exiba derivada",
-				"exiba derivada",
+				"escreva derivada",
+				"escreva derivada",
 			}, "\n"),
 			message:    `variável "ausente" não foi declarada`,
 			symbolName: "derivada",
@@ -237,8 +237,8 @@ func TestSemanticPropagatesInvalidInitializersWithoutCascades(t *testing.T) {
 			name: "incompatible operation",
 			source: strings.Join([]string{
 				`var derivada = "texto" + 1`,
-				"exiba derivada",
-				"exiba derivada",
+				"escreva derivada",
+				"escreva derivada",
 			}, "\n"),
 			message:    `operador "+" precisa de operandos do tipo numero`,
 			symbolName: "derivada",
@@ -248,8 +248,8 @@ func TestSemanticPropagatesInvalidInitializersWithoutCascades(t *testing.T) {
 			source: strings.Join([]string{
 				"var origem",
 				`var derivada = "$origem"`,
-				"exiba derivada",
-				"exiba derivada",
+				"escreva derivada",
+				"escreva derivada",
 			}, "\n"),
 			message:    "precisa declarar um tipo",
 			symbolName: "derivada",
@@ -260,8 +260,8 @@ func TestSemanticPropagatesInvalidInitializersWithoutCascades(t *testing.T) {
 			source: strings.Join([]string{
 				"var origem",
 				`var derivada = "${origem}"`,
-				"exiba derivada",
-				"exiba derivada",
+				"escreva derivada",
+				"escreva derivada",
 			}, "\n"),
 			message:    "precisa declarar um tipo",
 			symbolName: "derivada",
@@ -292,8 +292,8 @@ func TestSemanticPropagatesInvalidInitializersTransitively(t *testing.T) {
 		"var origem",
 		"var intermediaria = origem",
 		"var derivada = intermediaria",
-		"exiba derivada",
-		"exiba derivada",
+		"escreva derivada",
+		"escreva derivada",
 	}, "\n"))
 	analyzer := &semanticAnalyzer{symbols: newSymbolTable()}
 	analyzer.analyzeStatements(program.Statements, newInitializationState(), true)
@@ -312,7 +312,7 @@ func TestSemanticKeepsIndependentErrorsInInvalidInitializers(t *testing.T) {
 		diagnostics := analyzeSourceForTest(t, strings.Join([]string{
 			"var origem",
 			"var derivada = origem + ausente",
-			"exiba derivada",
+			"escreva derivada",
 		}, "\n"))
 		requireSemanticDiagnosticsExactly(t, diagnostics,
 			"precisa declarar um tipo",
@@ -324,7 +324,7 @@ func TestSemanticKeepsIndependentErrorsInInvalidInitializers(t *testing.T) {
 		diagnostics := analyzeSourceForTest(t, strings.Join([]string{
 			"var origem",
 			`var derivada = "$origem $ausente ${origem + outra}"`,
-			"exiba derivada",
+			"escreva derivada",
 		}, "\n"))
 		requireSemanticDiagnosticsExactly(t, diagnostics,
 			"precisa declarar um tipo",
@@ -339,8 +339,8 @@ func TestSemanticPreservesDeclaredTypeOnInvalidInitializer(t *testing.T) {
 		program := mustParseSource(t, strings.Join([]string{
 			"var valor: numero = ausente",
 			"valor = 10",
-			"exiba valor",
-			"exiba valor",
+			"escreva valor",
+			"escreva valor",
 		}, "\n"))
 		analyzer := &semanticAnalyzer{symbols: newSymbolTable()}
 		analyzer.analyzeStatements(program.Statements, newInitializationState(), true)
@@ -355,8 +355,8 @@ func TestSemanticPreservesDeclaredTypeOnInvalidInitializer(t *testing.T) {
 	t.Run("type mismatch compromises declaration", func(t *testing.T) {
 		diagnostics := analyzeSourceForTest(t, strings.Join([]string{
 			`var valor: numero = "texto"`,
-			"exiba valor",
-			"exiba valor",
+			"escreva valor",
+			"escreva valor",
 		}, "\n"))
 		requireSingleSemanticDiagnosticContaining(t, diagnostics, "recebeu um valor do tipo texto")
 	})
@@ -365,7 +365,7 @@ func TestSemanticPreservesDeclaredTypeOnInvalidInitializer(t *testing.T) {
 		diagnostics := analyzeSourceForTest(t, strings.Join([]string{
 			"var origem",
 			`var valor: numero = "$origem"`,
-			"exiba valor",
+			"escreva valor",
 		}, "\n"))
 		requireSemanticDiagnosticsExactly(t, diagnostics,
 			"precisa declarar um tipo",
@@ -390,19 +390,19 @@ func TestSemanticChecksKnownTypesOfInvalidExpressions(t *testing.T) {
 		name, declaredType, use, message string
 		line, column                     int
 	}{
-		{"binary left", "texto", "exiba valor + 1", `operador "+" precisa de operandos do tipo numero`, 2, 13},
-		{"binary right", "texto", "exiba 1 + valor", `operador "+" precisa de operandos do tipo numero`, 2, 9},
-		{"unary", "texto", "exiba -valor", `operador "-" precisa de um operando do tipo numero`, 2, 7},
-		{"logical unary", "texto", "exiba nao valor", `operador "nao" precisa de um operando do tipo logico`, 2, 7},
-		{"logical binary", "texto", "exiba valor e verdadeiro", `operador "e" precisa de operandos do tipo logico`, 2, 13},
-		{"comparison", "texto", "exiba valor < 1", `operador "<" precisa de operandos do tipo numero`, 2, 13},
-		{"equality", "texto", "exiba valor == 1", "valores do mesmo tipo", 2, 13},
-		{"condition", "texto", "se valor:\n    exiba 1", "precisa ser do tipo logico", 2, 4},
-		{"nested compatible operation in condition", "numero", "se -(valor + 1):\n    exiba 1", "precisa ser do tipo logico", 2, 4},
-		{"range bound", "texto", "para i em valor..2:\n    exiba i", "precisa ser do tipo numero", 2, 11},
-		{"interpolated binary", "texto", `exiba "${valor + 1}"`, `operador "+" precisa de operandos do tipo numero`, 2, 16},
-		{"interpolated unary", "texto", `exiba "${-valor}"`, `operador "-" precisa de um operando do tipo numero`, 2, 10},
-		{"invalid string condition", "texto", `se "$valor":` + "\n    exiba 1", "precisa ser do tipo logico", 2, 4},
+		{"binary left", "texto", "escreva valor + 1", `operador "+" precisa de operandos do tipo numero`, 2, 15},
+		{"binary right", "texto", "escreva 1 + valor", `operador "+" precisa de operandos do tipo numero`, 2, 11},
+		{"unary", "texto", "escreva -valor", `operador "-" precisa de um operando do tipo numero`, 2, 9},
+		{"logical unary", "texto", "escreva nao valor", `operador "nao" precisa de um operando do tipo logico`, 2, 9},
+		{"logical binary", "texto", "escreva valor e verdadeiro", `operador "e" precisa de operandos do tipo logico`, 2, 15},
+		{"comparison", "texto", "escreva valor < 1", `operador "<" precisa de operandos do tipo numero`, 2, 15},
+		{"equality", "texto", "escreva valor == 1", "valores do mesmo tipo", 2, 15},
+		{"condition", "texto", "se valor:\n    escreva 1", "precisa ser do tipo logico", 2, 4},
+		{"nested compatible operation in condition", "numero", "se -(valor + 1):\n    escreva 1", "precisa ser do tipo logico", 2, 4},
+		{"range bound", "texto", "para i em valor..2:\n    escreva i", "precisa ser do tipo numero", 2, 11},
+		{"interpolated binary", "texto", `escreva "${valor + 1}"`, `operador "+" precisa de operandos do tipo numero`, 2, 18},
+		{"interpolated unary", "texto", `escreva "${-valor}"`, `operador "-" precisa de um operando do tipo numero`, 2, 12},
+		{"invalid string condition", "texto", `se "$valor":` + "\n    escreva 1", "precisa ser do tipo logico", 2, 4},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -439,8 +439,8 @@ func TestSemanticCompatibleKnownTypesDoNotRepairInvalidExpressions(t *testing.T)
 				"var valor: " + test.declaredType + " = ausente",
 				"var intermediaria = " + test.expression,
 				"var derivada = intermediaria",
-				"exiba derivada",
-				"exiba derivada",
+				"escreva derivada",
+				"escreva derivada",
 				"leia intermediaria",
 				"intermediaria = " + test.expression,
 			}, "\n"))
@@ -465,13 +465,13 @@ func TestSemanticKnownInvalidResultDoesNotInitializeAssignmentTarget(t *testing.
 		"var origem: numero = ausente",
 		"var destino: numero",
 		"destino = origem + 1",
-		"exiba destino",
+		"escreva destino",
 	}, "\n"))
 	requireSemanticDiagnosticsExactly(t, diagnostics,
 		`variável "ausente" não foi declarada`,
 		`variável "destino" ainda não foi inicializada`,
 	)
-	if diagnostics[0].Line != 1 || diagnostics[1].Line != 4 || diagnostics[1].Column != 7 {
+	if diagnostics[0].Line != 1 || diagnostics[1].Line != 4 || diagnostics[1].Column != 9 {
 		t.Fatalf("unexpected diagnostic origins: %#v", diagnostics)
 	}
 }
@@ -479,16 +479,16 @@ func TestSemanticKnownInvalidResultDoesNotInitializeAssignmentTarget(t *testing.
 func TestSemanticUninitializedExpressionPreservesKnownType(t *testing.T) {
 	diagnostics := analyzeSourceForTest(t, strings.Join([]string{
 		"var valor: texto",
-		"exiba valor + 1",
+		"escreva valor + 1",
 		"leia valor",
-		"exiba valor",
+		"escreva valor",
 	}, "\n"))
 	requireSemanticDiagnosticsExactly(t, diagnostics,
 		`variável "valor" ainda não foi inicializada`,
 		`operador "+" precisa de operandos do tipo numero`,
 	)
-	if diagnostics[0].Line != 2 || diagnostics[0].Column != 7 ||
-		diagnostics[1].Line != 2 || diagnostics[1].Column != 13 {
+	if diagnostics[0].Line != 2 || diagnostics[0].Column != 9 ||
+		diagnostics[1].Line != 2 || diagnostics[1].Column != 15 {
 		t.Fatalf("unexpected diagnostic origins: %#v", diagnostics)
 	}
 }
@@ -496,12 +496,12 @@ func TestSemanticUninitializedExpressionPreservesKnownType(t *testing.T) {
 func TestSemanticUnknownTypesDoNotCauseSpeculativeMismatches(t *testing.T) {
 	diagnostics := analyzeSourceForTest(t, strings.Join([]string{
 		"var valor",
-		"exiba valor + 1",
-		"exiba -valor",
-		"exiba valor == 1",
+		"escreva valor + 1",
+		"escreva -valor",
+		"escreva valor == 1",
 		"se valor:",
-		"    exiba 1",
-		`exiba "${valor + 1} ${-valor}"`,
+		"    escreva 1",
+		`escreva "${valor + 1} ${-valor}"`,
 	}, "\n"))
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, "precisa declarar um tipo")
 	if diagnostics[0].Line != 1 || diagnostics[0].Column != 1 {
@@ -513,8 +513,8 @@ func TestSemanticKnownInvalidTypesPreserveIndependentReferences(t *testing.T) {
 	diagnostics := analyzeSourceForTest(t, strings.Join([]string{
 		"var valor: texto = ausente",
 		`var derivada = "${valor + 1} ${-valor} $outra ${valor + terceira}"`,
-		"exiba derivada",
-		"exiba derivada",
+		"escreva derivada",
+		"escreva derivada",
 	}, "\n"))
 	requireSemanticDiagnosticsExactly(t, diagnostics,
 		`variável "ausente" não foi declarada`,
@@ -543,7 +543,7 @@ func TestSemanticInvalidAssignmentStillDoesNotCompromiseValidDeclaration(t *test
 		"    valor = ausente",
 		"senao:",
 		"    valor = 10",
-		"exiba valor",
+		"escreva valor",
 	}, "\n"))
 	requireSemanticDiagnosticsExactly(t, diagnostics,
 		`variável "ausente" não foi declarada`,
@@ -552,7 +552,7 @@ func TestSemanticInvalidAssignmentStillDoesNotCompromiseValidDeclaration(t *test
 }
 
 func TestSemanticAcceptsCompatibleAssignmentAndInitializesVariable(t *testing.T) {
-	assertNoSemanticDiagnostics(t, "var idade: numero\nidade = 10\nexiba idade")
+	assertNoSemanticDiagnostics(t, "var idade: numero\nidade = 10\nescreva idade")
 }
 
 func TestSemanticRejectsIncompatibleAssignment(t *testing.T) {
@@ -561,12 +561,12 @@ func TestSemanticRejectsIncompatibleAssignment(t *testing.T) {
 }
 
 func TestSemanticRejectsUndeclaredVariableUse(t *testing.T) {
-	diagnostics := analyzeSourceForTest(t, "exiba idade")
+	diagnostics := analyzeSourceForTest(t, "escreva idade")
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "idade" não foi declarada`)
 }
 
 func TestSemanticRejectsUninitializedVariableUse(t *testing.T) {
-	diagnostics := analyzeSourceForTest(t, "var idade: numero\nexiba idade")
+	diagnostics := analyzeSourceForTest(t, "var idade: numero\nescreva idade")
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "idade" ainda não foi inicializada`)
 }
 
@@ -579,9 +579,9 @@ func TestSemanticUsesNestedScopes(t *testing.T) {
 	source := strings.Join([]string{
 		"var externa = 1",
 		"se verdadeiro:",
-		"    exiba externa",
+		"    escreva externa",
 		"    var interna = 2",
-		"exiba interna",
+		"escreva interna",
 	}, "\n")
 	diagnostics := analyzeSourceForTest(t, source)
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "interna" não foi declarada`)
@@ -592,9 +592,9 @@ func TestSemanticRepeatInitializationIsVisibleAfterNormalExit(t *testing.T) {
 		"var externa: numero",
 		"repita:",
 		"    externa = 1",
-		"    exiba externa",
+		"    escreva externa",
 		"enquanto externa < 2",
-		"exiba externa",
+		"escreva externa",
 	}, "\n"))
 }
 
@@ -617,7 +617,7 @@ func TestSemanticAllowsSameNameInIndependentSiblingBlocks(t *testing.T) {
 }
 
 func TestSemanticReadInitializesTypedVariable(t *testing.T) {
-	assertNoSemanticDiagnostics(t, "var idade: numero\nleia idade\nexiba idade")
+	assertNoSemanticDiagnostics(t, "var idade: numero\nleia idade\nescreva idade")
 }
 
 func TestSemanticRejectsReadWithoutKnownType(t *testing.T) {
@@ -635,33 +635,33 @@ func TestSemanticRejectsAssignmentAndReadOfUndeclaredVariables(t *testing.T) {
 }
 
 func TestSemanticChecksArithmeticOperators(t *testing.T) {
-	assertNoSemanticDiagnostics(t, "exiba +10 + 2 * 3 - 4 / 2")
+	assertNoSemanticDiagnostics(t, "escreva +10 + 2 * 3 - 4 / 2")
 
-	diagnostics := analyzeSourceForTest(t, `exiba "texto" + 1`)
+	diagnostics := analyzeSourceForTest(t, `escreva "texto" + 1`)
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `operador "+" precisa de operandos do tipo numero`)
 }
 
 func TestSemanticChecksLogicalOperators(t *testing.T) {
-	assertNoSemanticDiagnostics(t, "exiba verdadeiro e nao falso ou verdadeiro")
+	assertNoSemanticDiagnostics(t, "escreva verdadeiro e nao falso ou verdadeiro")
 
-	diagnostics := analyzeSourceForTest(t, "exiba 1 e verdadeiro")
+	diagnostics := analyzeSourceForTest(t, "escreva 1 e verdadeiro")
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `operador "e" precisa de operandos do tipo logico`)
 }
 
 func TestSemanticChecksComparisonOperators(t *testing.T) {
 	assertNoSemanticDiagnostics(t, strings.Join([]string{
-		"exiba 1 < 2",
-		"exiba 1 >= 2",
-		`exiba "a" == "b"`,
-		"exiba verdadeiro != falso",
+		"escreva 1 < 2",
+		"escreva 1 >= 2",
+		`escreva "a" == "b"`,
+		"escreva verdadeiro != falso",
 	}, "\n"))
 
 	t.Run("ordered comparison requires numbers", func(t *testing.T) {
-		diagnostics := analyzeSourceForTest(t, `exiba "a" < "b"`)
+		diagnostics := analyzeSourceForTest(t, `escreva "a" < "b"`)
 		requireSingleSemanticDiagnosticContaining(t, diagnostics, `operandos do tipo numero`)
 	})
 	t.Run("equality requires equal types", func(t *testing.T) {
-		diagnostics := analyzeSourceForTest(t, `exiba 1 == "1"`)
+		diagnostics := analyzeSourceForTest(t, `escreva 1 == "1"`)
 		requireSingleSemanticDiagnosticContaining(t, diagnostics, `valores do mesmo tipo`)
 	})
 }
@@ -669,11 +669,11 @@ func TestSemanticChecksComparisonOperators(t *testing.T) {
 func TestSemanticRejectsNonLogicalConditions(t *testing.T) {
 	source := strings.Join([]string{
 		"se 1:",
-		"    exiba 1",
+		"    escreva 1",
 		"enquanto \"texto\":",
 		"    pare",
 		"repita:",
-		"    exiba 1",
+		"    escreva 1",
 		"enquanto 2",
 	}, "\n")
 	diagnostics := analyzeSourceForTest(t, source)
@@ -688,7 +688,7 @@ func TestSemanticRejectsNonLogicalConditions(t *testing.T) {
 func TestSemanticRejectsInvalidForBounds(t *testing.T) {
 	source := strings.Join([]string{
 		`para i em "inicio"..verdadeiro:`,
-		"    exiba i",
+		"    escreva i",
 	}, "\n")
 	diagnostics := analyzeSourceForTest(t, source)
 	if len(diagnostics) != 2 {
@@ -702,8 +702,8 @@ func TestSemanticHandlesForIteratorScopeAndType(t *testing.T) {
 	t.Run("new iterator is local and initialized", func(t *testing.T) {
 		source := strings.Join([]string{
 			"para i em 1..2:",
-			"    exiba i",
-			"exiba i",
+			"    escreva i",
+			"escreva i",
 		}, "\n")
 		diagnostics := analyzeSourceForTest(t, source)
 		requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "i" não foi declarada`)
@@ -713,8 +713,8 @@ func TestSemanticHandlesForIteratorScopeAndType(t *testing.T) {
 		diagnostics := analyzeSourceForTest(t, strings.Join([]string{
 			"var i: numero",
 			"para i em 1..2:",
-			"    exiba i",
-			"exiba i",
+			"    escreva i",
+			"escreva i",
 		}, "\n"))
 		if len(diagnostics) != 2 {
 			t.Fatalf("diagnostic count = %d, want 2: %#v", len(diagnostics), diagnostics)
@@ -727,8 +727,8 @@ func TestSemanticHandlesForIteratorScopeAndType(t *testing.T) {
 		source := strings.Join([]string{
 			`var i = "texto"`,
 			"para i em 1..2:",
-			"    exiba i + 1",
-			`exiba i == "texto"`,
+			"    escreva i + 1",
+			`escreva i == "texto"`,
 		}, "\n")
 		diagnostics := analyzeSourceForTest(t, source)
 		requireSingleSemanticDiagnosticContaining(t, diagnostics, `já foi declarada em um escopo visível`)
@@ -739,9 +739,9 @@ func TestSemanticAllowsForIteratorReferences(t *testing.T) {
 	assertNoSemanticDiagnostics(t, strings.Join([]string{
 		"var limite = 10",
 		"para i em 1..limite:",
-		"    exiba i",
+		"    escreva i",
 		"    var dobro = i * 2",
-		`    exiba "Contador: $i; dobro: $dobro; próximo: ${i + 1}"`,
+		`    escreva "Contador: $i; dobro: $dobro; próximo: ${i + 1}"`,
 	}, "\n"))
 }
 
@@ -750,7 +750,7 @@ func TestSemanticRejectsDirectWritesToForIterator(t *testing.T) {
 		diagnostics := analyzeSourceForTest(t, strings.Join([]string{
 			"para i em 1..10:",
 			"    i = 7",
-			"    exiba i + 1",
+			"    escreva i + 1",
 		}, "\n"))
 		requireSingleSemanticDiagnosticContaining(t, diagnostics, `contador "i" é controlado pelo laço para e não pode receber uma atribuição`)
 		if diagnostics[0].Line != 2 || diagnostics[0].Column != 5 {
@@ -762,7 +762,7 @@ func TestSemanticRejectsDirectWritesToForIterator(t *testing.T) {
 		diagnostics := analyzeSourceForTest(t, strings.Join([]string{
 			"para i em 1..10:",
 			"    leia   i",
-			"    exiba i",
+			"    escreva i",
 		}, "\n"))
 		requireSingleSemanticDiagnosticContaining(t, diagnostics, `contador "i" é controlado pelo laço para e não pode receber entrada com leia`)
 		if diagnostics[0].Line != 2 || diagnostics[0].Column != 12 {
@@ -794,8 +794,8 @@ func TestSemanticProtectsResolvedIteratorsAcrossNestedLoops(t *testing.T) {
 		assertNoSemanticDiagnostics(t, strings.Join([]string{
 			"para externo em 1..2:",
 			"    para interno em 1..2:",
-			"        exiba externo + interno",
-			`        exiba "$externo $interno"`,
+			"        escreva externo + interno",
+			`        escreva "$externo $interno"`,
 		}, "\n"))
 	})
 
@@ -805,7 +805,7 @@ func TestSemanticProtectsResolvedIteratorsAcrossNestedLoops(t *testing.T) {
 			"    para interno em 1..2:",
 			"        externo = 1",
 			"        leia interno",
-			"        exiba externo + interno",
+			"        escreva externo + interno",
 		}, "\n"))
 		requireSemanticDiagnosticsExactly(t, diagnostics,
 			`contador "externo" é controlado pelo laço para`,
@@ -825,8 +825,8 @@ func TestSemanticKeepsCommonVariablesWritableAroundFor(t *testing.T) {
 		"para i em 1..limite:",
 		"    comum = i",
 		"    limite = limite + 1",
-		"    exiba comum",
-		"exiba limite",
+		"    escreva comum",
+		"escreva limite",
 	}, "\n"))
 }
 
@@ -837,7 +837,7 @@ func TestSemanticProtectsForIteratorByCanonicalUnicodeIdentity(t *testing.T) {
 		"para " + composed + " em 1..2:",
 		"    " + decomposed + " = 1",
 		"    leia " + decomposed,
-		"    exiba " + composed,
+		"    escreva " + composed,
 	}, "\n"))
 	requireSemanticDiagnosticsExactly(t, diagnostics,
 		"não pode receber uma atribuição",
@@ -938,7 +938,7 @@ func TestSemanticForIteratorCollisionRecoveryPreservesExternalSymbol(t *testing.
 		"para i em 1..2:",
 		"    i = 7",
 		"    leia i",
-		"exiba i",
+		"escreva i",
 	}, "\n"))
 	requireSemanticDiagnosticsExactly(t, diagnostics,
 		"já foi declarada em um escopo visível",
@@ -958,8 +958,8 @@ func TestSemanticDoesNotLeakInitializationFromDecision(t *testing.T) {
 		"var valor: numero",
 		"se falso:",
 		"    valor = 1",
-		"    exiba valor",
-		"exiba valor",
+		"    escreva valor",
+		"escreva valor",
 	}, "\n")
 	diagnostics := analyzeSourceForTest(t, source)
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "valor" ainda não foi inicializada`)
@@ -971,7 +971,7 @@ func TestSemanticDecisionBranchesStartWithIndependentInitialization(t *testing.T
 		"se verdadeiro:",
 		"    valor = 1",
 		"senao:",
-		"    exiba valor",
+		"    escreva valor",
 	}, "\n")
 	diagnostics := analyzeSourceForTest(t, source)
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "valor" ainda não foi inicializada`)
@@ -986,7 +986,7 @@ func TestSemanticCombinesInitializationFromEveryDecisionBranch(t *testing.T) {
 		"    valor = 10",
 		"senao:",
 		"    valor = 20",
-		"exiba valor",
+		"escreva valor",
 	}, "\n"))
 }
 
@@ -998,8 +998,8 @@ func TestSemanticRequiresInitializationInEveryDecisionBranch(t *testing.T) {
 		"se condicao:",
 		"    valor = 10",
 		"senao:",
-		"    exiba 20",
-		"exiba valor",
+		"    escreva 20",
+		"escreva valor",
 	}, "\n"))
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "valor" ainda não foi inicializada`)
 }
@@ -1019,7 +1019,7 @@ func TestSemanticCombinesMultipleElseIfBranches(t *testing.T) {
 		"    valor = 3",
 		"senao:",
 		"    valor = 4",
-		"exiba valor",
+		"escreva valor",
 	}, "\n"))
 }
 
@@ -1037,7 +1037,7 @@ func TestSemanticCombinesNestedDecisions(t *testing.T) {
 		"        valor = 2",
 		"senao:",
 		"    valor = 3",
-		"exiba valor",
+		"escreva valor",
 	}, "\n"))
 }
 
@@ -1045,7 +1045,7 @@ func TestSemanticInvalidAssignmentDoesNotInitializeVariable(t *testing.T) {
 	diagnostics := analyzeSourceForTest(t, strings.Join([]string{
 		"var valor: numero",
 		`valor = "texto"`,
-		"exiba valor",
+		"escreva valor",
 	}, "\n"))
 	if len(diagnostics) != 2 {
 		t.Fatalf("diagnostic count = %d, want 2: %#v", len(diagnostics), diagnostics)
@@ -1062,7 +1062,7 @@ func TestSemanticReadInitializesOnlyItsDecisionPath(t *testing.T) {
 		"se condicao:",
 		"    leia valor",
 		"senao:",
-		"    exiba valor",
+		"    escreva valor",
 	}, "\n"))
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "valor" ainda não foi inicializada`)
 }
@@ -1077,7 +1077,7 @@ func TestSemanticBreakBranchDoesNotReachFollowingCommandInLoopBody(t *testing.T)
 		"        pare",
 		"    senao:",
 		"        valor = 10",
-		"    exiba valor",
+		"    escreva valor",
 	}, "\n"))
 }
 
@@ -1095,8 +1095,8 @@ func TestSemanticDoesNotLeakAssignmentOrReadFromWhile(t *testing.T) {
 				"var valor: numero",
 				"enquanto falso:",
 				"    " + test.operation,
-				"    exiba valor",
-				"exiba valor",
+				"    escreva valor",
+				"escreva valor",
 			}, "\n")
 			diagnostics := analyzeSourceForTest(t, source)
 			requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "valor" ainda não foi inicializada`)
@@ -1109,8 +1109,8 @@ func TestSemanticForBodyInitializationIsConservative(t *testing.T) {
 		"var valor: numero",
 		"para i em 1..1:",
 		"    valor = i",
-		"    exiba valor",
-		"exiba valor",
+		"    escreva valor",
+		"escreva valor",
 	}, "\n"))
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "valor" ainda não foi inicializada`)
 }
@@ -1125,7 +1125,7 @@ func TestSemanticPreservesPreviouslyInitializedVariablesAcrossControlFlow(t *tes
 		"repita:",
 		"    valor = 2",
 		"enquanto falso",
-		"exiba valor",
+		"escreva valor",
 	}, "\n"))
 }
 
@@ -1136,7 +1136,7 @@ func TestSemanticBreakBeforeAssignmentDoesNotInitializeAfterRepeat(t *testing.T)
 		"    pare",
 		"    valor = 1",
 		"enquanto verdadeiro",
-		"exiba valor",
+		"escreva valor",
 	}, "\n")
 	diagnostics := analyzeSourceForTest(t, source)
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "valor" ainda não foi inicializada`)
@@ -1153,7 +1153,7 @@ func TestSemanticRepeatCombinesInitializationFromEveryNormalPath(t *testing.T) {
 		"    senao:",
 		"        valor = 2",
 		"enquanto condicao",
-		"exiba valor",
+		"escreva valor",
 	}, "\n"))
 }
 
@@ -1164,7 +1164,7 @@ func TestSemanticRepeatPreservesInitializationAtBreak(t *testing.T) {
 		"    valor = 10",
 		"    pare",
 		"enquanto falso",
-		"exiba valor",
+		"escreva valor",
 	}, "\n"))
 }
 
@@ -1178,9 +1178,9 @@ func TestSemanticRepeatCombinesNormalAndBreakExits(t *testing.T) {
 		"    se condicao:",
 		"        pare",
 		"    senao:",
-		"        exiba valor",
+		"        escreva valor",
 		"enquanto condicao",
-		"exiba valor",
+		"escreva valor",
 	}, "\n"))
 }
 
@@ -1245,7 +1245,7 @@ func TestSemanticChecksUnreachableRepeatConditionWithoutInitializationCascades(t
 			"repita:",
 			"    pare",
 			"enquanto condicao",
-			"exiba condicao",
+			"escreva condicao",
 		}, "\n"))
 		requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "condicao" ainda não foi inicializada`)
 	})
@@ -1254,11 +1254,11 @@ func TestSemanticChecksUnreachableRepeatConditionWithoutInitializationCascades(t
 func TestSemanticRepeatConditionUsesOnlyNormallyContinuingPaths(t *testing.T) {
 	t.Run("normal path initializes condition", func(t *testing.T) {
 		assertNoSemanticDiagnostics(t, strings.Join([]string{
-			"var escolha: logico",
-			"leia escolha",
+			"var opcao: logico",
+			"leia opcao",
 			"var condicao: logico",
 			"repita:",
-			"    se escolha:",
+			"    se opcao:",
 			"        pare",
 			"    senao:",
 			"        leia condicao",
@@ -1268,15 +1268,15 @@ func TestSemanticRepeatConditionUsesOnlyNormallyContinuingPaths(t *testing.T) {
 
 	t.Run("break state does not initialize condition", func(t *testing.T) {
 		diagnostics := analyzeSourceForTest(t, strings.Join([]string{
-			"var escolha: logico",
-			"leia escolha",
+			"var opcao: logico",
+			"leia opcao",
 			"var condicao: logico",
 			"repita:",
-			"    se escolha:",
+			"    se opcao:",
 			"        leia condicao",
 			"        pare",
 			"    senao:",
-			"        exiba 1",
+			"        escreva 1",
 			"enquanto condicao",
 		}, "\n"))
 		requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "condicao" ainda não foi inicializada`)
@@ -1288,9 +1288,9 @@ func TestSemanticUnreachableCommandsSkipOnlyInitializationChecks(t *testing.T) {
 		"var valor: numero",
 		"repita:",
 		"    pare",
-		"    exiba valor",
-		"    exiba ausente",
-		`    exiba "texto" + 1`,
+		"    escreva valor",
+		"    escreva ausente",
+		`    escreva "texto" + 1`,
 		"    var sem_tipo",
 		"enquanto falso",
 	}, "\n"))
@@ -1307,10 +1307,10 @@ func TestSemanticUnreachableEffectsDoNotChangeReachableFlow(t *testing.T) {
 		"repita:",
 		"    pare",
 		"    valor = 1",
-		"    exiba valor",
+		"    escreva valor",
 		"    pare",
 		"enquanto falso",
-		"exiba valor",
+		"escreva valor",
 	}, "\n"))
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "valor" ainda não foi inicializada`)
 }
@@ -1322,7 +1322,7 @@ func TestSemanticUnreachableCommandsAreCheckedWithoutChangingReachableFlow(t *te
 		"    pare",
 		`    valor = "texto"`,
 		"enquanto falso",
-		"exiba valor",
+		"escreva valor",
 	}, "\n"))
 	if len(diagnostics) != 2 {
 		t.Fatalf("diagnostic count = %d, want 2: %#v", len(diagnostics), diagnostics)
@@ -1343,7 +1343,7 @@ func TestSemanticNestedLoopConsumesOnlyItsOwnBreaks(t *testing.T) {
 		"    enquanto condicao",
 		"    valor = 10",
 		"enquanto falso",
-		"exiba valor",
+		"escreva valor",
 	}, "\n"))
 }
 
@@ -1358,8 +1358,8 @@ func TestSemanticUnreachableNestedLoopPreservesScope(t *testing.T) {
 		"    enquanto falso",
 		"    valor = 10",
 		"enquanto falso",
-		"exiba valor",
-		"exiba local",
+		"escreva valor",
+		"escreva local",
 	}, "\n"))
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "local" não foi declarada`)
 }
@@ -1375,7 +1375,7 @@ func TestSemanticFlowUsesCanonicalUnicodeIdentity(t *testing.T) {
 		"    " + decomposed + " = 1",
 		"senao:",
 		"    " + composed + " = 2",
-		"exiba " + decomposed,
+		"escreva " + decomposed,
 	}, "\n"))
 }
 
@@ -1400,7 +1400,7 @@ func TestSemanticRejectsBreakOutsideLoop(t *testing.T) {
 func TestSemanticUsesCanonicalUnicodeNames(t *testing.T) {
 	composed := "média"
 	decomposed := "me\u0301dia"
-	assertNoSemanticDiagnostics(t, "var "+composed+" = 10\n"+decomposed+" = 20\nexiba "+decomposed)
+	assertNoSemanticDiagnostics(t, "var "+composed+" = 10\n"+decomposed+" = 20\nescreva "+decomposed)
 
 	diagnostics := analyzeSourceForTest(t, "var "+composed+" = 10\nvar "+decomposed+" = 20")
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, "já foi declarada em um escopo visível")
