@@ -22,7 +22,7 @@ export function TestsPreview({ tests, onAdd, onRemove, removableFrom = 0, canAdd
       </button>}
     </div>
     {onAdd && !canAdd && <p className="quiet-note">Limite de 20 testes personalizados. Remova um caso para adicionar outro.</p>}
-    {tests.length > 0 && <p className="test-case-guidance">Cada caso executa o mesmo código do início. Quando há um comando leia, ele recebe as entradas daquele caso.</p>}
+    {tests.length > 0 && <p className="test-case-guidance">Executar usa as entradas de cada caso automaticamente. Adicione um teste personalizado para experimentar outros valores.</p>}
     {tests.length > 0 ? <div className="test-table">
       <div className="test-table-head"><span>Caso</span><span>Entrada</span><span>Saída esperada</span></div>
       {tests.map((item, index) => <div key={index}><span className="test-case-label"><span><i className="neutral-dot"/> Caso {index + 1}</span>
@@ -42,7 +42,7 @@ export function TestsPreview({ tests, onAdd, onRemove, removableFrom = 0, canAdd
         onChange={event => setInputs(items => items.map((item, i) => i === index ? event.target.value : item))}/></label>)}
       <button type="button" className="secondary-button" onClick={() => setInputs(items => [...items, ''])}>Adicionar entrada</button>
       <label>Saída esperada<textarea value={expected} onChange={event => setExpected(event.target.value)}/></label>
-      <label className="test-line-break"><input type="checkbox" checked={finalLineBreak} onChange={event => setFinalLineBreak(event.target.checked)}/> Incluir quebra de linha final, como no comando exiba</label>
+      <label className="test-line-break"><input type="checkbox" checked={finalLineBreak} onChange={event => setFinalLineBreak(event.target.checked)}/> Incluir quebra de linha final, como no comando escreva</label>
       <button className="primary-button">Adicionar teste</button>
     </form>}
   </div>;
@@ -57,7 +57,7 @@ export function ResultPreview({ evaluation, onTrace, traceBusy = false, idleMess
   return <div className="results-preview">
     {phase === 'running' && <p className="quiet-note" role="status">{submitting ? 'Enviando e avaliando solução…' : 'Executando casos de teste…'}</p>}
     {message && <p className={phase === 'error' ? 'error-text' : 'quiet-note'} role={phase === 'error' ? 'alert' : 'status'}>{message}</p>}
-    {phase === 'idle' && <p className="result-empty">{idleMessage ?? 'Use Testar solução para conferir os resultados.'}</p>}
+    {phase === 'idle' && <p className="result-empty">{idleMessage ?? 'Use Executar para rodar os casos do desafio.'}</p>}
     {outcomes.length > 0 && <>
       <div className="result-summary">
         <span className={'result-symbol ' + (complete ? 'is-success' : 'is-failure')}><Icon name={complete ? 'check' : 'challenge'}/></span>
