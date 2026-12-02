@@ -6,7 +6,7 @@ import type {ExecutionState} from '../src/features/execution/session';
 import {RoomWorkspaceExecution} from '../src/features/rooms/RoomWorkspaceExecution';
 import type {RoomSession} from '../src/features/rooms/session';
 test('resultado compartilhado cancelado mantém saída parcial, diagnóstico e contadores',()=>{
- const state:ExecutionState={phase:'finished',message:'',snapshot:{source:'exiba 1',inputs:['5']},result:{output:'parcial\n',lexicalDiagnostics:[],syntacticDiagnostics:[],semanticDiagnostics:[],runtimeDiagnostics:[{message:'Execução interrompida',line:1,column:1}],events:[],started:true,succeeded:false,cancelled:true,inputsConsumed:1,inputsRemaining:0}};
+ const state:ExecutionState={phase:'finished',message:'',snapshot:{source:'escreva 1',inputs:['5']},result:{output:'parcial\n',lexicalDiagnostics:[],syntacticDiagnostics:[],semanticDiagnostics:[],runtimeDiagnostics:[{message:'Execução interrompida',line:1,column:1}],events:[],started:true,succeeded:false,cancelled:true,inputsConsumed:1,inputsRemaining:0}};
  const html=renderToStaticMarkup(createElement(ExecutionPanel,{shared:true,state,inputs:[],onInputs:()=>{},nextID:()=>1,tab:'Console',setTab:()=>{},locate:()=>{},close:()=>{},cancel:()=>{}}));
  expect(html).toContain('parcial\n');expect(html).toContain('Cancelamento confirmado pelo servidor');expect(html).toContain('Código e entradas desta saída');
  const diagnostics=renderToStaticMarkup(createElement(ExecutionPanel,{shared:true,state,inputs:[],onInputs:()=>{},nextID:()=>1,tab:'Diagnósticos',setTab:()=>{},locate:()=>{},close:()=>{},cancel:()=>{}}));
@@ -14,15 +14,15 @@ test('resultado compartilhado cancelado mantém saída parcial, diagnóstico e c
 });
 
 test('edição posterior preserva resultado e snapshot compartilhados e bloqueia posições antigas',()=>{
- const snapshot={source:'exiba valor',inputs:[' á\n😀 ', '']};
+ const snapshot={source:'escreva valor',inputs:[' á\n😀 ', '']};
  const result={output:'parcial\n',lexicalDiagnostics:[],syntacticDiagnostics:[],semanticDiagnostics:[],runtimeDiagnostics:[{message:'Falha',line:1,column:7}],events:[{category:'runtime_error',position:{line:1,column:7},data:{message:'Falha'}}],started:true,succeeded:false,cancelled:false,inputsConsumed:1,inputsRemaining:1};
  const state={draft:{items:[{id:1,value:'novo'}],dirty:true,conflict:false},membership:{participantId:'a'},room:{participants:[]},status:{id:'run',state:'finished',participantName:'Ana'},execution:{phase:'finished',snapshot,result,message:''}};
  const session={getSnapshot:()=>state,editInputs:()=>{},nextInputID:()=>2,canExecute:()=>false} as unknown as RoomSession;
- const props={session,source:'exiba 2',tab:'Console' as const,setTab:()=>{},locate:()=>{},close:()=>{}};
+ const props={session,source:'escreva 2',tab:'Console' as const,setTab:()=>{},locate:()=>{},close:()=>{}};
  const output=renderToStaticMarkup(createElement(RoomWorkspaceExecution,props));
  expect(output).toContain('O código e as entradas mudaram');
  expect(output).toContain('parcial\n');
- expect(output).toContain('exiba valor');expect(output).toContain(' á\n😀 ');expect(output).toContain('(vazia)');
+ expect(output).toContain('escreva valor');expect(output).toContain(' á\n😀 ');expect(output).toContain('(vazia)');
  const diagnostics=renderToStaticMarkup(createElement(RoomWorkspaceExecution,{...props,tab:'Diagnósticos'}));
  expect(diagnostics).toContain('Execute novamente para atualizar os diagnósticos');expect(diagnostics).not.toContain('Linha 1, coluna 7');
  const summary=renderToStaticMarkup(createElement(RoomWorkspaceExecution,{...props,tab:'Console'}));
@@ -33,7 +33,7 @@ test('edição posterior preserva resultado e snapshot compartilhados e bloqueia
  expect(summary).toContain('novo');
  expect(summary).toContain(' á\n😀 ');
  const staleTrace=renderToStaticMarkup(createElement(RoomWorkspaceExecution,{...props,tab:'Passo a passo'}));
- expect(staleTrace).toContain('<code>exiba valor</code>');
+ expect(staleTrace).toContain('<code>escreva valor</code>');
  expect(staleTrace).not.toContain('Ir para a linha');
  const currentTrace=renderToStaticMarkup(createElement(RoomWorkspaceExecution,{...props,source:snapshot.source,tab:'Passo a passo'}));
  expect(currentTrace).toContain('Ir para a linha 1');
@@ -50,7 +50,8 @@ test('o console da sala relaciona a saída parcial ao próximo valor de entrada'
    continuation:{snapshot,submit:()=>true}};
  const summary=renderToStaticMarkup(createElement(ExecutionPanel,{...props,tab:'Console'}));
  expect(summary).toContain('Próximo valor para');
- expect(summary).toContain('Como resolver');expect(summary).toContain('No Console, forneça o próximo valor.');
+ expect(summary).toContain('Aguardando entrada');
+ expect(summary).not.toContain('Faltaram entradas');
  expect(summary).toContain('<textarea');
  expect(summary).toContain('parcial');
  expect(summary).toContain('Entradas usadas (0)');
@@ -60,5 +61,6 @@ test('o console da sala relaciona a saída parcial ao próximo valor de entrada'
  expect(summary).not.toContain('>Saída</button>');
  const stale=renderToStaticMarkup(createElement(ExecutionPanel,{...props,continuation:undefined,tab:'Console'}));
  expect(stale).toContain('Execute a versão atual');
+ expect(stale).toContain('Como resolver');
  expect(stale).not.toContain('Enviar valor');
 });
