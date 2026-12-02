@@ -15,7 +15,7 @@ func TestOutputLimitCombinedWithCallbackErrorAndCancellation(t *testing.T) {
 	collector := newExecutionCollector(func(event caminho.Event) (any, error) { return event.Category, nil })
 	cause := errors.New("callback failed independently")
 	text := strings.Repeat("a", MaxOutputBytes-1)
-	result := caminho.Run(ctx, "exiba \""+text+"\"\n", caminho.Host{
+	result := caminho.Run(ctx, "escreva \""+text+"\"\n", caminho.Host{
 		Write: func(_ context.Context, chunk string) error {
 			err := collector.write(chunk)
 			if err != nil {
@@ -63,7 +63,7 @@ func TestIndependentCallbackErrorPreservesAcceptedEffects(t *testing.T) {
 	cause := errors.New("transport failed")
 	collector := newExecutionCollector(func(event caminho.Event) (any, error) { return event, nil })
 	writes := 0
-	result := caminho.Run(context.Background(), "exiba 1\nexiba 2\n", caminho.Host{
+	result := caminho.Run(context.Background(), "escreva 1\nescreva 2\n", caminho.Host{
 		Write: func(_ context.Context, chunk string) error {
 			writes++
 			if err := collector.write(chunk); err != nil {
