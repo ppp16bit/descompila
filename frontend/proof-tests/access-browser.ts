@@ -603,26 +603,69 @@ escolha valores[1]:
     await hasText('.execution-trace-explanation p', message, title);
   }
 
-  const challengeSource = 'var x: numero\nvar y: numero\nleia x\nleia y\nescreva x + y';
+  const challengeSource = 'var x: numero\nvar y: numero\nleia x\nleia y\nescreva x * y';
   const catalogResponse = await fetch(target + '/api/challenges');
   assert.equal(catalogResponse.status, 200);
   const catalog = await catalogResponse.json();
-  assert.equal(catalog.total, 21);
-  const fixture = catalog.items.find((item: { title: string }) => item.title === 'Somando dois números');
-  assert.ok(fixture, 'the startup catalog includes the sum exercise');
+  assert.equal(catalog.total, 30);
+  assert.equal(catalog.items[0].title, 'Olá, mundo!');
+  const fixture = catalog.items.find((item: { title: string }) => item.title === 'Construindo um terreno');
+  assert.ok(fixture, 'the startup catalog includes the area exercise');
   await writeCode(challengeSource);
   await click('button[aria-label="Desafios"]');
-  await waitFor('button[aria-label^="Abrir desafio Notas acima da média,"]', 'vector challenge in the catalog');
-  await waitFor('button[aria-label^="Abrir desafio Robô com obstáculos,"]', 'matrix challenge follows vectors');
-  await clickText('Próxima', lookup('.challenge-dialog'));
-  await waitFor('button[aria-label^="Abrir desafio Menu do cofrinho,"]', 'the final challenge can be reached on the next page');
-  await clickText('Anterior', lookup('.challenge-dialog'));
-  await click('button[aria-label^="Abrir desafio Somando dois números,"]');
-  await hasText('.learn-context h1', 'Somando dois números', 'real challenge loaded');
+  await waitFor('button[aria-label^="Abrir desafio Recordes de temperatura,"]', 'medium challenges follow the easy ones');
+  await clickText('Difícil', lookup('.challenge-dialog'));
+  await waitFor('button[aria-label^="Abrir desafio Encontrando duplicatas,"]', 'the difficulty filter includes all hard challenges');
+  assert.equal(await evaluate('document.querySelectorAll(".preview-catalog-list li").length'), 10);
+  await clickText('Todos', lookup('.challenge-dialog'));
+  await click('button[aria-label^="Abrir desafio Construindo um terreno,"]');
+  await hasText('.learn-context h1', 'Construindo um terreno', 'real challenge loaded');
   await assertLayout(['Padrão', 'Editor em foco', 'Desafio', 'Testes', 'Personalizado'],
     ['Enunciado', 'Editor', 'Console', 'Testes', 'Diagnósticos']);
   await assertNoRoomTools();
-  await hasText('.challenge-explanation', 'Junte os dois valores', 'catalog illustration from the API');
+  const illustration = '.challenge-illustration-frame svg[role="img"]';
+  await waitFor(illustration, 'the area diagram has an accessible SVG');
+  const exampleInputs = () => evaluate('JSON.stringify(Array.from(document.querySelectorAll(".challenge-case-inputs pre"), el => el.textContent))');
+  assert.deepEqual(JSON.parse(await exampleInputs()), ['4', '3']);
+  assert.equal(await evaluate(lookup('.challenge-example-field.is-output pre') + '.textContent'), '12\n');
+  await hasText('.challenge-visual-step', 'Etapa 1 de', 'the diagram starts at the first step');
+  await click('button[aria-label="Reproduzir visualização"]');
+  await click('button[aria-label="Pausar visualização"]');
+  const pausedStep = await evaluate(lookup('.challenge-visual-step') + '.textContent');
+  await Bun.sleep(900);
+  assert.equal(await evaluate(lookup('.challenge-visual-step') + '.textContent'), pausedStep, 'pausing cancels playback');
+  await click('button[aria-label="Próxima etapa"]');
+  await hasText('.challenge-visual-step', 'Etapa 2 de', 'manual steps work');
+  if (await evaluate(lookup('button[aria-label="Retomar visualização"]') + '?.getAttribute("aria-disabled")') === 'false') {
+    await click('button[aria-label="Retomar visualização"]');
+    await hasText('.challenge-visual-step', 'Etapa 3 de', 'playback resumes from a manual step');
+  }
+  await click('button[aria-label="Reiniciar visualização"]');
+  await click('button[aria-label="Reproduzir visualização"]');
+  await clickText('Exemplo 2', lookup('.challenge-visual'));
+  await Bun.sleep(900);
+  await hasText('.challenge-visual-step', 'Etapa 1 de', 'changing examples cancels play and resets the diagram');
+  assert.deepEqual(JSON.parse(await exampleInputs()), ['3', '2']);
+  assert.equal(await evaluate(lookup('.challenge-example-field.is-output pre') + '.textContent'), '6\n');
+  await click('button[aria-label="Reproduzir visualização"]');
+  await click('.challenge-illustration-toggle');
+  await Bun.sleep(900);
+  assert.deepEqual(JSON.parse(await exampleInputs()), ['3', '2'], 'examples are present with the illustration collapsed');
+  await click('.challenge-illustration-toggle');
+  await hasText('.challenge-visual-step', 'Etapa 1 de', 'collapsing the illustration stops playback');
+  await click('button[aria-label="Reproduzir visualização"]');
+  await click('button[aria-label="Recolher enunciado"]');
+  await Bun.sleep(900);
+  await click('button[aria-label="Alternar enunciado"], button[aria-label="Alternar painel lateral"]');
+  await hasText('.challenge-visual-step', 'Etapa 1 de', 'collapsing the statement stops playback');
+  for (const width of [390, 768, 1280]) {
+    await viewport(width, 900);
+    await until(() => evaluate('innerWidth === ' + width), 'challenge test viewport');
+    await settledLayout();
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'the statement fits the viewport');
+    assert.ok(await evaluate(lookup('.challenge-visual') + '.scrollWidth <= ' + lookup('.challenge-visual') + '.clientWidth + 1'),
+      'the example fits the statement panel');
+  }
   assert.equal(await evaluate('Array.from(document.querySelectorAll(".cm-content .cm-line"),line=>line.textContent).join("\\n")'), challengeSource);
   await settledLayout();
   const statement = await boundsOf('.learn-context');
@@ -652,7 +695,7 @@ escolha valores[1]:
   await clickText('Adicionar entrada', lookup(customCase));
   await field(customCase + ' label:nth-of-type(1) textarea', '9');
   await field(customCase + ' label:nth-of-type(2) textarea', '4');
-  await field(customCase + ' label:nth-of-type(3) textarea', '13');
+  await field(customCase + ' label:nth-of-type(3) textarea', '36');
   await clickText('Adicionar teste', lookup(customCase));
   await clickText('Executar');
   await hasText('.results-preview', '3 de 3 casos aprovados', 'custom inputs are optional and run alongside the published cases');
@@ -665,7 +708,8 @@ escolha valores[1]:
   assert.equal(beforeSubmit.items.length, 0, 'testing does not submit an attempt');
   await clickText('Enviar solução');
   await hasText('.results-preview', 'Solução enviada e avaliada.', 'submission is confirmed by the API');
-  await hasText('.results-preview', '2 de 2 casos aprovados', 'a submission records the published cases');
+  await hasText('.results-preview', '5 de 5 casos aprovados', 'a submission checks public and hidden cases');
+  assert.equal(await evaluate('document.querySelectorAll(".case-results .case-row").length'), 2, 'only public cases have visible details');
   const userId = await evaluate('fetch("/api/auth/session").then(response=>response.json()).then(result=>result.user.id)');
   const attemptPage = await readHistory();
   assert.equal(attemptPage.items[0].author.userId, userId, 'server assigns the attempt to the authenticated account');
