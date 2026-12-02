@@ -7,7 +7,7 @@ import (
 
 func TestParserStructuresPlainAndInterpolatedStrings(t *testing.T) {
 	t.Run("plain string", func(t *testing.T) {
-		literal := stringLiteralFromSource(t, `exiba "texto simples"`)
+		literal := stringLiteralFromSource(t, `escreva "texto simples"`)
 		if literal.Raw != `"texto simples"` || literal.Value != "texto simples" {
 			t.Fatalf("string source was not preserved: %#v", literal)
 		}
@@ -21,7 +21,7 @@ func TestParserStructuresPlainAndInterpolatedStrings(t *testing.T) {
 	})
 
 	t.Run("short identifier", func(t *testing.T) {
-		literal := stringLiteralFromSource(t, `exiba "Olá, $nome"`)
+		literal := stringLiteralFromSource(t, `escreva "Olá, $nome"`)
 		if len(literal.Parts) != 2 {
 			t.Fatalf("part count = %d, want 2: %#v", len(literal.Parts), literal.Parts)
 		}
@@ -34,7 +34,7 @@ func TestParserStructuresPlainAndInterpolatedStrings(t *testing.T) {
 	})
 
 	t.Run("multiple parts", func(t *testing.T) {
-		literal := stringLiteralFromSource(t, `exiba "$nome tem ${idade + 1} anos e ativo=$ativo"`)
+		literal := stringLiteralFromSource(t, `escreva "$nome tem ${idade + 1} anos e ativo=$ativo"`)
 		if len(literal.Parts) != 5 {
 			t.Fatalf("part count = %d, want 5: %#v", len(literal.Parts), literal.Parts)
 		}
@@ -51,7 +51,7 @@ func TestParserStructuresPlainAndInterpolatedStrings(t *testing.T) {
 }
 
 func TestParserUsesRegularExpressionGrammarInsideInterpolation(t *testing.T) {
-	literal := stringLiteralFromSource(t, `exiba "Resultado: ${(2 + 3) * 4 == 20 e nao falso}"`)
+	literal := stringLiteralFromSource(t, `escreva "Resultado: ${(2 + 3) * 4 == 20 e nao falso}"`)
 	if len(literal.Parts) != 2 {
 		t.Fatalf("part count = %d, want 2: %#v", len(literal.Parts), literal.Parts)
 	}
@@ -71,45 +71,45 @@ func TestParserRequiresCompleteInterpolationExpression(t *testing.T) {
 	}{
 		{
 			name:       "empty expression",
-			source:     `exiba "${}"`,
+			source:     `escreva "${}"`,
 			message:    "Escreva um valor ou cálculo entre ${ e }",
-			wantColumn: 10,
-		},
-		{
-			name:       "missing closing brace",
-			source:     `exiba "${1 + 2"`,
-			message:    "Falta } para fechar",
-			wantColumn: 8,
-		},
-		{
-			name:       "extra token",
-			source:     `exiba "${1 2}"`,
-			message:    "depois do cálculo entre ${ e }",
 			wantColumn: 12,
 		},
 		{
-			name:       "declaration is not an expression",
-			source:     `exiba "${var valor}"`,
-			message:    "cálculo válido entre ${ e }",
+			name:       "missing closing brace",
+			source:     `escreva "${1 + 2"`,
+			message:    "Falta } para fechar",
 			wantColumn: 10,
 		},
 		{
-			name:       "command is not an expression",
-			source:     `exiba "${leia valor}"`,
-			message:    "cálculo válido entre ${ e }",
-			wantColumn: 10,
-		},
-		{
-			name:       "nested interpolation",
-			source:     `exiba "${1 + ${2}}"`,
-			message:    "aninhadas",
+			name:       "extra token",
+			source:     `escreva "${1 2}"`,
+			message:    "depois do cálculo entre ${ e }",
 			wantColumn: 14,
 		},
 		{
+			name:       "declaration is not an expression",
+			source:     `escreva "${var valor}"`,
+			message:    "cálculo válido entre ${ e }",
+			wantColumn: 12,
+		},
+		{
+			name:       "command is not an expression",
+			source:     `escreva "${leia valor}"`,
+			message:    "cálculo válido entre ${ e }",
+			wantColumn: 12,
+		},
+		{
+			name:       "nested interpolation",
+			source:     `escreva "${1 + ${2}}"`,
+			message:    "aninhadas",
+			wantColumn: 16,
+		},
+		{
 			name:       "reserved word in short interpolation",
-			source:     `exiba "$se"`,
+			source:     `escreva "$se"`,
 			message:    "palavra reservada",
-			wantColumn: 9,
+			wantColumn: 11,
 		},
 	}
 
@@ -141,23 +141,23 @@ func TestParserRejectsCommentsInsideInterpolation(t *testing.T) {
 	}{
 		{
 			name:       "after expression",
-			source:     `exiba "${1 # comentario}"`,
-			wantColumn: 12,
+			source:     `escreva "${1 # comentario}"`,
+			wantColumn: 14,
 		},
 		{
 			name:       "at expression start",
-			source:     `exiba "${# comentario}"`,
-			wantColumn: 10,
-		},
-		{
-			name:       "before nested interpolation attempt",
-			source:     `exiba "${1 # ${2}}"`,
+			source:     `escreva "${# comentario}"`,
 			wantColumn: 12,
 		},
 		{
+			name:       "before nested interpolation attempt",
+			source:     `escreva "${1 # ${2}}"`,
+			wantColumn: 14,
+		},
+		{
 			name:       "after Unicode characters",
-			source:     `exiba "á😀 ${1 # comentário}"`,
-			wantColumn: 15,
+			source:     `escreva "á😀 ${1 # comentário}"`,
+			wantColumn: 17,
 		},
 	}
 
@@ -180,7 +180,7 @@ func TestParserRejectsCommentsInsideInterpolation(t *testing.T) {
 
 			show := requireStatement[*ShowStatement](t, program.Statements[0])
 			literal := requireExpression[*StringLiteral](t, show.Expression)
-			if literal.Raw != test.source[len("exiba "):] || literal.Value != test.source[len(`exiba "`):len(test.source)-1] {
+			if literal.Raw != test.source[len("escreva "):] || literal.Value != test.source[len(`escreva "`):len(test.source)-1] {
 				t.Fatalf("invalid interpolation changed the original string: %#v", literal)
 			}
 		})
@@ -188,7 +188,7 @@ func TestParserRejectsCommentsInsideInterpolation(t *testing.T) {
 }
 
 func TestParserKeepsHashLiteralOutsideInterpolation(t *testing.T) {
-	source := `exiba "Número #1; ${1 + 2}; # fim"`
+	source := `escreva "Número #1; ${1 + 2}; # fim"`
 	literal := stringLiteralFromSource(t, source)
 	if literal.Raw != `"Número #1; ${1 + 2}; # fim"` || literal.Value != `Número #1; ${1 + 2}; # fim` {
 		t.Fatalf("literal hash or original string was not preserved: %#v", literal)
@@ -207,7 +207,7 @@ func TestParserKeepsHashLiteralOutsideInterpolation(t *testing.T) {
 func TestParserKeepsNormalCommentsOutsideStrings(t *testing.T) {
 	program := mustParseSource(t, strings.Join([]string{
 		"# Comentário normal",
-		`exiba "${1 + 2}" # Comentário após o comando`,
+		`escreva "${1 + 2}" # Comentário após o comando`,
 	}, "\n"))
 	if len(program.Statements) != 1 {
 		t.Fatalf("statement count = %d, want 1: %#v", len(program.Statements), program.Statements)
@@ -221,14 +221,14 @@ func TestParserKeepsNormalCommentsOutsideStrings(t *testing.T) {
 }
 
 func TestParserContinuesAfterCommentedInterpolation(t *testing.T) {
-	source := `exiba "${1 + 2} meio ${3 # comentario} fim ${4 + 5}"`
+	source := `escreva "${1 + 2} meio ${3 # comentario} fim ${4 + 5}"`
 	program, diagnostics := parseSourceForTest(t, source)
 	requireSingleDiagnosticContaining(t, diagnostics, "Coloque o comentário fora")
 	if program.Valid {
 		t.Fatal("program with one invalid interpolation was marked valid")
 	}
-	if diagnostics[0].Line != 1 || diagnostics[0].Column != 26 {
-		t.Fatalf("diagnostic position = %d:%d, want 1:26", diagnostics[0].Line, diagnostics[0].Column)
+	if diagnostics[0].Line != 1 || diagnostics[0].Column != 28 {
+		t.Fatalf("diagnostic position = %d:%d, want 1:28", diagnostics[0].Line, diagnostics[0].Column)
 	}
 
 	show := requireStatement[*ShowStatement](t, program.Statements[0])
@@ -256,15 +256,15 @@ func TestParserContinuesAfterCommentedInterpolation(t *testing.T) {
 func TestParserCommentedInterpolationRecoveryPreservesDedent(t *testing.T) {
 	program, diagnostics := parseSourceForTest(t, strings.Join([]string{
 		"se verdadeiro:",
-		`    exiba "${1 # comentario}"`,
-		`exiba "Depois do bloco"`,
+		`    escreva "${1 # comentario}"`,
+		`escreva "Depois do bloco"`,
 	}, "\n"))
 	requireSingleDiagnosticContaining(t, diagnostics, "Coloque o comentário fora")
 	if program.Valid {
 		t.Fatal("program with invalid block interpolation was marked valid")
 	}
-	if diagnostics[0].Line != 2 || diagnostics[0].Column != 16 {
-		t.Fatalf("diagnostic position = %d:%d, want 2:16", diagnostics[0].Line, diagnostics[0].Column)
+	if diagnostics[0].Line != 2 || diagnostics[0].Column != 18 {
+		t.Fatalf("diagnostic position = %d:%d, want 2:18", diagnostics[0].Line, diagnostics[0].Column)
 	}
 	if len(program.Statements) != 2 {
 		t.Fatalf("statement count = %d, want 2: %#v", len(program.Statements), program.Statements)
@@ -282,8 +282,8 @@ func TestParserCommentedInterpolationRecoveryPreservesDedent(t *testing.T) {
 
 func TestParserInterpolationRecoveryPreservesFollowingCommands(t *testing.T) {
 	program, diagnostics := parseSourceForTest(t, strings.Join([]string{
-		`exiba "${}"`,
-		`exiba "Depois do erro"`,
+		`escreva "${}"`,
+		`escreva "Depois do erro"`,
 	}, "\n"))
 	requireSingleDiagnosticContaining(t, diagnostics, "Escreva um valor ou cálculo entre ${ e }")
 	if program.Valid {
@@ -302,8 +302,8 @@ func TestParserInterpolationRecoveryPreservesFollowingCommands(t *testing.T) {
 func TestParserInterpolationRecoveryPreservesDedent(t *testing.T) {
 	program, diagnostics := parseSourceForTest(t, strings.Join([]string{
 		"se verdadeiro:",
-		`    exiba "${}"`,
-		`exiba "Depois do bloco"`,
+		`    escreva "${}"`,
+		`escreva "Depois do bloco"`,
 	}, "\n"))
 	requireSingleDiagnosticContaining(t, diagnostics, "Escreva um valor ou cálculo entre ${ e }")
 	if program.Valid {
@@ -327,11 +327,11 @@ func TestIntegratedInterpolationInvalidUTF8Diagnostics(t *testing.T) {
 	invalid := string([]byte{0xff})
 
 	t.Run("single occurrence after Unicode", func(t *testing.T) {
-		source := `exiba "á😀 ${1 + ` + invalid + `}"`
+		source := `escreva "á😀 ${1 + ` + invalid + `}"`
 		program, lexical, syntactic := parseSourceWithLexicalDiagnostics(t, source)
 		combined := appendDiagnostics(lexical, syntactic)
 
-		assertDiagnosticPositionsContaining(t, combined, "UTF-8", []SourcePosition{{Line: 1, Column: 17}})
+		assertDiagnosticPositionsContaining(t, combined, "UTF-8", []SourcePosition{{Line: 1, Column: 19}})
 		if len(combined) != 1 {
 			t.Fatalf("combined diagnostic count = %d, want 1: %#v", len(combined), combined)
 		}
@@ -341,13 +341,13 @@ func TestIntegratedInterpolationInvalidUTF8Diagnostics(t *testing.T) {
 	})
 
 	t.Run("distinct occurrences", func(t *testing.T) {
-		source := `exiba "${` + invalid + ` + ` + invalid + `}"`
+		source := `escreva "${` + invalid + ` + ` + invalid + `}"`
 		_, lexical, syntactic := parseSourceWithLexicalDiagnostics(t, source)
 		combined := appendDiagnostics(lexical, syntactic)
 
 		assertDiagnosticPositionsContaining(t, combined, "UTF-8", []SourcePosition{
-			{Line: 1, Column: 10},
-			{Line: 1, Column: 14},
+			{Line: 1, Column: 12},
+			{Line: 1, Column: 16},
 		})
 		if len(combined) != 2 {
 			t.Fatalf("combined diagnostic count = %d, want 2: %#v", len(combined), combined)
@@ -355,12 +355,12 @@ func TestIntegratedInterpolationInvalidUTF8Diagnostics(t *testing.T) {
 	})
 
 	t.Run("exclusive inner lexical error remains", func(t *testing.T) {
-		source := `exiba "${1 @ ` + invalid + `}"`
+		source := `escreva "${1 @ ` + invalid + `}"`
 		_, lexical, syntactic := parseSourceWithLexicalDiagnostics(t, source)
 		combined := appendDiagnostics(lexical, syntactic)
 
-		assertDiagnosticPositionsContaining(t, combined, "UTF-8", []SourcePosition{{Line: 1, Column: 14}})
-		assertDiagnosticPositionsContaining(t, combined, "não é reconhecido", []SourcePosition{{Line: 1, Column: 12}})
+		assertDiagnosticPositionsContaining(t, combined, "UTF-8", []SourcePosition{{Line: 1, Column: 16}})
+		assertDiagnosticPositionsContaining(t, combined, "não é reconhecido", []SourcePosition{{Line: 1, Column: 14}})
 		if len(combined) != 2 {
 			t.Fatalf("combined diagnostic count = %d, want 2: %#v", len(combined), combined)
 		}
@@ -368,12 +368,12 @@ func TestIntegratedInterpolationInvalidUTF8Diagnostics(t *testing.T) {
 
 	t.Run("block recovery preserves DEDENT and following command", func(t *testing.T) {
 		source := "se verdadeiro:\n" +
-			`    exiba "${1 + ` + invalid + `}"` + "\n" +
-			`exiba "Depois do bloco"`
+			`    escreva "${1 + ` + invalid + `}"` + "\n" +
+			`escreva "Depois do bloco"`
 		program, lexical, syntactic := parseSourceWithLexicalDiagnostics(t, source)
 		combined := appendDiagnostics(lexical, syntactic)
 
-		assertDiagnosticPositionsContaining(t, combined, "UTF-8", []SourcePosition{{Line: 2, Column: 18}})
+		assertDiagnosticPositionsContaining(t, combined, "UTF-8", []SourcePosition{{Line: 2, Column: 20}})
 		if len(combined) != 1 {
 			t.Fatalf("combined diagnostic count = %d, want 1: %#v", len(combined), combined)
 		}
@@ -392,7 +392,7 @@ func TestIntegratedInterpolationInvalidUTF8Diagnostics(t *testing.T) {
 	})
 
 	t.Run("valid interpolation remains valid", func(t *testing.T) {
-		program, lexical, syntactic := parseSourceWithLexicalDiagnostics(t, `exiba "${(1 + 2) * 3}"`)
+		program, lexical, syntactic := parseSourceWithLexicalDiagnostics(t, `escreva "${(1 + 2) * 3}"`)
 		if len(lexical) != 0 || len(syntactic) != 0 || !program.Valid {
 			t.Fatalf("valid interpolation was rejected: lexical=%#v syntactic=%#v program=%#v", lexical, syntactic, program)
 		}
@@ -402,15 +402,15 @@ func TestIntegratedInterpolationInvalidUTF8Diagnostics(t *testing.T) {
 func TestIntegratedInvalidUTF8WithTabsAndMultipleInterpolationsBlocksSemantics(t *testing.T) {
 	invalid := string([]byte{0xff})
 	value := "á😀\t${" + invalid + "} ${1 + " + invalid + "} ${2 + 3} $ausente"
-	source := "se verdadeiro:\n\texiba \"" + value + "\"\nexiba 99"
+	source := "se verdadeiro:\n\tescreva \"" + value + "\"\nescreva 99"
 	result := runSemanticPipelineForTest(source)
 	combined := appendDiagnostics(result.lexicalDiagnostics, result.syntacticDiagnostics)
 
 	// Cada tabulação, caractere Unicode e byte inválido ocupa uma coluna de
 	// origem. A indentação visual do tab não deve deslocar os diagnósticos.
 	assertDiagnosticPositionsContaining(t, combined, "UTF-8", []SourcePosition{
-		{Line: 2, Column: 14},
-		{Line: 2, Column: 23},
+		{Line: 2, Column: 16},
+		{Line: 2, Column: 25},
 	})
 	if len(result.lexicalDiagnostics) != 2 || len(combined) != 2 {
 		t.Fatalf("invalid bytes were lost or diagnosed twice: lexical=%#v syntactic=%#v",
@@ -447,11 +447,11 @@ func TestIntegratedInvalidUTF8WithTabsAndMultipleInterpolationsBlocksSemantics(t
 		}
 	}
 	valid := requireStringPart[*StringExpressionPart](t, literal.Parts[5])
-	if expressionShape(valid.Expression) != "(+ 2 3)" || valid.Position != (SourcePosition{Line: 2, Column: 26}) {
+	if expressionShape(valid.Expression) != "(+ 2 3)" || valid.Position != (SourcePosition{Line: 2, Column: 28}) {
 		t.Fatalf("independent interpolation or its position was not preserved: %#v", valid)
 	}
 	reference := requireStringPart[*StringIdentifierPart](t, literal.Parts[7])
-	if reference.Name != "ausente" || reference.Position != (SourcePosition{Line: 2, Column: 36}) {
+	if reference.Name != "ausente" || reference.Position != (SourcePosition{Line: 2, Column: 38}) {
 		t.Fatalf("independent reference was not preserved: %#v", reference)
 	}
 	following := requireStatement[*ShowStatement](t, result.program.Statements[1])
@@ -461,7 +461,7 @@ func TestIntegratedInvalidUTF8WithTabsAndMultipleInterpolationsBlocksSemantics(t
 }
 
 func TestParserPreservesLiteralDollarSignsWithoutInterpolationMarker(t *testing.T) {
-	literal := stringLiteralFromSource(t, `exiba "Preço: $ 10; código $5; fim $"`)
+	literal := stringLiteralFromSource(t, `escreva "Preço: $ 10; código $5; fim $"`)
 	if len(literal.Parts) != 1 {
 		t.Fatalf("part count = %d, want literal-only string: %#v", len(literal.Parts), literal.Parts)
 	}
@@ -476,7 +476,7 @@ func TestSemanticValidatesShortAndExpressionInterpolations(t *testing.T) {
 		`var nome = "Ana"`,
 		"var idade = 10",
 		"var ativo = verdadeiro",
-		`exiba "Olá, $nome. Próxima idade: ${idade + 1}. Ativo: ${ativo e verdadeiro}."`,
+		`escreva "Olá, $nome. Próxima idade: ${idade + 1}. Ativo: ${ativo e verdadeiro}."`,
 	}, "\n"))
 }
 
@@ -485,28 +485,28 @@ func TestSemanticAcceptsEveryPrimitiveInterpolationResult(t *testing.T) {
 		"var quantidade = 10",
 		`var nome = "Ana"`,
 		"var ativo = verdadeiro",
-		`exiba "Número: ${quantidade}; texto: ${nome}; lógico: ${ativo}"`,
+		`escreva "Número: ${quantidade}; texto: ${nome}; lógico: ${ativo}"`,
 	}, "\n"))
 }
 
 func TestSemanticReportsInvalidInterpolationReferences(t *testing.T) {
 	t.Run("undeclared", func(t *testing.T) {
-		diagnostics := analyzeSourceForTest(t, `exiba "Olá, $nome"`)
+		diagnostics := analyzeSourceForTest(t, `escreva "Olá, $nome"`)
 		requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "nome" não foi declarada`)
-		if diagnostics[0].Line != 1 || diagnostics[0].Column != 14 {
-			t.Fatalf("diagnostic position = %d:%d, want 1:14", diagnostics[0].Line, diagnostics[0].Column)
+		if diagnostics[0].Line != 1 || diagnostics[0].Column != 16 {
+			t.Fatalf("diagnostic position = %d:%d, want 1:16", diagnostics[0].Line, diagnostics[0].Column)
 		}
 	})
 
 	t.Run("uninitialized", func(t *testing.T) {
-		diagnostics := analyzeSourceForTest(t, "var nome: texto\n"+`exiba "Olá, $nome"`)
+		diagnostics := analyzeSourceForTest(t, "var nome: texto\n"+`escreva "Olá, $nome"`)
 		requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "nome" ainda não foi inicializada`)
 	})
 
 	t.Run("incompatible operation", func(t *testing.T) {
 		diagnostics := analyzeSourceForTest(t, strings.Join([]string{
 			`var nome = "Ana"`,
-			`exiba "Resultado: ${nome + 1}"`,
+			`escreva "Resultado: ${nome + 1}"`,
 		}, "\n"))
 		requireSingleSemanticDiagnosticContaining(t, diagnostics, `operador "+" precisa de operandos do tipo numero`)
 	})
@@ -517,8 +517,8 @@ func TestSemanticInterpolationRespectsScopes(t *testing.T) {
 		`var externa = "fora"`,
 		"se verdadeiro:",
 		`    var interna = "dentro"`,
-		`    exiba "$externa e $interna"`,
-		`exiba "$interna"`,
+		`    escreva "$externa e $interna"`,
+		`escreva "$interna"`,
 	}, "\n"))
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "interna" não foi declarada`)
 }
@@ -533,7 +533,7 @@ func TestSemanticInterpolationUsesPathInitialization(t *testing.T) {
 			"    valor = 1",
 			"senao:",
 			"    valor = 2",
-			`exiba "Valor: $valor"`,
+			`escreva "Valor: $valor"`,
 		}, "\n"))
 	})
 
@@ -544,7 +544,7 @@ func TestSemanticInterpolationUsesPathInitialization(t *testing.T) {
 			"var valor: numero",
 			"se condicao:",
 			"    valor = 1",
-			`exiba "Valor: $valor"`,
+			`escreva "Valor: $valor"`,
 		}, "\n"))
 		requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "valor" ainda não foi inicializada`)
 	})
@@ -553,18 +553,18 @@ func TestSemanticInterpolationUsesPathInitialization(t *testing.T) {
 func TestInterpolationUsesCanonicalUnicodeNamesAndSourceColumns(t *testing.T) {
 	composed := "média"
 	decomposed := "me\u0301dia"
-	assertNoSemanticDiagnostics(t, `var `+composed+` = 10`+"\n"+`exiba "Valor: $`+decomposed+`"`)
+	assertNoSemanticDiagnostics(t, `var `+composed+` = 10`+"\n"+`escreva "Valor: $`+decomposed+`"`)
 
-	literal := stringLiteralFromSource(t, `exiba "Valor: $`+decomposed+`"`)
+	literal := stringLiteralFromSource(t, `escreva "Valor: $`+decomposed+`"`)
 	reference := requireStringPart[*StringIdentifierPart](t, literal.Parts[1])
 	if reference.Name != decomposed || reference.CanonicalName != composed {
 		t.Fatalf("Unicode identity was not preserved: %#v", reference)
 	}
 
-	diagnostics := analyzeSourceForTest(t, `exiba "á😀 $ausente"`)
+	diagnostics := analyzeSourceForTest(t, `escreva "á😀 $ausente"`)
 	requireSingleSemanticDiagnosticContaining(t, diagnostics, `variável "ausente" não foi declarada`)
-	if diagnostics[0].Line != 1 || diagnostics[0].Column != 12 {
-		t.Fatalf("diagnostic position = %d:%d, want 1:12", diagnostics[0].Line, diagnostics[0].Column)
+	if diagnostics[0].Line != 1 || diagnostics[0].Column != 14 {
+		t.Fatalf("diagnostic position = %d:%d, want 1:14", diagnostics[0].Line, diagnostics[0].Column)
 	}
 }
 
@@ -573,7 +573,7 @@ func TestSemanticValidatesInterpolatedStringsInInitializersAndAssignments(t *tes
 		`var nome = "Ana"`,
 		`var mensagem: texto = "Olá, $nome"`,
 		`mensagem = "Nome válido: ${nome}"`,
-		"exiba mensagem",
+		"escreva mensagem",
 	}, "\n"))
 
 	diagnostics := analyzeSourceForTest(t, strings.Join([]string{
