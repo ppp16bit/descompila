@@ -20,6 +20,11 @@ const (
 	EventUnaryOperation    EventCategory = "unary_operation"
 	EventBinaryOperation   EventCategory = "binary_operation"
 	EventShortCircuit      EventCategory = "short_circuit"
+	EventElementRead       EventCategory = "element_read"
+	EventElementWrite      EventCategory = "element_write"
+	EventChoice            EventCategory = "choice"
+	EventFunctionCall      EventCategory = "function_call"
+	EventFunctionReturn    EventCategory = "function_return"
 	EventOutput            EventCategory = "output"
 	EventRuntimeError      EventCategory = "runtime_error"
 	EventCancelled         EventCategory = "cancelled"
@@ -43,11 +48,15 @@ type Event struct {
 	LoopExit      *LoopExitEventData
 	Operation     *OperationEventData
 	ShortCircuit  *ShortCircuitEventData
+	Element       *ElementEventData
+	Choice        *ChoiceEventData
+	Function      *FunctionEventData
 	Output        *OutputEventData
 	Failure       *FailureEventData
 }
 
 type DeclarationEventData struct {
+	Dimensions    []int64
 	Name          string
 	CanonicalName string
 	Type          TypeName
@@ -188,6 +197,25 @@ type ShortCircuitEventData struct {
 	Left            Value
 	Result          Value
 	SkippedPosition SourcePosition
+}
+
+type ElementEventData struct {
+	Name    string
+	Indices []int64
+	Value   Value
+}
+type ChoiceEventData struct {
+	Selector Value
+	Branch   string
+}
+type ArgumentEventData struct {
+	Name  string
+	Value Value
+}
+type FunctionEventData struct {
+	Name      string
+	Arguments []ArgumentEventData
+	Result    *Value
 }
 
 type OutputEventData struct {
