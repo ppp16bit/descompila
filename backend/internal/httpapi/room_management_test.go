@@ -43,7 +43,7 @@ func TestRoomHTTPHistoryLastLeaveAndRestart(t *testing.T) {
 	ca := dialAccountRoom(t, h, a, r.RoomID, ma.ResumeToken, 1101, 101)
 	cb := dialAccountRoom(t, h, b, r.RoomID, mb.ResumeToken, 1102, 101)
 	cg := dialAccountRoom(t, h, guest, r.RoomID, mg.ResumeToken, 1103, 101)
-	source := "var n: numero\nleia n\nexiba \"Dobro: ${n * 2}\"\n"
+	source := "var n: numero\nleia n\nescreva \"Dobro: ${n * 2}\"\n"
 	local := crdt.New()
 	defer local.Destroy()
 	text := local.GetText("source")
