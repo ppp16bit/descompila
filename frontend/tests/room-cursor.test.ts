@@ -10,7 +10,7 @@ function presence(doc:Y.Doc,participantId:string,index:number,name='Ana') {
 test('localização usa participação canônica, não nomes duplicados ou clientID',()=>{
   const doc=new Y.Doc();
   try {
-    doc.getText('source').insert(0,'exiba "á😀"\nexiba 2');
+    doc.getText('source').insert(0,'escreva "á😀"\nescreva 2');
     const states=[presence(doc,'first',1),presence(doc,'second',14),{user:{name:'Ana'},cursor:presence(doc,'unused',8).cursor}];
     expect(participantCursor(doc,states,'second')).toBe(14);
     expect(participantCursor(doc,states,'first')).toBe(1);
@@ -21,7 +21,7 @@ test('localização usa participação canônica, não nomes duplicados ou clien
 test('posições relativas acompanham inserções e exclusões após a presença recebida',()=>{
   const doc=new Y.Doc();
   try {
-    const source=doc.getText('source');source.insert(0,'exiba 2');
+    const source=doc.getText('source');source.insert(0,'escreva 2');
     const state=presence(doc,'p',6);
     source.insert(0,'# linha\n');
     expect(participantCursor(doc,[state],'p')).toBe(14);
