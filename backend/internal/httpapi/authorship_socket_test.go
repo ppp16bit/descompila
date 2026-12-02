@@ -146,7 +146,7 @@ func TestAccountRoomWebSocketSharedExecutionRevocationAndReconnect(t *testing.T)
 	cb := dialAccountRoom(t, h, b, room.RoomID, mb.ResumeToken, 202, 101)
 	cg := dialAccountRoom(t, h, guest, room.RoomID, mg.ResumeToken, 303, 101)
 	dialAccountRoom(t, h, b, room.RoomID, ma.ResumeToken, 404, 401)
-	source := "var n: numero\nleia n\nexiba \"Dobro: ${n * 2}\"\n"
+	source := "var n: numero\nleia n\nescreva \"Dobro: ${n * 2}\"\n"
 	local := crdt.New()
 	defer local.Destroy()
 	text := local.GetText("source")
