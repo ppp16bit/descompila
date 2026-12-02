@@ -26,7 +26,7 @@ func TestConcurrentHTTPInputsAreIsolated(t *testing.T) {
 			for j := 0; j < i; j++ {
 				inputs = append(inputs, "unused")
 			}
-			body, _ := json.Marshal(map[string]any{"source": "var x: texto\nleia x\nexiba x\n", "inputs": inputs})
+			body, _ := json.Marshal(map[string]any{"source": "var x: texto\nleia x\nescreva x\n", "inputs": inputs})
 			req := httptest.NewRequest("POST", "/api/execute", strings.NewReader(string(body)))
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
