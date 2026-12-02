@@ -4,7 +4,7 @@ var atual = 1
 var contador = 0
 
 enquanto contador < 7:
-    exiba anterior
+    escreva anterior
     var proximo = anterior + atual
     anterior = atual
     atual = proximo
