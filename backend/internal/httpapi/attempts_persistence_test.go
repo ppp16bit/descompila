@@ -73,7 +73,7 @@ func TestAttemptHTTPPersistenceAndCancellationBoundary(t *testing.T) {
 				return result, err
 			}
 			handler := httpapi.NewHandlerWithAttempts(programs.NewSQLite(db), challengesStore, store)
-			request := httptest.NewRequest(http.MethodPost, "/api/challenges/"+challenge.ID+"/attempts", strings.NewReader(`{"source":"var valor: numero\nleia valor\nexiba valor * 2"}`)).WithContext(ctx)
+			request := httptest.NewRequest(http.MethodPost, "/api/challenges/"+challenge.ID+"/attempts", strings.NewReader(`{"source":"var valor: numero\nleia valor\nescreva valor * 2"}`)).WithContext(ctx)
 			request.Header.Set("Content-Type", "application/json")
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)
@@ -116,7 +116,7 @@ func TestChallengeEvaluationsAreInterruptedWhenWorkerIsUnavailable(t *testing.T)
 	for _, route := range []string{"evaluate", "attempts"} {
 		t.Run(route, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/api/challenges/"+challenge.ID+"/"+route,
-				strings.NewReader(`{"source":"exiba 1"}`))
+				strings.NewReader(`{"source":"escreva 1"}`))
 			req.Header.Set("Content-Type", "application/json")
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, req)
