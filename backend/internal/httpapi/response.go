@@ -68,7 +68,7 @@ func executionError(result caminho.ExecutionResult) *apiError {
 	case execution.ErrorCancelled:
 		return &apiError{Code: string(execution.ErrorCancelled), Message: "A execução foi cancelada ou excedeu o prazo de 2 segundos."}
 	case execution.ErrorInputExhausted:
-		return &apiError{Code: string(execution.ErrorInputExhausted), Message: "Faltou um valor para o comando leia.", Hint: &diagnosticHintDTO{Code: "missing_input", Message: "No Console, forneça o próximo valor para leia ou prepare as entradas antes de executar novamente.", Example: "var idade: numero\nleia idade\nexiba idade"}}
+		return &apiError{Code: string(execution.ErrorInputExhausted), Message: "Faltou um valor para o comando leia.", Hint: &diagnosticHintDTO{Code: "missing_input", Message: "No Console, forneça o próximo valor para leia ou prepare as entradas antes de executar novamente.", Example: "var idade: numero\nleia idade\nescreva idade"}}
 	case execution.ErrorExecution:
 		return &apiError{Code: string(execution.ErrorExecution), Message: "Falha ao executar o programa."}
 	default:
