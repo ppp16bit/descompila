@@ -33,7 +33,7 @@ try {
   // HTTP challenge responses are controlled; only manual execution uses the temporary API.
   const titles = ['Olá, mundo', 'Somando dois números', 'Variáveis e tipos', 'Troca de valores', 'Par ou ímpar', 'Maior de dois números', 'Pode participar?', 'Tabuada', 'Nota e conceito', 'Soma até N', 'Número primo', 'Fatorial', 'Sequência de Fibonacci', 'Média de notas', 'Contagem regressiva', 'Soma dos pares'];
   const levels = new Map(titles.map((title, index) => [title, index < 7 ? 'easy' : index < 10 || index >= 13 ? 'medium' : 'hard']));
-  const records = ['Extra B', ...titles.toReversed(), 'Extra A'].map((title, i) => ({ id: String(i), title, difficulty: levels.get(title) ?? 'hard', status: 'active', testCaseCount: 1, description: '<img src=x onerror="window.unsafe=true">\nEnunciado', initialSource: 'exiba "NÃO APLICAR"', testCases: [{ inputs: ['5'], expectedOutput: '10\n' }], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' })).sort((a, b) => ['easy', 'medium', 'hard'].indexOf(a.difficulty) - ['easy', 'medium', 'hard'].indexOf(b.difficulty));
+  const records = ['Extra B', ...titles.toReversed(), 'Extra A'].map((title, i) => ({ id: String(i), title, difficulty: levels.get(title) ?? 'hard', status: 'active', testCaseCount: 1, description: '<img src=x onerror="window.unsafe=true">\nEnunciado', initialSource: 'escreva "NÃO APLICAR"', testCases: [{ inputs: ['5'], expectedOutput: '10\n' }], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' })).sort((a, b) => ['easy', 'medium', 'hard'].indexOf(a.difficulty) - ['easy', 'medium', 'hard'].indexOf(b.difficulty));
   await evaluate(`window.realFetch=window.fetch; window.records=${JSON.stringify(records)}; window.challengeFetch=(url,init)=>{const u=new URL(url,location.href);if(u.pathname==='/api/challenges') {const offset=Number(u.searchParams.get('offset'));return Promise.resolve(new Response(JSON.stringify({items:window.records.slice(offset,offset+20),limit:20,offset,total:window.records.length})));}if(u.pathname.startsWith('/api/challenges/'))return Promise.resolve(new Response(JSON.stringify(window.records.find(c=>c.id===u.pathname.split('/').at(-1)))));return window.realFetch(url,init);}; window.fetch=window.challengeFetch; true`);
   assert.equal((await evaluate('document.querySelector(".cm-content").innerText')).trim(), '# <3');
   for (const width of [1440,768,390]) {
@@ -58,14 +58,14 @@ try {
   await click('Abrir desafio Olá, mundo'); await until(()=>evaluate('!document.querySelector("dialog[open]")'),'selected');
   assert.equal((await evaluate('document.querySelector(".cm-content").innerText')).trim(),'# <3');
   assert.equal(await evaluate('document.querySelector(".challenge-description img")===null&&!window.unsafe'),true);
-  const code='var valor: numero\nleia valor\nexiba "Dobro: ${valor * 2}"';
+  const code='var valor: numero\nleia valor\nescreva "Dobro: ${valor * 2}"';
   await source(code);
   await click('Todos os desafios'); await click('Abrir desafio Somando dois números'); await until(()=>evaluate('!document.querySelector("dialog[open]")'),'second selected');
   assert.equal(await evaluate('document.querySelector(".cm-content").innerText'),code);
   await screenshot('preserved-editor');
   if (await evaluate('document.querySelector("#execution-panel").hidden')) await click('Abrir painel de execução');
-  await click('Casos de teste'); await click('Executar exemplo');
-  await click('▶ Executar');await until(()=>evaluate('document.querySelector(".ws-output")?.textContent==="Dobro: 10\\n"'),'manual HTTP execution');
+  await click('Casos de teste'); await click('Testar exemplo');
+  await until(()=>evaluate('document.querySelector(".ws-output")?.textContent==="Dobro: 10\\n"'),'HTTP execution of one published case');
   const old=records.find(c=>c.title==='Olá, mundo')!;
   await evaluate(`window.fetch=(url,init)=>String(url).endsWith('/api/challenges/${old.id}')?new Promise(resolve=>{window.releaseOld=()=>resolve(new Response(JSON.stringify(window.records.find(c=>c.id===${JSON.stringify(old.id)}))))}):window.challengeFetch(url,init);true`);
   await click('Todos os desafios');await click('Abrir desafio Olá, mundo');await until(()=>evaluate('Boolean(window.releaseOld)'),'pending selection');
