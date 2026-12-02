@@ -127,11 +127,16 @@ func analyzeRecoveredStatements(statements []Statement, lexical, syntactic []Dia
 
 func analyzeProgramStatements(statements []Statement, damagedLines map[int]bool, hints diagnosticHints) []Diagnostic {
 	analyzer := &semanticAnalyzer{symbols: newSymbolTable(), damagedLines: damagedLines, hints: hints}
+	analyzer.collectFunctions(statements)
 	analyzer.analyzeStatements(statements, newInitializationState(), true)
+	analyzer.checkCallCycles(statements)
 	return analyzer.diagnostics
 }
 
 type semanticAnalyzer struct {
+	functions    map[string]*FunctionStatement
+	function     *FunctionStatement
+	calls        map[*FunctionStatement][]*CallExpression
 	symbols      *symbolTable
 	diagnostics  []Diagnostic
 	hints        diagnosticHints
@@ -195,7 +200,22 @@ func (a *semanticAnalyzer) analyzeStatement(
 	case *ShowStatement:
 		if node != nil {
 			a.analyzeExpression(node.Expression, state, reachable)
+			for _, e := range node.Additional {
+				a.analyzeExpression(e, state, reachable)
+			}
 		}
+	case *FunctionStatement:
+		if a.function != nil || a.symbols.current.parent != nil {
+			a.addDiagnostic("Declare a função no nível principal do programa.", node.Position)
+		} else if a.functions[node.CanonicalName] == node {
+			a.analyzeFunction(node)
+		}
+	case *ReturnStatement:
+		return a.analyzeReturn(node, state, reachable)
+	case *CallStatement:
+		a.analyzeCall(node.Call, state, reachable, false)
+	case *ChoiceStatement:
+		return a.analyzeChoice(node, state, reachable)
 	case *IfStatement:
 		if node != nil {
 			return a.analyzeIf(node, state, reachable)
@@ -265,6 +285,9 @@ func (a *semanticAnalyzer) analyzeVariableDeclaration(
 		symbol.Invalid = true
 		return state
 	}
+	if len(declaration.Dimensions) > 0 || declaration.Elements != nil {
+		return a.analyzeCollection(declaration, symbol, state, reachable)
+	}
 	if declaration.Initializer == nil {
 		if symbol.Type == unknownType {
 			symbol.Invalid = true
@@ -313,6 +336,15 @@ func (a *semanticAnalyzer) analyzeAssignment(
 	}
 
 	symbol, declared := a.symbols.resolve(assignment.Name, assignment.CanonicalName)
+	if len(assignment.Indices) > 0 || (declared && len(symbol.Dimensions) > 0) {
+		kind, _ := a.analyzeIndexed(assignment.Name, assignment.CanonicalName, assignment.Position, assignment.Indices, state, reachable)
+		if kind != unknownType {
+			a.analyzeExpectedType(assignment.Value, kind, "O valor desta posição", state, reachable)
+		} else {
+			a.analyzeExpression(assignment.Value, state, reachable)
+		}
+		return state
+	}
 	protectedIterator := declared && symbol.ForIterator
 	if a.damagedLines[assignment.Position.Line] {
 		// An incomplete assignment could initialize its target on this path.
@@ -367,6 +399,10 @@ func (a *semanticAnalyzer) analyzeRead(
 		a.addUndeclaredVariable(statement.Name, readTargetPosition(statement))
 		return state
 	}
+	if len(statement.Indices) > 0 || len(symbol.Dimensions) > 0 {
+		a.analyzeIndexed(statement.Name, statement.CanonicalName, readTargetPosition(statement), statement.Indices, state, reachable)
+		return state
+	}
 	if symbol.ForIterator {
 		issue := a.addDiagnostic(
 			fmt.Sprintf("O contador %q é controlado pelo laço para e não pode receber entrada com leia.", statement.Name),
@@ -402,7 +438,22 @@ func (a *semanticAnalyzer) analyzeIf(
 
 	var normalStates []initializationState
 	var breakStates []initializationState
-	thenResult := a.analyzeBlock(statement.Then, state.clone(), reachable)
+	remaining := reachable
+	branchReachable := func(condition Expression) bool {
+		// Only refine literal conditions for the new function return contract.
+		if a.function != nil {
+			if v, ok := literalValue(condition); ok && v.Type == TypeLogical {
+				if !v.Logical {
+					return false
+				}
+				selected := remaining
+				remaining = false
+				return selected
+			}
+		}
+		return remaining
+	}
+	thenResult := a.analyzeBlock(statement.Then, state.clone(), branchReachable(statement.Condition))
 	if thenResult.continues {
 		normalStates = append(normalStates, thenResult.state)
 	}
@@ -412,8 +463,8 @@ func (a *semanticAnalyzer) analyzeIf(
 		if clause == nil {
 			continue
 		}
-		a.analyzeCondition(clause.Condition, "senao se", state, reachable)
-		clauseResult := a.analyzeBlock(clause.Body, state.clone(), reachable)
+		a.analyzeCondition(clause.Condition, "senao se", state, remaining)
+		clauseResult := a.analyzeBlock(clause.Body, state.clone(), branchReachable(clause.Condition))
 		if clauseResult.continues {
 			normalStates = append(normalStates, clauseResult.state)
 		}
@@ -421,14 +472,13 @@ func (a *semanticAnalyzer) analyzeIf(
 	}
 
 	if statement.Else != nil {
-		elseResult := a.analyzeBlock(statement.Else, state.clone(), reachable)
+		elseResult := a.analyzeBlock(statement.Else, state.clone(), remaining)
 		if elseResult.continues {
 			normalStates = append(normalStates, elseResult.state)
 		}
 		breakStates = append(breakStates, elseResult.breakStates...)
-	} else if reachable {
-		// None of the conditions may hold. Constant conditions are deliberately
-		// not evaluated by this analysis.
+	} else if remaining {
+		// Include the path on which none of the conditions holds.
 		normalStates = append(normalStates, state.clone())
 	}
 
@@ -476,13 +526,18 @@ func (a *semanticAnalyzer) analyzeFor(
 		return flowResult{state: state.clone()}
 	}
 
-	// Keep the zero-iteration path. This is intentionally conservative even
-	// though execution may later prove that an inclusive interval is non-empty.
-	exitStates := []initializationState{state.clone()}
+	// A valid inclusive range always starts an iteration. Preserve the
+	// existing conservative initialization rule for the main program.
+	exitStates := bodyResult.breakStates
+	if a.function == nil {
+		exitStates = append(exitStates, state)
+	}
 	if bodyResult.continues {
 		exitStates = append(exitStates, bodyResult.state)
 	}
-	exitStates = append(exitStates, bodyResult.breakStates...)
+	if len(exitStates) == 0 {
+		return flowResult{state: state}
+	}
 	return continuingFlow(mergeInitializationStates(exitStates))
 }
 
@@ -493,9 +548,15 @@ func (a *semanticAnalyzer) analyzeWhile(
 ) flowResult {
 	a.analyzeCondition(statement.Condition, "enquanto", state, reachable)
 
+	bodyReachable := reachable
+	if a.function != nil {
+		if v, known := literalValue(statement.Condition); known && v.Type == TypeLogical && !v.Logical {
+			bodyReachable = false
+		}
+	}
 	a.symbols.beginScope()
 	a.loopDepth++
-	bodyResult := a.analyzeBlockStatements(statement.Body, state.clone(), reachable)
+	bodyResult := a.analyzeBlockStatements(statement.Body, state.clone(), bodyReachable)
 	a.loopDepth--
 	locals := a.symbols.endScope()
 	bodyResult = removeSymbolsFromFlow(bodyResult, locals)
@@ -503,7 +564,13 @@ func (a *semanticAnalyzer) analyzeWhile(
 		return flowResult{state: state.clone()}
 	}
 
-	// A pre-test loop always has a zero-iteration exit path. Break states are
+	if a.function != nil && alwaysTrue(statement.Condition) {
+		if len(bodyResult.breakStates) == 0 {
+			return flowResult{state: state}
+		}
+		return continuingFlow(mergeInitializationStates(bodyResult.breakStates))
+	}
+	// A pre-test loop normally has a zero-iteration exit path. Break states are
 	// consumed here and therefore never terminate an enclosing loop.
 	exitStates := []initializationState{state.clone()}
 	if bodyResult.continues {
@@ -539,7 +606,7 @@ func (a *semanticAnalyzer) analyzeRepeat(
 		return flowResult{state: state.clone()}
 	}
 	exitStates := make([]initializationState, 0, 1+len(bodyResult.breakStates))
-	if bodyResult.continues {
+	if bodyResult.continues && !(a.function != nil && alwaysTrue(statement.Condition)) {
 		// Without constant-condition evaluation, the normal path may leave the
 		// loop after its mandatory first iteration.
 		exitStates = append(exitStates, bodyResult.state)
@@ -627,6 +694,10 @@ func (a *semanticAnalyzer) analyzeExpression(
 	reachable bool,
 ) (TypeName, bool) {
 	switch node := expression.(type) {
+	case *IndexedExpression:
+		return a.analyzeIndexed(node.Name, node.CanonicalName, node.Position, node.Indices, state, reachable)
+	case *CallExpression:
+		return a.analyzeCall(node, state, reachable, true)
 	case *NumberLiteral:
 		return TypeNumber, node != nil
 	case *StringLiteral:
@@ -716,6 +787,10 @@ func (a *semanticAnalyzer) analyzeIdentifier(
 	symbol, declared := a.symbols.resolve(identifier.Name, identifier.CanonicalName)
 	if !declared {
 		a.addUndeclaredVariable(identifier.Name, identifier.Position)
+		return unknownType, false
+	}
+	if len(symbol.Dimensions) > 0 {
+		a.addDiagnostic(fmt.Sprintf("Indique uma posição de %q para usar um de seus valores.", identifier.Name), identifier.Position)
 		return unknownType, false
 	}
 	if symbol.Invalid {
