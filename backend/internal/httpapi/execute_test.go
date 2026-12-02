@@ -48,7 +48,7 @@ type response struct {
 }
 
 func TestHTTPRuntimeGuidance(t *testing.T) {
-	_, division := source(t, "exiba 10 / 0", nil)
+	_, division := source(t, "escreva 10 / 0", nil)
 	if len(division.RuntimeDiagnostics) != 1 || division.RuntimeDiagnostics[0].Hint == nil ||
 		division.RuntimeDiagnostics[0].Hint.Code != "division_by_zero" {
 		t.Fatalf("missing division guidance: %+v", division.RuntimeDiagnostics)
@@ -95,7 +95,7 @@ func sourceInputs(t *testing.T, text string, inputs []string, ctx context.Contex
 }
 
 func TestHTTPValid(t *testing.T) {
-	status, got := source(t, "exiba 2 + 3\nexiba \"fim\"\n", nil)
+	status, got := source(t, "escreva 2 + 3\nescreva \"fim\"\n", nil)
 	if status != 200 || !got.Started || !got.Succeeded || got.Cancelled || got.Error != nil || got.Output != "5\nfim\n" {
 		t.Fatalf("status=%d, response=%+v", status, got)
 	}
@@ -131,10 +131,10 @@ func TestHTTPDiagnostics(t *testing.T) {
 		stage        string
 		started      bool
 	}{
-		{"lexical", "exiba @\n", "lexical", false},
+		{"lexical", "escreva @\n", "lexical", false},
 		{"syntactic", "var =\n", "syntactic", false},
-		{"semantic", "exiba ausente\n", "semantic", false},
-		{"runtime", "exiba 1 / 0\n", "runtime", true},
+		{"semantic", "escreva ausente\n", "semantic", false},
+		{"runtime", "escreva 1 / 0\n", "runtime", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -158,7 +158,7 @@ func TestHTTPDiagnostics(t *testing.T) {
 }
 
 func TestHTTPReadWithoutInputIsExhausted(t *testing.T) {
-	status, got := source(t, "var nome: texto\nexiba \"antes\"\nleia nome\n", nil)
+	status, got := source(t, "var nome: texto\nescreva \"antes\"\nleia nome\n", nil)
 	if status != 422 || got.Error == nil || got.Error.Code != "input_exhausted" || !got.Started || got.Succeeded || got.Output != "antes\n" || got.InputsConsumed != 0 || got.InputsRemaining != 0 {
 		t.Fatalf("status=%d, response=%+v", status, got)
 	}
@@ -177,7 +177,7 @@ func TestHTTPReadWithoutInputIsExhausted(t *testing.T) {
 }
 
 func TestHTTPReadInSkippedBranchDoesNotRequestInput(t *testing.T) {
-	status, got := sourceInputs(t, "var n: numero\nse falso:\n    leia n\nexiba 1\n", []string{"42"}, nil)
+	status, got := sourceInputs(t, "var n: numero\nse falso:\n    leia n\nescreva 1\n", []string{"42"}, nil)
 	if status != 200 || !got.Succeeded || got.Output != "1\n" || got.Error != nil || got.InputsConsumed != 0 || got.InputsRemaining != 1 {
 		t.Fatalf("status=%d result=%+v", status, got)
 	}
@@ -198,8 +198,8 @@ func TestHTTPBadRequests(t *testing.T) {
 		{"missing", `{}`, 400, "missing_source"},
 		{"null", `{"source":null}`, 400, "missing_source"},
 		{"wrong type", `{"source":3}`, 400, "invalid_json"},
-		{"extra", `{"source":"exiba 1","extra":1}`, 400, "invalid_json"},
-		{"trailing", `{"source":"exiba 1"}{}`, 400, "invalid_json"},
+		{"extra", `{"source":"escreva 1","extra":1}`, 400, "invalid_json"},
+		{"trailing", `{"source":"escreva 1"}{}`, 400, "invalid_json"},
 		{"large source", `{"source":"` + strings.Repeat("x", execution.MaxSourceBytes+1) + `"}`, 413, "source_too_large"},
 		{"large body", `{"source":"` + strings.Repeat("x", 131073) + `"}`, 413, "request_too_large"},
 	}
@@ -235,7 +235,7 @@ func TestHTTPBadRequests(t *testing.T) {
 func TestHTTPCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	status, got := source(t, "enquanto verdadeiro:\n    exiba 1\n", ctx)
+	status, got := source(t, "enquanto verdadeiro:\n    escreva 1\n", ctx)
 	if status != 408 || !got.Cancelled || got.Succeeded || got.Error == nil || got.Error.Code != "cancelled" || got.Output != "" {
 		t.Fatalf("status=%d, response=%+v", status, got)
 	}
