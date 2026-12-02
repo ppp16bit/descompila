@@ -1,0 +1,6 @@
+# O segundo operando das expressões abaixo não é avaliado.
+var divisor = 0
+
+exiba divisor != 0 e 10 / divisor > 1
+exiba divisor == 0 ou 10 / divisor > 1
+exiba nao (divisor != 0)
