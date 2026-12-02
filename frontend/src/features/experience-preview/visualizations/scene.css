@@ -1,0 +1,105 @@
+.challenge-scene {
+  --scene-surface: var(--ws-raised);
+  --scene-ink: var(--ws-text);
+  --scene-muted: var(--ws-muted);
+  --scene-accent: var(--ws-accent);
+  --scene-danger: var(--ws-danger);
+  --scene-edge: color-mix(in srgb, var(--ws-border) 72%, var(--ws-muted));
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 120px;
+  max-height: 188px;
+  border: 1px solid var(--ws-border);
+  border-radius: var(--ws-radius, 6px);
+  background: var(--ws-bg);
+  color: var(--scene-ink);
+  font-family: var(--ws-mono, monospace);
+}
+
+.challenge-scene text {
+  fill: var(--scene-ink);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.challenge-scene .scene-small-label {
+  font-size: 13px;
+}
+
+.challenge-scene .scene-line {
+  fill: none;
+  stroke: var(--scene-muted);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.challenge-scene .scene-heavy {
+  stroke-width: 4;
+}
+
+.challenge-scene .scene-surface {
+  fill: var(--scene-surface);
+  stroke: var(--scene-edge);
+  stroke-width: 1.25;
+}
+
+.challenge-scene .scene-guide {
+  stroke: var(--scene-edge);
+}
+
+.challenge-scene .scene-reference-line {
+  stroke-dasharray: 4 4;
+}
+
+.challenge-scene .scene-chart .scene-move > text:first-of-type {
+  paint-order: stroke;
+  stroke: var(--ws-bg);
+  stroke-linejoin: round;
+  stroke-width: 3px;
+}
+
+.challenge-scene [data-tone="accent"] { --scene-tone: var(--scene-accent); }
+.challenge-scene [data-tone="danger"] { --scene-tone: var(--scene-danger); }
+.challenge-scene [data-tone="muted"] { --scene-tone: var(--scene-muted); }
+
+.challenge-scene text[data-tone] {
+  fill: var(--scene-tone);
+}
+
+.challenge-scene :is(.scene-surface, .scene-line)[data-tone] {
+  stroke: var(--scene-tone);
+}
+
+.challenge-scene .scene-surface[data-tone] {
+  fill: color-mix(in srgb, var(--scene-tone) 12%, var(--scene-surface));
+}
+
+.challenge-scene .scene-dot {
+  fill: var(--scene-tone, var(--scene-muted));
+  stroke: none;
+}
+
+.challenge-scene .scene-move {
+  transition: transform 360ms cubic-bezier(.25, .7, .35, 1);
+}
+
+.challenge-scene .scene-reveal {
+  opacity: 0;
+  transition: opacity 260ms ease-out;
+}
+
+.challenge-scene .scene-reveal[data-revealed="true"] {
+  opacity: 1;
+}
+
+.challenge-scene :is(.scene-surface, .scene-line) {
+  transition: fill 240ms ease-out, stroke 240ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .challenge-scene :is(.scene-move, .scene-reveal, .scene-surface, .scene-line) {
+    transition: none;
+  }
+}
