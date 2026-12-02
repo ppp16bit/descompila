@@ -1,0 +1,12 @@
+# Guarde as notas para revisitá-las depois de descobrir a média.
+var notas[4]: numero
+var soma = 0
+para i em 0..tamanho(notas) - 1:
+    leia notas[i]
+    soma = soma + notas[i]
+
+var media = soma / tamanho(notas)
+escreva "Média: $media"
+para i em 0..tamanho(notas) - 1:
+    se notas[i] > media:
+        escreva notas[i]
