@@ -15,6 +15,8 @@ import {panelForIncomingExecution,type WorkspacePanel} from './panels';
 import { hasDiagnostics, isWaitingForInput, resultLabel } from '../../features/execution/results';
 import { inputValues, type ProgramInput } from '../../execution';
 import { useChallenges } from '../../features/challenges/useChallenges';
+import { useEvaluation } from '../../features/challenges/useEvaluation';
+import type { TestCase } from '../../features/challenges/api';
 import { ChallengeList } from '../../features/challenges/ChallengeList';
 import { ChallengeStatement } from '../../features/challenges/ChallengeStatement';
 import { ChallengeWorkbench } from '../../features/challenges/ChallengeWorkbench';
@@ -87,11 +89,19 @@ export default function Workspace() {
   const viewRef = useRef<EditorView | null>(null);
   const area = useRef<HTMLDivElement>(null);
   const { state: individualState, session } = useExecution();
+  const evaluation = useEvaluation();
+  const [customTests, setCustomTests] = useState<TestCase[]>([]);
   const state = live ? room.state.execution : individualState;
   const activeInputs = live ? room.state.draft.items : inputs;
-  const changes = snapshotChanges(state.snapshot, live ? roomCode : source, inputValues(activeInputs));
+  const changes = snapshotChanges(state.snapshot, live ? roomCode : source, challengeMode ? undefined : inputValues(activeInputs));
   const waiting = isWaitingForInput(state) && !changes.source && !changes.inputs;
-  const cancel = () => live ? void room.session.cancel() : session.cancel();
+  const evaluating = challengeMode && evaluation.state.phase === 'running';
+  const running = state.phase === 'running' || evaluating;
+  function cancel() {
+    if (live) void room.session.cancel();
+    else if (evaluating) evaluation.cancel();
+    else session.cancel();
+  }
   useEffect(()=>{session.invalidate();setLocation(null);setStatementOpen(false);if(live){setProfile({name:room.state.membership!.name,role:room.state.role});setEntryOpen(false);setPanelOpen(false);}},[room.state.membership?.participantId]);
   useEffect(()=>{if(live && room.state.status)setPanel(panelForIncomingExecution);},[live, room.state.status?.id]);
   const [listOpen, setListOpen] = useState(false);
@@ -101,6 +111,11 @@ export default function Workspace() {
     session.invalidate(); setLocation(null); setInputs([]);
     setStatementOpen(true); setListOpen(false); setPanelOpen(true); setTab('Casos de teste');
   });
+  const challenge = challengeMode ? challenges.selected : null;
+  useEffect(() => {
+    evaluation.clear();
+    setCustomTests([]);
+  }, [challenge?.id]);
   useEffect(()=>{
     function escape(e:KeyboardEvent){if(e.key!=='Escape'||e.defaultPrevented||e.isComposing||document.querySelector('dialog[open]'))return;if(panel!=='none'){e.preventDefault();returnToEditor();}}
     document.addEventListener('keydown',escape);return()=>document.removeEventListener('keydown',escape);
@@ -135,27 +150,44 @@ export default function Workspace() {
     returnToEditor();
     setLocation({line:line.number,column:position-line.from+1,key:Date.now()});
   }
-  function invalidate() { session.invalidate(); setLocation(null); }
-  function execute() { setTraceOutputLine(undefined); setPanelOpen(true); setTab('Console'); autoResultTab.current=true; if(live)void room.session.execute();else void session.run({ source, inputs: inputValues(inputs) }); }
+  function invalidate() { session.invalidate(); evaluation.clear(); setLocation(null); }
+  function changeCustomTests(tests: TestCase[]) {
+    evaluation.clear();
+    setCustomTests(tests);
+  }
+  function evaluateChallenge(submitting: boolean) {
+    if (!challenge || running || (submitting && challenge.status !== 'active')) return;
+    session.invalidate();
+    setLocation(null);
+    setTraceOutputLine(undefined);
+    setPanelOpen(true);
+    setTab('Resultado');
+    void evaluation.evaluate(challenge.id, source, customTests, submitting);
+  }
+  function execute() {
+    if (challenge) { evaluateChallenge(false); return; }
+    setTraceOutputLine(undefined);
+    setPanelOpen(true);
+    setTab('Console');
+    autoResultTab.current = true;
+    if (live) void room.session.execute();
+    else void session.run({ source, inputs: inputValues(inputs) });
+  }
   function runExample(values: string[], destination: 'Console' | 'Passo a passo' = 'Console', outputLine?: number) {
-    if (individualState.phase === 'running') return;
+    if (running) return;
     setTraceOutputLine(destination === 'Passo a passo' ? outputLine : undefined);
-    const items = values.map(value => ({ id: inputID.current++, value }));
-    setInputs(items);
     setPanelOpen(true);
     setTab(destination);
-    autoResultTab.current = false;
     void session.run({ source, inputs: values });
   }
   async function provideInput(value: string) {
-    if (!waiting) return false;
+    if (!waiting || !state.snapshot) return false;
     if (live) {
       const runID = room.state.status?.id;
       if (!runID || !await room.session.provideInput(value, runID)) return false;
     } else {
-      const items = [...activeInputs, { id: inputID.current++, value }];
-      setInputs(items);
-      void session.run({ source, inputs: inputValues(items) });
+      if (!challenge) setInputs([...inputs, { id: inputID.current++, value }]);
+      void session.run({ source: state.snapshot.source, inputs: [...state.snapshot.inputs, value] });
     }
     setTab('Console');
     return true;
@@ -174,9 +206,9 @@ export default function Workspace() {
             {live && <RoomHeader session={room.session} profile={profile} onLocate={locateParticipant} />}
             {!live && visual.room && (visual.readonly || visual.offline) && <span className="ws-preview-label">{visual.readonly ? 'Somente leitura' : 'Reconectando…'}</span>}
             {roomTools && <button aria-label="Abrir chat" aria-expanded={chatOpen} onClick={toggleChat}><Icon name="chat"/></button>}
-            {state.phase === 'running' && <button onClick={cancel}>{live ? 'Cancelar execução' : 'Cancelar requisição'}</button>}
+            {running && <button onClick={cancel}>{live ? 'Cancelar execução' : evaluating ? 'Cancelar testes' : 'Cancelar requisição'}</button>}
             <button aria-label="Abrir diagnósticos" title="Diagnósticos" onClick={()=>{autoResultTab.current=false;setPanel('execution');setTab('Diagnósticos');}}>!</button>
-            <div className="ws-split-button"><button onClick={execute} title={live && !room.session.canExecute() ? 'Conecte-se, compartilhe as entradas e aguarde a execução atual.' : 'Executar código'} disabled={live ? !room.session.canExecute() : state.phase === 'running'}><span aria-hidden="true">▶</span> {state.phase === 'running' ? 'Executando…' : 'Executar'}</button><button aria-label={panelOpen ? 'Recolher painel de execução' : 'Abrir painel de execução'} aria-expanded={panelOpen} aria-controls="execution-panel" onClick={() => setPanelOpen(value => !value)}>⌄</button></div>
+            <div className="ws-split-button"><button onClick={execute} title={live && !room.session.canExecute() ? 'Conecte-se, compartilhe as entradas e aguarde a execução atual.' : challenge ? 'Executar os casos do desafio' : 'Executar código'} disabled={live ? !room.session.canExecute() : running}><span aria-hidden="true">▶</span> {running ? 'Executando…' : 'Executar'}</button><button aria-label={panelOpen ? 'Recolher painel de execução' : 'Abrir painel de execução'} aria-expanded={panelOpen} aria-controls="execution-panel" onClick={() => setPanelOpen(value => !value)}>⌄</button></div>
           </div></div>
           {live && <RoomNotice session={room.session} />}{!live && visual.offline && <div className="room-connection" role="status">Conexão perdida. Tentando reconectar… <button disabled>Tentar novamente</button></div>}
           <div className="ws-code-container" hidden={boardOpen}><CodeEditor key={live ? `room-${room.state.generation}` : 'individual'} collaboration={live && room.session.doc && room.session.provider ? {doc:room.session.doc,provider:room.session.provider} : undefined} readOnly={live && (room.state.blocked || room.state.closed)} initialSource={source} viewRef={viewRef} onChange={value => { if(!live){invalidate(); setSource(value);} else {setRoomCode(value);setLocation(null);} }} location={location} /></div>
@@ -193,13 +225,15 @@ export default function Workspace() {
           {live && changes.source && <p className="ws-notice" role="status">O código mudou após esta execução. Abra Console para conferir o código usado.</p>}
           <ExecutionPanel
             traceOutputLine={!live && challengeMode ? traceOutputLine : undefined}
-            challengeContent={!live && challengeMode && challenges.selected && <ChallengeWorkbench key={challenges.selected.id} challenge={challenges.selected} source={source} tab={tab} onTab={setTab} runExample={runExample} executionBusy={individualState.phase === 'running'}/>}
+            challengeContent={challenge && <ChallengeWorkbench key={challenge.id} challenge={challenge} custom={customTests}
+              setCustom={changeCustomTests} evaluation={evaluation.state} submit={() => evaluateChallenge(true)}
+              tab={tab} runExample={runExample} executionBusy={individualState.phase === 'running'}/>}
             continuation={waiting && state.snapshot && (!live || room.state.status?.id) ? {
               snapshot: state.snapshot, submit: provideInput, disabled: live && !room.session.canExecute(),
             } : undefined}
             controls={sharedControls} positionsAvailable={!changes.source} shared={live}
             state={live && tab === 'Console' && room.state.message ? { ...state, message: room.state.message } : state}
-            inputs={activeInputs} onInputs={items => { if(live)room.session.editInputs(items);else{invalidate(); setInputs(items);} }} nextID={live ? room.session.nextInputID : () => inputID.current++} tab={tab} setTab={value=>{autoResultTab.current=false;setTab(value);}} cancel={cancel} close={() => setPanelOpen(false)} locate={(line, column) => { if(live && state.snapshot?.source!==room.session.doc?.getText('source').toString())return; if(panel==='board')setPanel('none');setLocation({ line, column, key: Date.now() }); if (matchMedia('(max-width: 900px)').matches) setPanelOpen(false); }}
+            inputs={activeInputs} onInputs={challenge ? undefined : items => { if(live)room.session.editInputs(items);else{invalidate(); setInputs(items);} }} nextID={live ? room.session.nextInputID : () => inputID.current++} tab={tab} setTab={value=>{autoResultTab.current=false;setTab(value);}} cancel={cancel} close={() => setPanelOpen(false)} locate={(line, column) => { if(live && state.snapshot?.source!==room.session.doc?.getText('source').toString())return; if(panel==='board')setPanel('none');setLocation({ line, column, key: Date.now() }); if (matchMedia('(max-width: 900px)').matches) setPanelOpen(false); }}
             sourceChanged={changes.source} inputsChanged={changes.inputs}/>
         </aside>
         </div>
