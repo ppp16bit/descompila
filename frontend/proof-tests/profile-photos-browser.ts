@@ -86,7 +86,7 @@ try {
   await mkdir('.taste-skill',{recursive:true});
   await send('browsingContext.navigate',{context,url:(process.env.CAMINHO_BROWSER_BASE??'http://127.0.0.1:5190')+'/workspace',wait:'complete'});
   await until(()=>evaluate('Boolean(document.querySelector(".profile-trigger"))'),'workspace');
-  await evaluate(`(()=>{const editor=document.querySelector('.cm-content');editor.focus();window.getSelection().selectAllChildren(editor);document.execCommand('insertText',false,'# Foto preserva o editor\\nexiba "rascunho"');return true})()`);
+  await evaluate(`(()=>{const editor=document.querySelector('.cm-content');editor.focus();window.getSelection().selectAllChildren(editor);document.execCommand('insertText',false,'# Foto preserva o editor\\nescreva "rascunho"');return true})()`);
   const source=await evaluate('document.querySelector(".cm-content").innerText');
   await click('.profile-trigger');
   const failures:string[]=[],report:object[]=[];
