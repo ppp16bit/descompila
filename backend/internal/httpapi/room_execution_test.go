@@ -109,7 +109,7 @@ func completedRoomHTTP(t *testing.T, h http.Handler, path, token string) roomExe
 
 func TestRoomReadReplyStartsExactlyOneRun(t *testing.T) {
 	manager, handler, room, ana, bia := roomHTTP(t, nil)
-	source := "var nome: texto\nleia nome\nexiba nome"
+	source := "var nome: texto\nleia nome\nescreva nome"
 	roomCode(t, manager, room, ana, source)
 	base := "/api/rooms/" + room.RoomID
 	start := roomCall(handler, "POST", base+"/executions", ana.ResumeToken, roomBody(map[string]any{
@@ -170,7 +170,7 @@ func TestExecutionBudgetSharedByRoomAndHTTP(t *testing.T) {
 	}
 	defer db.Close()
 	catalog, submissions := challenges.NewSQLite(db), attempts.NewSQLite(db)
-	challenge, err := catalog.Create(t.Context(), challenges.Values{Title: "Teste", Description: "Exiba zero.",
+	challenge, err := catalog.Create(t.Context(), challenges.Values{Title: "Teste", Description: "Escreva zero.",
 		TestCases: []challenges.TestCase{{ExpectedOutput: "0\n"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -201,7 +201,7 @@ func TestExecutionBudgetSharedByRoomAndHTTP(t *testing.T) {
 	mux.Handle("/", newHandler(nil, catalog, submissions, nil, budget, NewLocalRunner()))
 	base := "/api/challenges/" + challenge.ID
 	for _, path := range []string{"/api/execute", base + "/evaluate", base + "/attempts"} {
-		w := roomCall(mux, "POST", path, "", `{"source":"exiba 0"}`)
+		w := roomCall(mux, "POST", path, "", `{"source":"escreva 0"}`)
 		if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") != "1" || !strings.Contains(w.Body.String(), "execution_busy") {
 			t.Fatalf("path=%s status=%d body=%s", path, w.Code, w.Body.String())
 		}
@@ -212,7 +212,7 @@ func TestExecutionBudgetSharedByRoomAndHTTP(t *testing.T) {
 	}
 	release.Do(func() { close(workerCanFinish) })
 	completedRoomHTTP(t, mux, "/api/rooms/"+room.RoomID+"/executions/"+run.ID, member.ResumeToken)
-	if w := roomCall(mux, "POST", base+"/attempts", "", `{"source":"exiba 0"}`); w.Code != http.StatusCreated {
+	if w := roomCall(mux, "POST", base+"/attempts", "", `{"source":"escreva 0"}`); w.Code != http.StatusCreated {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }
@@ -276,7 +276,7 @@ func TestRoomInputsHTTPValidationAndLimits(t *testing.T) {
 
 func TestSharedExecutionHTTPContractAndRequestContext(t *testing.T) {
 	m, h, r, a, b := roomHTTP(t, nil)
-	source := "var valor: numero\nleia valor\nexiba valor * 2"
+	source := "var valor: numero\nleia valor\nescreva valor * 2"
 	roomCode(t, m, r, a, source)
 	base := "/api/rooms/" + r.RoomID
 	if w := roomCall(h, "GET", base+"/executions", a.ResumeToken, ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"execution":null`) {
@@ -291,7 +291,7 @@ func TestSharedExecutionHTTPContractAndRequestContext(t *testing.T) {
 			t.Fatal(w.Code, w.Body.String())
 		}
 	}
-	for _, body := range []string{`null`, `{}`, `{"expectedSource":null,"inputsRevision":1}`, `{"expectedSource":"","inputsRevision":null}`, `{"source":"exiba 2","inputsRevision":1}`} {
+	for _, body := range []string{`null`, `{}`, `{"expectedSource":null,"inputsRevision":1}`, `{"expectedSource":"","inputsRevision":null}`, `{"source":"escreva 2","inputsRevision":1}`} {
 		if w := roomCall(h, "POST", base+"/executions", a.ResumeToken, body); w.Code != 400 {
 			t.Fatal(w.Code, w.Body.String())
 		}
@@ -342,9 +342,9 @@ func TestConcurrentHTTPSharedExecutionAndCancelByOtherParticipant(t *testing.T) 
 		return mapEvent(e), nil
 	})
 	m, h, r, a, b := roomHTTP(t, svc)
-	roomCode(t, m, r, a, "exiba 1")
+	roomCode(t, m, r, a, "escreva 1")
 	path := "/api/rooms/" + r.RoomID + "/executions"
-	body := `{"expectedSource":"exiba 1","inputsRevision":0}`
+	body := `{"expectedSource":"escreva 1","inputsRevision":0}`
 	start := make(chan struct{})
 	type response struct {
 		recorder    *httptest.ResponseRecorder
