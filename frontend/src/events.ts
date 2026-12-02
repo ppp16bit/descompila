@@ -91,6 +91,9 @@ export function describeEvent(event: ExecutionEvent): string {
     case 'execution_finished': return 'O programa terminou.';
     case 'declaration': {
       if (typeof data?.name !== 'string') break;
+      if (Array.isArray(data.dimensions) && data.dimensions.length) {
+        return `A coleção ${data.name} foi criada com dimensões ${data.dimensions.join(' × ')} e elementos do tipo ${data.type}.`;
+      }
       const initial = value(data.value);
       if (initial) return `A variável ${data.name} foi criada com o valor ${show(initial)}.`;
       if (data.initialized === false) return `A variável ${data.name} foi criada, ainda sem valor.`;
@@ -150,7 +153,10 @@ export function describeEvent(event: ExecutionEvent): string {
     }
     case 'loop_break': {
       const loop = loopName(data?.loop);
-      if (loop) return `O comando “pare” interrompeu o laço “${loop}”.`;
+      if (loop) {
+        const line = typeof data?.loopLine === 'number' ? ` da linha ${data.loopLine}` : '';
+        return `O comando “pare” interrompeu o laço “${loop}”${line}.`;
+      }
       break;
     }
     case 'loop_exit': {
@@ -175,6 +181,37 @@ export function describeEvent(event: ExecutionEvent): string {
       const result = value(data?.result);
       if (typeof data?.operator === 'string' && left && result) return `Como o lado esquerdo vale ${show(left)}, “${data.operator}” não precisou avaliar o outro lado; o resultado foi ${show(result)}.`;
       break;
+    }
+    case 'element_read':
+    case 'element_write': {
+      const element = value(data?.value);
+      if (!element || typeof data?.name !== 'string' || !Array.isArray(data.indices)) break;
+      const name = data.name + data.indices.map(index => `[${index}]`).join('');
+      return event.category === 'element_read'
+        ? `A consulta de ${name} encontrou ${show(element)}.` : `${name} recebeu ${show(element)}.`;
+    }
+    case 'choice': {
+      const selector = value(data?.selector);
+      if (!selector) break;
+      if (data?.branch === 'caso') return `O caso ${show(selector)} foi escolhido.`;
+      if (data?.branch === 'outro') return `O valor ${show(selector)} seguiu pelo bloco “outro”.`;
+      if (data?.branch === 'nenhum') return `Nenhum caso correspondeu a ${show(selector)}. O programa seguiu adiante.`;
+      break;
+    }
+    case 'function_call': {
+      if (typeof data?.name !== 'string') break;
+      const args = Array.isArray(data.arguments) ? data.arguments : [];
+      const parameters = args.flatMap(arg => {
+        const parameter = object(arg);
+        const received = value(parameter?.value);
+        return typeof parameter?.name === 'string' && received ? [`${parameter.name} = ${show(received)}`] : [];
+      });
+      return `Chamada de ${data.name}(${parameters.join(', ')}).`;
+    }
+    case 'function_return': {
+      if (typeof data?.name !== 'string') break;
+      const result = value(data.result);
+      return result ? `${data.name} devolveu ${show(result)}.` : `A tarefa ${data.name} terminou.`;
     }
     case 'output': {
       const displayed = value(data?.value);
