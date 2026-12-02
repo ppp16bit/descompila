@@ -74,6 +74,8 @@ type VariableDeclaration struct {
 	Name          string
 	CanonicalName string
 	Type          *TypeAnnotation
+	Dimensions    []Expression
+	Elements      *CollectionInitializer
 	Initializer   Expression
 	Position      SourcePosition
 }
@@ -84,6 +86,7 @@ func (d *VariableDeclaration) NodePosition() SourcePosition { return d.Position 
 
 // Assignment stores the target name and the expression assigned to it.
 type Assignment struct {
+	Indices       []Expression
 	Name          string
 	CanonicalName string
 	Value         Expression
@@ -94,9 +97,10 @@ func (*Assignment) statementNode() {}
 
 func (a *Assignment) NodePosition() SourcePosition { return a.Position }
 
-// ReadStatement represents leia followed by one identifier. Conversion and
-// actual input belong to the interpreter.
+// ReadStatement reads into a variable or an indexed position. Input and type
+// conversion belong to the interpreter.
 type ReadStatement struct {
+	Indices       []Expression
 	Name          string
 	CanonicalName string
 	NamePosition  SourcePosition
@@ -107,9 +111,10 @@ func (*ReadStatement) statementNode() {}
 
 func (s *ReadStatement) NodePosition() SourcePosition { return s.Position }
 
-// ShowStatement represents the exiba command. String interpolation, when
+// ShowStatement represents the escreva command. String interpolation, when
 // present, is represented by the parts of its StringLiteral expression.
 type ShowStatement struct {
+	Additional []Expression
 	Expression Expression
 	Position   SourcePosition
 }
