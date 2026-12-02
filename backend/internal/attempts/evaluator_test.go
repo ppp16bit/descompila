@@ -22,7 +22,7 @@ func attemptFor(source string, cases ...challenges.TestCase) Attempt {
 func TestEvaluatorCorrectWrongAndIsolatedCases(t *testing.T) {
 	service := testExecutionService()
 	evaluator := NewEvaluator(service)
-	source := "var valor: numero\nleia valor\nexiba valor * 2"
+	source := "var valor: numero\nleia valor\nescreva valor * 2"
 	correct := attemptFor(source,
 		challenges.TestCase{Inputs: []string{"5"}, ExpectedOutput: "10\n"},
 		challenges.TestCase{Inputs: []string{"8"}, ExpectedOutput: "16\n"},
@@ -38,7 +38,7 @@ func TestEvaluatorCorrectWrongAndIsolatedCases(t *testing.T) {
 	}
 
 	wrong := correct
-	wrong.Source = "var valor: numero\nleia valor\nexiba valor * 3"
+	wrong.Source = "var valor: numero\nleia valor\nescreva valor * 3"
 	completion, err = evaluator.Evaluate(t.Context(), wrong.Source, wrong.Snapshot.TestCases, nil)
 	if err != nil || completion.PassedCount != 0 {
 		t.Fatalf("completion=%+v err=%v", completion, err)
@@ -55,7 +55,7 @@ func TestEvaluatorCorrectWrongAndIsolatedCases(t *testing.T) {
 
 func TestEvaluatorSuggestsReviewingARepeatedDecisionOnlyWithEvidence(t *testing.T) {
 	evaluator := NewEvaluator(testExecutionService())
-	source := "var valor: numero\nleia valor\nse valor > 10:\n    exiba \"alto\"\nsenao:\n    exiba \"baixo\""
+	source := "var valor: numero\nleia valor\nse valor > 10:\n    escreva \"alto\"\nsenao:\n    escreva \"baixo\""
 	tests := []struct {
 		name  string
 		cases []challenges.TestCase
@@ -161,10 +161,10 @@ func TestEvaluatorAnalysisRuntimeInputAndLimits(t *testing.T) {
 		first  CaseStatus
 		code   string
 	}{
-		{"analysis", "exiba inexistente", []challenges.TestCase{{}, {}}, CaseExecutionError, "analysis_error"},
-		{"runtime", "exiba 1 / 0", []challenges.TestCase{{}}, CaseExecutionError, "execution_error"},
-		{"input", "var valor: numero\nleia valor\nexiba valor", []challenges.TestCase{{Inputs: []string{}}}, CaseExecutionError, "input_exhausted"},
-		{"limit", "enquanto verdadeiro:\n    exiba \"x\"", []challenges.TestCase{{}}, CaseLimitExceeded, ""},
+		{"analysis", "escreva inexistente", []challenges.TestCase{{}, {}}, CaseExecutionError, "analysis_error"},
+		{"runtime", "escreva 1 / 0", []challenges.TestCase{{}}, CaseExecutionError, "execution_error"},
+		{"input", "var valor: numero\nleia valor\nescreva valor", []challenges.TestCase{{Inputs: []string{}}}, CaseExecutionError, "input_exhausted"},
+		{"limit", "enquanto verdadeiro:\n    escreva \"x\"", []challenges.TestCase{{}}, CaseLimitExceeded, ""},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -226,7 +226,7 @@ func TestEvaluatorCancellationDuringLastProgress(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	evaluator := NewEvaluator(testExecutionService())
-	attempt := attemptFor("exiba 1", challenges.TestCase{ExpectedOutput: "1\n"})
+	attempt := attemptFor("escreva 1", challenges.TestCase{ExpectedOutput: "1\n"})
 	completion, err := evaluator.Evaluate(ctx, attempt.Source, attempt.Snapshot.TestCases, func(results []CaseResult, passed int) error {
 		cancel()
 		return nil
@@ -247,7 +247,7 @@ func TestEvaluatorLimitAndCancellationPreserveBothCauses(t *testing.T) {
 		}
 		return struct{}{}, nil
 	})
-	attempt := attemptFor("enquanto verdadeiro:\n    exiba 1", challenges.TestCase{}, challenges.TestCase{})
+	attempt := attemptFor("enquanto verdadeiro:\n    escreva 1", challenges.TestCase{}, challenges.TestCase{})
 	var saved []CaseResult
 	completion, err := NewEvaluator(service).Evaluate(ctx, attempt.Source, attempt.Snapshot.TestCases, func(results []CaseResult, passed int) error { saved = results; return nil })
 	if err != nil || completion.State != StateInterrupted || completion.InterruptionReason != "cancelled" || len(saved) != 2 || saved[0].Status != CaseLimitExceeded || saved[0].Error == nil || saved[0].Error.Code != "event_limit_exceeded" || saved[0].Output == "" || saved[1].Status != CaseNotRun {
@@ -279,7 +279,7 @@ func TestEvaluatorLimitAndRequestDeadline(t *testing.T) {
 	db, store, challengeStore, _ := openAttemptStores(t)
 	defer db.Close()
 	snapshot := createSnapshot(t, challengeStore)
-	attempt, err := store.Create(t.Context(), snapshot.ID, "enquanto verdadeiro:\n    exiba 1")
+	attempt, err := store.Create(t.Context(), snapshot.ID, "enquanto verdadeiro:\n    escreva 1")
 	if err != nil {
 		t.Fatal(err)
 	}
