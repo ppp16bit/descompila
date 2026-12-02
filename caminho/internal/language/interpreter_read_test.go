@@ -17,9 +17,9 @@ func TestInterpreterReadsPrimitiveValues(t *testing.T) {
 		"leia nome",
 		"var aprovado: logico",
 		"leia aprovado",
-		`exiba "Idade: $idade"`,
-		"exiba nome",
-		"exiba aprovado",
+		`escreva "Idade: $idade"`,
+		"escreva nome",
+		"escreva aprovado",
 	}, "\n"), host.callbacks())
 
 	requireSuccessfulExecution(t, result)
@@ -51,7 +51,7 @@ func TestInterpreterAcceptsDocumentedInputFormats(t *testing.T) {
 	for _, test := range numbers {
 		t.Run("numero "+test.input, func(t *testing.T) {
 			host := &readExecutionHost{inputs: []string{test.input}}
-			result := Run(context.Background(), "var valor: numero\nleia valor\nexiba valor", host.callbacks())
+			result := Run(context.Background(), "var valor: numero\nleia valor\nescreva valor", host.callbacks())
 			requireSuccessfulExecution(t, result)
 			if host.output() != test.output {
 				t.Fatalf("input %q output = %q, want %q", test.input, host.output(), test.output)
@@ -68,7 +68,7 @@ func TestInterpreterAcceptsDocumentedInputFormats(t *testing.T) {
 	for _, test := range logicals {
 		t.Run("logico "+test.input, func(t *testing.T) {
 			host := &readExecutionHost{inputs: []string{test.input}}
-			result := Run(context.Background(), "var valor: logico\nleia valor\nexiba valor", host.callbacks())
+			result := Run(context.Background(), "var valor: logico\nleia valor\nescreva valor", host.callbacks())
 			requireSuccessfulExecution(t, result)
 			if host.output() != test.output {
 				t.Fatalf("input %q output = %q, want %q", test.input, host.output(), test.output)
@@ -81,7 +81,7 @@ func TestInterpreterPreservesTextInputExactly(t *testing.T) {
 	for _, input := range []string{"", "  texto com espaços  ", `$nome e ${expressao}`, `"texto"`} {
 		t.Run(input, func(t *testing.T) {
 			host := &readExecutionHost{inputs: []string{input}}
-			result := Run(context.Background(), "var valor: texto\nleia valor\nexiba valor", host.callbacks())
+			result := Run(context.Background(), "var valor: texto\nleia valor\nescreva valor", host.callbacks())
 			requireSuccessfulExecution(t, result)
 			if host.output() != input+"\n" {
 				t.Fatalf("text input %q output = %q", input, host.output())
@@ -92,7 +92,7 @@ func TestInterpreterPreservesTextInputExactly(t *testing.T) {
 
 func TestInterpreterReadReplacesInitializedAndInferredValue(t *testing.T) {
 	host := &readExecutionHost{inputs: []string{"20"}}
-	result := Run(context.Background(), "var valor = 10\nleia valor\nexiba valor", host.callbacks())
+	result := Run(context.Background(), "var valor = 10\nleia valor\nescreva valor", host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if host.output() != "20\n" {
 		t.Fatalf("replacement output = %q", host.output())
@@ -110,7 +110,7 @@ func TestInterpreterReadReplacesInitializedAndInferredValue(t *testing.T) {
 
 func TestInterpreterReadEventsDescribeRequestAndResult(t *testing.T) {
 	host := &readExecutionHost{inputs: []string{"12.5"}}
-	result := Run(context.Background(), "var idade: numero\nleia idade\nexiba idade", host.callbacks())
+	result := Run(context.Background(), "var idade: numero\nleia idade\nescreva idade", host.callbacks())
 	requireSuccessfulExecution(t, result)
 
 	wantOrder := []EventCategory{
@@ -163,7 +163,7 @@ func TestInterpreterRejectsInvalidInputFormats(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			host := &readExecutionHost{inputs: []string{test.input}}
-			result := Run(context.Background(), "var valor: "+test.typeName+"\nleia valor\nexiba 99", host.callbacks())
+			result := Run(context.Background(), "var valor: "+test.typeName+"\nleia valor\nescreva 99", host.callbacks())
 			requireRuntimeDiagnosticContaining(t, result, test.message)
 			if diagnostic := result.RuntimeDiagnostics[0]; diagnostic.Line != 2 || diagnostic.Column != 6 {
 				t.Fatalf("invalid input position = %d:%d, want 2:6", diagnostic.Line, diagnostic.Column)
@@ -191,7 +191,7 @@ func TestInterpreterReadResolvesCanonicalUnicodeName(t *testing.T) {
 	result := Run(context.Background(), strings.Join([]string{
 		"var " + composed + ": numero",
 		"leia " + decomposed,
-		"exiba " + composed,
+		"escreva " + composed,
 	}, "\n"), host.callbacks())
 	requireSuccessfulExecution(t, result)
 	if host.output() != "15\n" || len(host.requests) != 1 ||
@@ -259,7 +259,7 @@ func TestInterpreterReadCancellation(t *testing.T) {
 			cancel()
 			return "12", nil
 		}
-		result := Run(ctx, "var valor: numero\nleia valor\nexiba valor", callbacks)
+		result := Run(ctx, "var valor: numero\nleia valor\nescreva valor", callbacks)
 		if !result.Cancelled || !errors.Is(result.Err, context.Canceled) || result.Succeeded() {
 			t.Fatalf("Read cancellation result = %#v", result)
 		}
@@ -458,7 +458,7 @@ func TestInterpreterReadStopsFollowingCommandsAndWorksWithoutEmit(t *testing.T) 
 			"var segundo: numero",
 			"leia primeiro",
 			"leia segundo",
-			"exiba 99",
+			"escreva 99",
 		}, "\n"), host.callbacks())
 		requireRuntimeDiagnosticContaining(t, result, "entrada recebida")
 		if host.readCalls != 1 || host.output() != "" {
@@ -469,7 +469,7 @@ func TestInterpreterReadStopsFollowingCommandsAndWorksWithoutEmit(t *testing.T) 
 	t.Run("Emit is optional", func(t *testing.T) {
 		readCalls := 0
 		var output string
-		result := Run(context.Background(), "var valor: numero\nleia valor\nexiba valor", Host{
+		result := Run(context.Background(), "var valor: numero\nleia valor\nescreva valor", Host{
 			Read: func(_ context.Context, request InputRequest) (string, error) {
 				readCalls++
 				if request.Name != "valor" || request.Type != TypeNumber {
