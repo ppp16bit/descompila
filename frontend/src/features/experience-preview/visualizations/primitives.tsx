@@ -99,7 +99,7 @@ export function Bars({ values, positions, marked, average }: {
         <Surface x={-12} y={Math.min(barY, zero) - (barY === zero ? 2 : 0)} width={24}
           height={Math.max(2, Math.abs(barY - zero))} tone={annotation ? 'accent' : undefined}/>
         <Label x={0} y={positive ? barY - 8 : barY + 16} small={values.length > 4}>{value}</Label>
-        {annotation && <Label x={0} y={133} tone="accent" small>{annotation}</Label>}
+        {annotation && <Label x={0} y={140} tone="accent" small>{annotation}</Label>}
       </Move>;
     })}
   </g>;
