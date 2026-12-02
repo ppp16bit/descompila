@@ -3,6 +3,6 @@ var precedencia = 2 + 3 * 4
 var agrupamento = (2 + 3) * 4
 var associatividade = 10 - 3 - 2
 
-exiba "2 + 3 * 4 = $precedencia"
-exiba "(2 + 3) * 4 = $agrupamento"
-exiba "10 - 3 - 2 = $associatividade"
+escreva "2 + 3 * 4 = $precedencia"
+escreva "(2 + 3) * 4 = $agrupamento"
+escreva "10 - 3 - 2 = $associatividade"
