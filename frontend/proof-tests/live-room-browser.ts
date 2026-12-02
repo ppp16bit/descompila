@@ -54,7 +54,7 @@ try {
   await until(()=>evaluate('document.querySelector(".room-participants summary").textContent.includes("2 participantes")'),'two participants');
   assert.equal(await evaluate('document.querySelectorAll(".room-participants i,.room-participants .avatar").length'),0);
   await until(()=>evaluate('document.querySelector(".cm-content").innerText==="# <3"'),'one initial comment, no duplicate on join');
-  const program='var valor: numero\nleia valor\nexiba "Dobro: ${valor * 2}"';
+  const program='var valor: numero\nleia valor\nescreva "Dobro: ${valor * 2}"';
   context=a;await source(program);context=b;await until(()=>evaluate(`document.querySelector('.cm-content').innerText===${JSON.stringify(program)}`),'CRDT code synchronized');
   await click('Abrir painel de execução');await click('Adicionar entrada');
   await evaluate(`var el=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'5');el.dispatchEvent(new Event('input',{bubbles:true}));true`);
@@ -142,7 +142,7 @@ try {
   assert.equal(await evaluate('document.querySelector(".room-recovery textarea").value.length'),70000);
   // Hold the real diagnostic response while the user explicitly chooses the board.
   await evaluate(`window.originalFetch=fetch;window.fetch=async(url,init)=>{const response=await window.originalFetch(url,init);const parts=new URL(url,location.href).pathname.split('/');if(parts.length===4&&parts[2]==='rooms'&&response.ok)window.acceptedSource=(await response.clone().json()).source;if(parts.length===6&&parts[4]==='executions'&&(!init?.method||init.method==='GET')&&window.holdDiagnostic)return new Promise(resolve=>{window.releaseDiagnostic=()=>resolve(response);});return response;};window.holdDiagnostic=true;true`);
-  await source('exiba ausente');await until(()=>evaluate('window.acceptedSource==="exiba ausente"'),'Go received error program');
+  await source('escreva ausente');await until(()=>evaluate('window.acceptedSource==="escreva ausente"'),'Go received error program');
   await click('▶ Executar');await click('Lousa');await until(()=>evaluate('Boolean(window.releaseDiagnostic)'),'diagnostic held');
   await evaluate('window.releaseDiagnostic();window.holdDiagnostic=false;new Promise(requestAnimationFrame)');
   assert.equal(await evaluate('document.querySelector(".local-board").hidden'),false);
@@ -150,7 +150,7 @@ try {
   assert.equal(await evaluate('document.querySelector(".ws-diagnostic-group button").textContent.includes("Linha 1, coluna")'),true);await screenshot('room-diagnostics');
   await evaluate('document.querySelector(".ws-diagnostic-group button").click();true');
   await until(()=>evaluate('document.activeElement===document.querySelector(".cm-content")'),'diagnostic focuses editor');
-  await click('Fechar diagnósticos');await source('exiba 1');await click('Abrir diagnósticos');
+  await click('Fechar diagnósticos');await source('escreva 1');await click('Abrir diagnósticos');
   assert.equal(await evaluate('document.querySelectorAll(".ws-diagnostic-group").length'),0);
   assert.equal(await evaluate('document.querySelector("#execution-panel").textContent.includes("O código foi editado")'),true);
   await escape();await evaluate('window.fetch=window.originalFetch;true');
