@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { MAX_INPUTS, moveProgramInput, validateExecutionPayload, type ExecutionPayload, type ProgramInput } from '../../execution';
 
 export type ContinueInput = {
@@ -12,6 +12,29 @@ function PendingRead({ snapshot, submit, disabled }: ContinueInput) {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const controls = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const fields = controls.current;
+    const pane = fields?.closest<HTMLElement>('[role="tabpanel"]');
+    if (!fields || !pane) return;
+
+    const reveal = () => {
+      if (!pane.clientHeight || fields.closest('[inert]')) return;
+      const viewport = pane.getBoundingClientRect();
+      const bounds = fields.getBoundingClientRect();
+      if (bounds.top < viewport.top || bounds.height > viewport.height) {
+        pane.scrollTop += bounds.top - viewport.top;
+      } else if (bounds.bottom > viewport.bottom) {
+        pane.scrollTop += bounds.bottom - viewport.bottom;
+      }
+    };
+
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, [snapshot]);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -26,11 +49,16 @@ function PendingRead({ snapshot, submit, disabled }: ContinueInput) {
 
   return <form className="execution-continue" onSubmit={event => void send(event)}>
     <label htmlFor={id}>Próximo valor para <code>leia</code></label>
-    <p id={`${id}-hint`}>O programa será executado de novo com as entradas anteriores e este valor.</p>
-    <div className="execution-continue-controls">
-      <textarea id={id} rows={1} spellCheck={false} value={draft} aria-invalid={!!error}
+    <p id={`${id}-hint`}>Enter envia o valor. Shift+Enter insere uma quebra de linha.</p>
+    <div className="execution-continue-controls" ref={controls}>
+      <textarea id={id} rows={1} enterKeyHint="send" spellCheck={false} value={draft} aria-invalid={!!error}
         aria-describedby={error ? `${id}-hint ${id}-error` : `${id}-hint`}
-        onChange={event => { setDraft(event.target.value); setError(''); }}/>
+        onChange={event => { setDraft(event.target.value); setError(''); }}
+        onKeyDown={event => {
+          if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          if (!event.repeat) event.currentTarget.form?.requestSubmit();
+        }}/>
       <button type="submit" className="execution-action" disabled={disabled || sending}>
         {sending ? 'Enviando…' : 'Enviar valor'}
       </button>
@@ -40,11 +68,11 @@ function PendingRead({ snapshot, submit, disabled }: ContinueInput) {
 }
 
 export function InputsEditor({ inputs, onChange, nextID, controls, continuation, waiting = false, compact = false }: {
-  inputs: ProgramInput[]; onChange: (inputs: ProgramInput[]) => void; nextID: () => number;
+  inputs: ProgramInput[]; onChange?: (inputs: ProgramInput[]) => void; nextID: () => number;
   controls?: ReactNode; continuation?: ContinueInput; waiting?: boolean; compact?: boolean;
 }) {
   const id = useId();
-  const queued = <>
+  const queued = onChange && <>
     {controls}
     {!compact && <p className="execution-muted">Cada <code>leia</code> recebe um item da lista, na ordem.</p>}
     {inputs.length === 0 && <p className="execution-muted">{compact
@@ -72,9 +100,10 @@ export function InputsEditor({ inputs, onChange, nextID, controls, continuation,
       O código ou as entradas mudaram. Execute a versão atual para responder ao próximo <code>leia</code>.
     </p>}
     {continuation && <PendingRead {...continuation}/>}
-    {continuation ? <details className="execution-input-queue">
+    {queued && (continuation ? <details className="execution-input-queue">
       <summary>Editar entradas preparadas ({inputs.length})</summary>
       <div>{queued}</div>
-    </details> : queued}
+    </details> : queued)}
+    {!onChange && !waiting && <p className="execution-muted">As entradas do desafio vêm dos casos de teste.</p>}
   </section>;
 }
