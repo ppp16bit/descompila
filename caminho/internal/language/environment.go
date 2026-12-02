@@ -8,6 +8,7 @@ type RuntimeVariable struct {
 	Name          string
 	CanonicalName string
 	Type          TypeName
+	Collection    *runtimeCollection
 	Initialized   bool
 	Value         Value
 	// ForIterator protects counters controlled by para from writes in student
