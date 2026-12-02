@@ -70,7 +70,7 @@ export default function ExperiencePreview() {
   const voiceExpanded = roomTools && expandedVoiceParticipant === room.state.membership?.participantId;
   const connected = liveRoom && room.state.connection === 'Conectado';
   const roomRunning = liveRoom && (room.state.status?.state === 'running' || room.state.status?.state === 'cancelling');
-  const changes = snapshotChanges(run.snapshot, source, inputValues(inputs));
+  const changes = snapshotChanges(run.snapshot, source, mode === 'challenge' ? undefined : inputValues(inputs));
   const needsInput = isWaitingForInput(run);
   const waiting = needsInput && !changes.source && !changes.inputs;
   const previousRoomRun = useRef<string | null>(null);
@@ -102,7 +102,8 @@ export default function ExperiencePreview() {
   const tests = challenge ? [...challenge.testCases, ...customTests] : [];
   const isBusy = liveRoom ? roomRunning : run.phase === 'running' || evaluation.state.phase === 'running';
   const runAction = isBusy ? 'Cancelar' : 'Executar';
-  const executeTitle = mode === 'room' && !connected ? 'Crie ou entre na sala para começar' : 'Executar código';
+  const executeTitle = mode === 'room' && !connected ? 'Crie ou entre na sala para começar'
+    : challenge ? 'Executar os casos do desafio' : 'Executar código';
   const canClearOutput = mode !== 'room' && !isBusy && (run.phase !== 'idle' || evaluation.state.phase !== 'idle');
   const result = liveRoom ? room.state.execution.result : run.result;
   const stale = liveRoom ? room.state.execution.snapshot?.source !== roomSource : changes.source;
@@ -159,7 +160,7 @@ export default function ExperiencePreview() {
     if (customHidden) { applyVisibility(customHidden); return; }
     if (preset === 'focus') return;
     setContextOpen(preset !== 'tests' && (mode !== 'free' || preset !== 'default') &&
-      (preset !== 'default' || !matchMedia('(max-width: 1000px)').matches));
+      (preset !== 'default' || !layout.narrow));
     setConsoleOpen(preset === 'tests' || preset === 'room');
     setTestsOpen(preset === 'tests' || preset === 'challenge');
     setDiagnosticsOpen(false);
@@ -228,39 +229,53 @@ export default function ExperiencePreview() {
   function showBoard(open: boolean) { if (open && !roomTools) return; layout.customize(); setBoardOpen(open); if (!open) editor.current?.focus(); }
   function showChat(open: boolean) { if (open && !roomTools) return; layout.customize(); setChatOpen(open); if (!open) editor.current?.focus(); }
   function reset() { execution.invalidate(); evaluation.clear(); setTraceOutputLine(undefined); setDiagnosticsOpen(false); setLocation(null); }
-  function changeMode(value: Mode) { panelDrag.cancel(); challenges.selection.cancel(); requestedChallenge.current=null; layout.customize(); if (value !== mode) setExpandedVoiceParticipant(null); setMode(value); setBoardOpen(false); setChatOpen(false); setTestsOpen(false); setTab('Console'); setContextOpen(value !== 'free'); setConsoleOpen(false); setList(false); reset(); }
-  function start(kind: 'run' | 'example' | 'test' | 'submit' = 'run', exampleInputs?: string[]) {
+  function changeMode(value: Mode) {
+    panelDrag.cancel();
+    challenges.selection.cancel();
+    requestedChallenge.current = null;
+    layout.customize();
+    if (value !== mode) {
+      setExpandedVoiceParticipant(null);
+      layout.expandConsole(false);
+    }
+    setMode(value);
+    setBoardOpen(false);
+    setChatOpen(false);
+    setTestsOpen(false);
+    setTab('Console');
+    setContextOpen(value !== 'free');
+    setConsoleOpen(false);
+    setList(false);
+    reset();
+  }
+  function start(kind: 'run' | 'case' | 'submit' = 'run', caseInputs: string[] = []) {
     if (isBusy || (mode === 'room' && !liveRoom)) return;
-    const evaluating = kind === 'test' || kind === 'submit';
-    if (kind === 'submit' && !challenge) return;
-    if (evaluating && !challenge) return;
     if (kind === 'submit' && challenge?.status !== 'active') return;
+    const evaluating = challenge !== null && kind !== 'case';
     setTraceOutputLine(undefined);
     layout.customize();
     setDiagnosticsOpen(false); setLocation(null); setConsoleOpen(true);
     setTab(evaluating ? 'Resultado' : 'Console');
-    if (matchMedia('(max-width: 1000px)').matches) setContextOpen(false);
+    if (challenge ? layout.narrow : matchMedia('(max-width: 1000px)').matches) setContextOpen(false);
     if (liveRoom) { setSharedTab('Console'); void room.session.execute(); return; }
     if (evaluating) {
       execution.invalidate();
-      void evaluation.evaluate(challenge!.id, source, customTests, kind === 'submit');
+      void evaluation.evaluate(challenge.id, source, customTests, kind === 'submit');
+    } else if (kind === 'case') {
+      void execution.run({ source, inputs: caseInputs });
     } else {
-      if (kind !== 'example') evaluation.clear();
-      const next = kind === 'example'
-        ? (exampleInputs ?? challenge?.testCases[0]?.inputs ?? []).map(value => ({ id: inputID.current++, value })) : inputs;
-      if (next !== inputs) setInputs(next);
-      void execution.run(createExecutionPayload(source, next));
+      evaluation.clear();
+      void execution.run(createExecutionPayload(source, inputs));
     }
   }
   function traceCase(values: string[], outputLine?: number) {
     if (mode === 'room' || isBusy) return;
-    const caseInputs = values.map(value => ({ id: inputID.current++, value }));
     layout.customize();
     setDiagnosticsOpen(false); setLocation(null);
-    setInputs(caseInputs); setTraceOutputLine(outputLine);
+    setTraceOutputLine(outputLine);
     setConsoleOpen(true); setTab('Passo a passo');
-    if (matchMedia('(max-width: 1000px)').matches) setContextOpen(false);
-    void execution.run(createExecutionPayload(source, caseInputs));
+    if (layout.narrow) setContextOpen(false);
+    void execution.run({ source, inputs: values });
   }
   function cancel() {
     if (liveRoom) void room.session.cancel();
@@ -268,11 +283,10 @@ export default function ExperiencePreview() {
     else execution.cancel();
   }
   function provideInput(value: string) {
-    if (!waiting || isBusy) return false;
-    const next = [...inputs, { id: inputID.current++, value }];
-    setInputs(next);
+    if (!waiting || isBusy || !run.snapshot) return false;
+    if (!challenge) setInputs([...inputs, { id: inputID.current++, value }]);
     setTab('Console');
-    void execution.run(createExecutionPayload(source, next));
+    void execution.run({ source: run.snapshot.source, inputs: [...run.snapshot.inputs, value] });
     return true;
   }
   function editInputs(items: ProgramInput[]) {
@@ -426,10 +440,8 @@ export default function ExperiencePreview() {
                   onClick={() => { reset(); document.getElementById(tabID(tab))?.focus(); }}>
                   <Icon name="trash"/>
                 </button>}
-                <button type="button" className="icon-button" aria-label={expanded ? 'Reduzir console' : 'Expandir console'} onClick={() => {
-                  layout.expandConsole(!expanded);
-                  if (!expanded) { setContextOpen(false); setTestsOpen(false); setDiagnosticsOpen(false); setBoardOpen(false); setChatOpen(false); }
-                }}><Icon name={expanded ? 'collapse' : 'expand'}/></button>
+                <button type="button" className="icon-button" aria-label={expanded ? 'Reduzir console' : 'Expandir console'}
+                  onClick={() => layout.expandConsole(!expanded)}><Icon name={expanded ? 'collapse' : 'expand'}/></button>
                 <button type="button" className="icon-button" aria-label="Recolher console" onClick={() => {
                   setConsoleOpen(false);
                   executeButton.current?.focus();
@@ -438,7 +450,7 @@ export default function ExperiencePreview() {
             </header>
             <div className="bottom-content" id={`${consoleID}-panel`} role="tabpanel" aria-labelledby={tabID(tab)} tabIndex={0}>
               {tab === 'Console' && <ExecutionConsole state={run} navigate={navigateExecution}
-                inputs={inputs} onInputs={editInputs} nextID={() => inputID.current++}
+                inputs={inputs} onInputs={challenge ? undefined : editInputs} nextID={() => inputID.current++}
                 waiting={needsInput} continuation={waiting && run.snapshot ? {
                   snapshot: run.snapshot, submit: provideInput, disabled: isBusy,
                 } : undefined}
@@ -448,7 +460,7 @@ export default function ExperiencePreview() {
               {challenge && tab === 'Testes' && <TestsPreview key={challenge.id} tests={tests} onAdd={addTest}
                 onRemove={removeTest} removableFrom={challenge?.testCases.length ?? 0}
                 canAdd={customTests.length < 20}
-                onRun={test => start('example', test.inputs)} runDisabled={isBusy}/>}
+                onRun={test => start('case', test.inputs)} runDisabled={isBusy}/>}
               {challenge && tab === 'Resultado' && <ResultPreview evaluation={evaluation.state} onTrace={traceCase} traceBusy={isBusy}/>}
             </div>
             {run.snapshot && tab !== 'Console' && (changes.source || changes.inputs) && <footer className="console-footer">
@@ -461,7 +473,6 @@ export default function ExperiencePreview() {
               <Icon name="terminal"/>{layout.visible('console') ? 'Recolher console' : 'Abrir console'}<span className={`state-dot phase-${phase}`}/>
             </button>
             {challenge && <div>
-              <button className="secondary-button" disabled={isBusy} onClick={() => start('test')}>Testar solução <Icon name="check"/></button>
               <button className="text-button submit-action" disabled={isBusy || challenge.status !== 'active'} onClick={() => start('submit')}>Enviar solução <Icon name="arrow"/></button>
             </div>}
             {liveRoom && !connected && <span className="quiet-note">Sala desconectada</span>}
@@ -483,7 +494,7 @@ export default function ExperiencePreview() {
           <div className="context-scroll"><TestsPreview key={challenge.id} tests={tests} onAdd={addTest}
             onRemove={removeTest} removableFrom={challenge?.testCases.length ?? 0}
             canAdd={customTests.length < 20}
-            onRun={test => start('example', test.inputs)} runDisabled={isBusy}/></div>
+            onRun={test => start('case', test.inputs)} runDisabled={isBusy}/></div>
         </section>}
         <aside className="learn-diagnostics glass" aria-label="Diagnósticos" hidden={!layout.visible('diagnostics')}>
           <header className="context-heading">{dockHandle('diagnostics')}<span><Icon name="alert"/>Diagnósticos</span><button className="icon-button" aria-label="Fechar diagnósticos" onClick={() => { setDiagnosticsOpen(false); editor.current?.focus(); }}><Icon name="close"/></button></header><div className="context-scroll">{diagnosticCount === 0 && <p className="quiet-note">{result && stale ? 'O código mudou. Execute novamente para atualizar os diagnósticos.' : 'Nenhum diagnóstico nesta execução.'}</p>}
