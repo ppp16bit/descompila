@@ -124,7 +124,7 @@ func TestReplyToRoomInputLeavesStateUntouchedAfterConflict(t *testing.T) {
 			m, _ := testManager(t)
 			m.executionBudget = execution.NewBudget(1)
 			room, person := membership(t, m)
-			const source = "var nome: texto\nleia nome\nexiba nome"
+			const source = "var nome: texto\nleia nome\nescreva nome"
 			setRoomSource(t, m, room.RoomID, source)
 			execute := service().Execute
 			waiting, err := m.StartExecution(room.RoomID, person.ResumeToken, source, 0, execute)
@@ -134,7 +134,7 @@ func TestReplyToRoomInputLeavesStateUntouchedAfterConflict(t *testing.T) {
 			waitExecution(t, m, room.RoomID)
 			switch scenario.name {
 			case "source":
-				setRoomSource(t, m, room.RoomID, "exiba 0")
+				setRoomSource(t, m, room.RoomID, "escreva 0")
 			case "inputs":
 				if _, err := m.UpdateInputs(room.RoomID, person.ResumeToken, 0, []string{"alterada"}); err != nil {
 					t.Fatal(err)
@@ -169,7 +169,7 @@ func TestSharedExecutionAdmissionSnapshotAndCancellation(t *testing.T) {
 	m, _ := testManager(t)
 	r, a := membership(t, m)
 	b, _ := m.Join(r.AccessCode, "Bia")
-	source := "var valor: numero\nleia valor\nexiba valor * 2"
+	source := "var valor: numero\nleia valor\nescreva valor * 2"
 	setRoomSource(t, m, r.RoomID, source)
 	m.UpdateInputs(r.RoomID, a.ResumeToken, 0, []string{"5"})
 	if _, err := m.StartExecution(r.RoomID, a.ResumeToken, source+"\n", 1, service().Execute); !errors.Is(err, ErrSourceConflict) {
@@ -209,7 +209,7 @@ func TestSharedExecutionAdmissionSnapshotAndCancellation(t *testing.T) {
 		t.Fatalf("admission: %v %v", one.err, two.err)
 	}
 	waitSignal(t, entered)
-	setRoomSource(t, m, r.RoomID, "exiba 99")
+	setRoomSource(t, m, r.RoomID, "escreva 99")
 	m.UpdateInputs(r.RoomID, b.ResumeToken, 1, []string{"8", "extra"})
 	value, _ := m.GetExecution(r.RoomID, b.ResumeToken, one.status.ID)
 	if value.Snapshot.Source != source || !reflect.DeepEqual(value.Snapshot.Inputs, []string{"5"}) || value.Snapshot.InputsRevision != 1 || value.Result != nil {
@@ -236,7 +236,7 @@ func TestSharedExecutionAdmissionSnapshotAndCancellation(t *testing.T) {
 	oldID := one.status.ID
 	// A cancel holds the execution slot until the worker actually exits.
 	entered, cancelled, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	status, err := m.StartExecution(r.RoomID, observer.ResumeToken, "exiba 99", 2, func(ctx context.Context, s string, in []string) execution.Result {
+	status, err := m.StartExecution(r.RoomID, observer.ResumeToken, "escreva 99", 2, func(ctx context.Context, s string, in []string) execution.Result {
 		close(entered)
 		<-ctx.Done()
 		close(cancelled)
@@ -257,7 +257,7 @@ func TestSharedExecutionAdmissionSnapshotAndCancellation(t *testing.T) {
 		}
 	}
 	waitSignal(t, cancelled)
-	if _, err := m.StartExecution(r.RoomID, observer.ResumeToken, "exiba 99", 2, service().Execute); !errors.Is(err, ErrExecutionActive) {
+	if _, err := m.StartExecution(r.RoomID, observer.ResumeToken, "escreva 99", 2, service().Execute); !errors.Is(err, ErrExecutionActive) {
 		t.Fatal("cancel released slot early", err)
 	}
 	close(release)
@@ -278,14 +278,14 @@ func TestSharedExecutionErrorsLimitsDeadlineAndIsolation(t *testing.T) {
 		code         execution.ErrorCode
 		diagnostic   string
 	}{
-		{"success", "var valor: numero\nleia valor\nexiba valor", []string{"8"}, "", ""},
-		{"input", "exiba 1\nvar valor: texto\nleia valor\nexiba valor", nil, execution.ErrorInputExhausted, ""},
-		{"lexical", "exiba @", nil, "", "lexical"},
-		{"syntax", "exiba (", nil, "", "syntax"},
-		{"semantic", "exiba valor", nil, "", "semantic"},
-		{"runtime", "exiba 1 / 0", nil, "", "runtime"},
+		{"success", "var valor: numero\nleia valor\nescreva valor", []string{"8"}, "", ""},
+		{"input", "escreva 1\nvar valor: texto\nleia valor\nescreva valor", nil, execution.ErrorInputExhausted, ""},
+		{"lexical", "escreva @", nil, "", "lexical"},
+		{"syntax", "escreva (", nil, "", "syntax"},
+		{"semantic", "escreva valor", nil, "", "semantic"},
+		{"runtime", "escreva 1 / 0", nil, "", "runtime"},
 		{"events", "enquanto verdadeiro:\n    var valor = 1", nil, execution.ErrorEventLimit, ""},
-		{"output", "enquanto verdadeiro:\n    exiba \"" + strings.Repeat("x", 2048) + "\"", nil, execution.ErrorOutputLimit, ""},
+		{"output", "enquanto verdadeiro:\n    escreva \"" + strings.Repeat("x", 2048) + "\"", nil, execution.ErrorOutputLimit, ""},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -321,9 +321,9 @@ func TestSharedExecutionErrorsLimitsDeadlineAndIsolation(t *testing.T) {
 	}
 	m, _ := testManager(t)
 	r, p := membership(t, m)
-	setRoomSource(t, m, r.RoomID, "exiba 1")
+	setRoomSource(t, m, r.RoomID, "escreva 1")
 	m.executionTimeout = -1
-	status, err := m.StartExecution(r.RoomID, p.ResumeToken, "exiba 1", 0, service().Execute)
+	status, err := m.StartExecution(r.RoomID, p.ResumeToken, "escreva 1", 0, service().Execute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,9 +339,9 @@ func TestSharedExecutionExpiryAndShutdownWaitForWorker(t *testing.T) {
 		t.Run(map[bool]string{false: "shutdown", true: "expiry"}[expiry], func(t *testing.T) {
 			m := NewManager()
 			r, p := membership(t, m)
-			setRoomSource(t, m, r.RoomID, "exiba 1")
+			setRoomSource(t, m, r.RoomID, "escreva 1")
 			cancelled, release := make(chan struct{}), make(chan struct{})
-			_, err := m.StartExecution(r.RoomID, p.ResumeToken, "exiba 1", 0, func(ctx context.Context, s string, in []string) execution.Result {
+			_, err := m.StartExecution(r.RoomID, p.ResumeToken, "escreva 1", 0, func(ctx context.Context, s string, in []string) execution.Result {
 				<-ctx.Done()
 				close(cancelled)
 				<-release
@@ -375,7 +375,7 @@ func TestSharedExecutionExpiryAndShutdownWaitForWorker(t *testing.T) {
 				t.Fatal("shutdown failed to wait", err)
 			default:
 			}
-			if _, err := m.StartExecution(r.RoomID, p.ResumeToken, "exiba 1", 0, service().Execute); !errors.Is(err, ErrUnavailable) {
+			if _, err := m.StartExecution(r.RoomID, p.ResumeToken, "escreva 1", 0, service().Execute); !errors.Is(err, ErrUnavailable) {
 				t.Fatal(err)
 			}
 			close(release)
@@ -388,7 +388,7 @@ func TestSharedExecutionExpiryAndShutdownWaitForWorker(t *testing.T) {
 			case <-time.After(3 * time.Second):
 				t.Fatal("shutdown deadlock")
 			}
-			if run.Snapshot.Source != "exiba 1" || run.Result == nil {
+			if run.Snapshot.Source != "escreva 1" || run.Result == nil {
 				t.Fatal("worker accessed discarded room state")
 			}
 		})
@@ -400,12 +400,12 @@ func TestSharedExecutionDeadlineBeforeCancelAndLateSuccessfulCancel(t *testing.T
 		t.Run(map[bool]string{true: "deadline_first", false: "already_computed"}[deadline], func(t *testing.T) {
 			m, _ := testManager(t)
 			r, p := membership(t, m)
-			setRoomSource(t, m, r.RoomID, "exiba 1")
+			setRoomSource(t, m, r.RoomID, "escreva 1")
 			computed, release := make(chan struct{}), make(chan struct{})
 			if deadline {
 				m.executionTimeout = -1
 			}
-			status, err := m.StartExecution(r.RoomID, p.ResumeToken, "exiba 1", 0, func(ctx context.Context, s string, in []string) execution.Result {
+			status, err := m.StartExecution(r.RoomID, p.ResumeToken, "escreva 1", 0, func(ctx context.Context, s string, in []string) execution.Result {
 				result := service().Execute(ctx, s, in)
 				close(computed)
 				<-release
@@ -465,7 +465,7 @@ func TestExpiredExecutionsKeepGlobalSlotsUntilWorkersExit(t *testing.T) {
 }
 
 func TestSharedExecutionExpiredDeadlineStillReturnsAnalysisDiagnostics(t *testing.T) {
-	for _, source := range []string{"exiba @", "exiba (", "exiba ausente"} {
+	for _, source := range []string{"escreva @", "escreva (", "escreva ausente"} {
 		m, _ := testManager(t)
 		r, p := membership(t, m)
 		setRoomSource(t, m, r.RoomID, source)
