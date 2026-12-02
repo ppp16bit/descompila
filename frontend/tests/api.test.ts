@@ -39,7 +39,7 @@ describe('respostas da API', () => {
 
   test('aceita dicas opcionais e rejeita dicas incompletas', () => {
     const withHint = { ...partialResult, runtimeDiagnostics: [{ message: 'Erro', line: 1, column: 1,
-      hint: { code: 'division_by_zero', message: 'Confira o divisor', example: 'exiba 10 / 2' } }] };
+      hint: { code: 'division_by_zero', message: 'Confira o divisor', example: 'escreva 10 / 2' } }] };
     expect(isExecutionResult(withHint)).toBe(true);
     expect(isExecutionResult({ ...withHint, runtimeDiagnostics: [{ ...withHint.runtimeDiagnostics[0], hint: { code: 1 } }] })).toBe(false);
   });
