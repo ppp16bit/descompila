@@ -1,0 +1,31 @@
+var tabuleiro[3][4]: numero = {
+    {0, 1, 0, 0},
+    {0, 0, 0, 1},
+    {1, 0, 0, 0}
+}
+var linha = 0
+var coluna = 0
+var passos: numero
+leia passos
+enquanto passos > 0:
+    var direcao: texto
+    leia direcao
+    var destino_linha = linha
+    var destino_coluna = coluna
+    se direcao == "baixo":
+        destino_linha = linha + 1
+    senao se direcao == "cima":
+        destino_linha = linha - 1
+    senao se direcao == "direita":
+        destino_coluna = coluna + 1
+    senao se direcao == "esquerda":
+        destino_coluna = coluna - 1
+
+    se destino_linha >= 0 e destino_linha < linhas(tabuleiro):
+        se destino_coluna >= 0 e destino_coluna < colunas(tabuleiro):
+            se tabuleiro[destino_linha][destino_coluna] == 0:
+                linha = destino_linha
+                coluna = destino_coluna
+    passos = passos - 1
+
+escreva "Robô em ($linha, $coluna)"
