@@ -126,11 +126,15 @@ func (p *Parser) parseStatementList(stop TokenType) []Statement {
 // their productions.
 func (p *Parser) parseCommand() Statement {
 	switch p.peek().Type {
-	case TokenVar, TokenIdentifier, TokenLeia, TokenExiba, TokenPare:
+	case TokenVar, TokenIdentifier, TokenLeia, TokenEscreva, TokenPare, TokenRetorne:
 		diagnosticsBefore := len(p.diagnostics)
 		statement := p.parseSimple()
 		p.finishSimpleCommand(diagnosticsBefore)
 		return statement
+	case TokenEscolha:
+		return p.parseChoice()
+	case TokenFuncao:
+		return p.parseFunction()
 	case TokenSe:
 		return p.parseDecision()
 	case TokenPara:
@@ -152,8 +156,14 @@ func (p *Parser) parseSimple() Statement {
 		return p.parseAssignment()
 	case TokenLeia:
 		return p.parseRead()
-	case TokenExiba:
+	case TokenEscreva:
 		return p.parseShow()
+	case TokenRetorne:
+		s := &ReturnStatement{Position: positionOf(p.advance())}
+		if !p.isLineBoundary() {
+			s.Value = p.parseExpression()
+		}
+		return s
 	case TokenPare:
 		keyword := p.advance()
 		return &BreakStatement{Position: positionOf(keyword)}
@@ -176,11 +186,16 @@ func (p *Parser) parseVariableDeclaration() Statement {
 		Position:      positionOf(keyword),
 	}
 
+	declaration.Dimensions = p.parseIndices()
 	if p.match(TokenColon) {
-		declaration.Type = p.parseTypeAnnotation()
+		declaration.Type = p.parseTypeAnnotation("após ':'")
 	}
 	if p.match(TokenAssign) {
 		assignment := p.previous()
+		if p.check(TokenLeftBrace) {
+			declaration.Elements = p.parseCollectionInitializer()
+			return declaration
+		}
 		if !isExpressionStart(p.peek().Type) {
 			p.addDiagnostic("Era esperada uma expressão após '='.", assignment, hintAssignmentValue)
 			if !p.isLineBoundary() {
@@ -194,7 +209,7 @@ func (p *Parser) parseVariableDeclaration() Statement {
 	return declaration
 }
 
-func (p *Parser) parseTypeAnnotation() *TypeAnnotation {
+func (p *Parser) parseTypeAnnotation(context string) *TypeAnnotation {
 	token := p.peek()
 	var name TypeName
 
@@ -207,7 +222,7 @@ func (p *Parser) parseTypeAnnotation() *TypeAnnotation {
 		name = TypeLogical
 	default:
 		p.addDiagnostic(
-			"Era esperado um tipo válido após ':'. Use 'numero', 'texto' ou 'logico'.",
+			"Era esperado um tipo válido "+context+". Use 'numero', 'texto' ou 'logico'.",
 			token,
 			hintTypeName,
 		)
@@ -223,7 +238,11 @@ func (p *Parser) parseTypeAnnotation() *TypeAnnotation {
 
 func (p *Parser) parseAssignment() Statement {
 	name := p.advance()
+	if p.check(TokenLeftParen) {
+		return &CallStatement{Call: p.parseCall(name)}
+	}
 	assignment := &Assignment{
+		Indices:       p.parseIndices(),
 		Name:          name.Lexeme,
 		CanonicalName: name.Canonical,
 		Position:      positionOf(name),
@@ -257,6 +276,7 @@ func (p *Parser) parseRead() Statement {
 	statement.Name = name.Lexeme
 	statement.CanonicalName = name.Canonical
 	statement.NamePosition = positionOf(name)
+	statement.Indices = p.parseIndices()
 	return statement
 }
 
@@ -264,13 +284,16 @@ func (p *Parser) parseShow() Statement {
 	keyword := p.advance()
 	statement := &ShowStatement{Position: positionOf(keyword)}
 	if !isExpressionStart(p.peek().Type) {
-		p.addDiagnostic("O comando 'exiba' precisa de uma expressão.", keyword, hintShowValue)
+		p.addDiagnostic("O comando 'escreva' precisa de uma expressão.", keyword, hintShowValue)
 		if !p.isLineBoundary() {
 			p.synchronizeLineWithoutConsumingBoundary()
 		}
 		return statement
 	}
 	statement.Expression = p.parseExpression()
+	for p.match(TokenComma) {
+		statement.Additional = append(statement.Additional, p.parseExpression())
+	}
 	return statement
 }
 
@@ -357,6 +380,15 @@ func (p *Parser) parseRepeat() Statement {
 // the block that owns it.
 func (p *Parser) parseBlock() *Block {
 	block := &Block{Position: positionOf(p.peek())}
+	if !p.beginBlock(block) {
+		return block
+	}
+	block.Statements = p.parseStatementList(TokenDedent)
+	p.consume(TokenDedent, "o fim do bloco indentado", hintIndentation)
+	return block
+}
+
+func (p *Parser) beginBlock(block *Block) bool {
 	if p.check(TokenNewline) {
 		// A missing delimiter alone does not damage the expression before it.
 		if p.missingBlockColons == nil {
@@ -382,7 +414,7 @@ func (p *Parser) parseBlock() *Block {
 
 	if !p.match(TokenIndent) {
 		p.addExpectedDiagnostic("um bloco indentado com pelo menos um comando", p.peek(), hintIndentedBlock)
-		return block
+		return false
 	}
 	indent := p.previous()
 	block.Position = positionOf(indent)
@@ -390,12 +422,7 @@ func (p *Parser) parseBlock() *Block {
 	if p.check(TokenDedent) || p.isAtEnd() {
 		p.addExpectedDiagnostic("um comando dentro do bloco", p.peek(), hintIndentedBlock)
 	}
-	block.Statements = p.parseStatementList(TokenDedent)
-
-	if !p.match(TokenDedent) {
-		p.addExpectedDiagnostic("o fim do bloco indentado", p.peek(), hintIndentation)
-	}
-	return block
+	return true
 }
 
 func (p *Parser) parseRequiredExpression(expected string, hint DiagnosticHint) Expression {
@@ -553,11 +580,14 @@ func (p *Parser) parsePrimary() Expression {
 	}
 	if p.match(TokenIdentifier) {
 		token := p.previous()
-		return &IdentifierExpression{
-			Name:          token.Lexeme,
-			CanonicalName: token.Canonical,
-			Position:      positionOf(token),
+		if p.check(TokenLeftParen) {
+			return p.parseCall(token)
 		}
+		name := identifierFromToken(token)
+		if p.check(TokenLeftBracket) {
+			return &IndexedExpression{IdentifierExpression: name, Indices: p.parseIndices()}
+		}
+		return &name
 	}
 	if p.match(TokenLeftParen) {
 		opening := p.previous()
@@ -729,7 +759,7 @@ func (p *Parser) isBlockStartOrBoundary() bool {
 
 func (p *Parser) isExpressionBoundary() bool {
 	switch p.peek().Type {
-	case TokenNewline, TokenDedent, TokenEOF, TokenRightParen, TokenColon, TokenRange:
+	case TokenNewline, TokenDedent, TokenEOF, TokenRightParen, TokenRightBracket, TokenRightBrace, TokenComma, TokenColon, TokenRange:
 		return true
 	default:
 		return false
@@ -776,8 +806,8 @@ func positionOf(token Token) SourcePosition {
 
 func isCommandStart(tokenType TokenType) bool {
 	switch tokenType {
-	case TokenVar, TokenIdentifier, TokenLeia, TokenExiba, TokenPare,
-		TokenSe, TokenPara, TokenEnquanto, TokenRepita:
+	case TokenVar, TokenIdentifier, TokenLeia, TokenEscreva, TokenPare,
+		TokenSe, TokenPara, TokenEnquanto, TokenRepita, TokenEscolha, TokenFuncao, TokenRetorne:
 		return true
 	default:
 		return false
