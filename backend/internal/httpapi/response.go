@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/ppp16bit/descompila/backend/internal/execution"
 	caminho "github.com/ppp16bit/descompila/caminho"
@@ -34,6 +35,7 @@ type executeResponse struct {
 	SemanticDiagnostics  []diagnosticDTO `json:"semanticDiagnostics"`
 	RuntimeDiagnostics   []diagnosticDTO `json:"runtimeDiagnostics"`
 	Events               []any           `json:"events"`
+	TraceTruncated       bool            `json:"traceTruncated,omitempty"`
 	Started              bool            `json:"started"`
 	Succeeded            bool            `json:"succeeded"`
 	Cancelled            bool            `json:"cancelled"`
@@ -45,7 +47,7 @@ type executeResponse struct {
 func executionResponse(result execution.Result) executeResponse {
 	language := result.Language
 	return executeResponse{
-		Output: result.Output, Events: result.Events,
+		Output: result.Output, Events: result.Events, TraceTruncated: result.TraceTruncated,
 		LexicalDiagnostics: diagnostics(language.LexicalDiagnostics), SyntacticDiagnostics: diagnostics(language.SyntacticDiagnostics),
 		SemanticDiagnostics: diagnostics(language.SemanticDiagnostics), RuntimeDiagnostics: diagnostics(language.RuntimeDiagnostics),
 		Started: language.Started, Succeeded: language.Succeeded(), Cancelled: language.Cancelled,
@@ -142,4 +144,15 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(value)
+}
+
+func formatResponseTime(value time.Time) string { return value.UTC().Format(time.RFC3339Nano) }
+
+func writeInternalError(w http.ResponseWriter) {
+	writeError(w, http.StatusInternalServerError, "internal_error", "Não foi possível concluir a operação.")
+}
+
+func methodNotAllowed(w http.ResponseWriter, allowed string) {
+	w.Header().Set("Allow", allowed)
+	writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "O método HTTP não é permitido nesta rota.")
 }

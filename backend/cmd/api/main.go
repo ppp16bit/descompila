@@ -19,7 +19,6 @@ import (
 	"github.com/ppp16bit/descompila/backend/internal/httpapi"
 	"github.com/ppp16bit/descompila/backend/internal/identity"
 	"github.com/ppp16bit/descompila/backend/internal/layouts"
-	"github.com/ppp16bit/descompila/backend/internal/programs"
 	"github.com/ppp16bit/descompila/backend/internal/progress"
 	"github.com/ppp16bit/descompila/backend/internal/rooms"
 )
@@ -86,7 +85,6 @@ func main() {
 
 	base, cancelBase := context.WithCancel(context.Background())
 	defer cancelBase()
-	programStore := programs.NewSQLite(db)
 	challengeStore := challenges.NewSQLite(db)
 	if err := challengeStore.SyncFixedCatalog(startupContext); err != nil {
 		startupCancel()
@@ -121,7 +119,7 @@ func main() {
 		runner = remote
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/", httpapi.NewHandlerWithRunner(programStore, challengeStore, attemptStore, identityService, identityOptions, executionBudget, runner))
+	mux.Handle("/", httpapi.NewHandlerWithRunner(challengeStore, attemptStore, identityService, identityOptions, executionBudget, runner))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 		defer cancel()

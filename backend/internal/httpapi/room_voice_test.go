@@ -102,8 +102,8 @@ func TestRoomVoiceAdmissionRoutingAndDeparture(t *testing.T) {
 	ca := dial(a, ma, server.URL, http.StatusSwitchingProtocols)
 	idA := readJoin(ca)
 	roomPath := "/api/rooms/" + room.RoomID
-	presence := decodeAuthorship[struct{ Participants []participantDTO }](t,
-		h.call(t, b, "GET", roomPath, mb.ResumeToken, nil, http.StatusOK))
+	presence := decodeAuthorship[roomWorkspaceDTO](t,
+		h.call(t, b, "GET", roomPath+"/workspace", mb.ResumeToken, nil, http.StatusOK)).Room
 	if len(presence.Participants) != 2 ||
 		!slices.ContainsFunc(presence.Participants, func(p participantDTO) bool {
 			return p.ParticipantID == ma.ParticipantID && p.InVoice
@@ -112,7 +112,7 @@ func TestRoomVoiceAdmissionRoutingAndDeparture(t *testing.T) {
 	}) {
 		t.Fatalf("room member should see who is in voice before joining: %+v", presence.Participants)
 	}
-	h.call(t, guest, "GET", roomPath, other.ResumeToken, nil, http.StatusUnauthorized)
+	h.call(t, guest, "GET", roomPath+"/workspace", other.ResumeToken, nil, http.StatusUnauthorized)
 
 	cb := dial(b, mb, server.URL, http.StatusSwitchingProtocols)
 	cOther := dial(guest, other, server.URL, http.StatusSwitchingProtocols)
@@ -184,8 +184,8 @@ func TestRoomVoiceAdmissionRoutingAndDeparture(t *testing.T) {
 		t.Fatal(err)
 	}
 	readRoster(cb, 3)
-	state := decodeAuthorship[struct{ Participants []participantDTO }](t,
-		h.call(t, b, "GET", "/api/rooms/"+room.RoomID, mb.ResumeToken, nil, http.StatusOK))
+	state := decodeAuthorship[roomWorkspaceDTO](t,
+		h.call(t, b, "GET", roomPath+"/workspace", mb.ResumeToken, nil, http.StatusOK)).Room
 	if len(state.Participants) != 5 {
 		t.Fatalf("leaving voice changed room membership: %+v", state.Participants)
 	}

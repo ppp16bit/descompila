@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { challengeFixturePreload, challengeFixtureTitles, challengeFixtures } from './challenge-fixtures';
 import { initialSource } from '../src/features/experience-preview/model';
 
+const origin = Bun.env.CAMINHO_TEST_FRONTEND_ORIGIN ?? 'http://127.0.0.1:5190';
+const reportDirectory = Bun.env.CAMINHO_TEST_REPORT_DIR ?? '.taste-skill';
 const profile = await mkdtemp(join(tmpdir(), 'caminho-workspace-layout-'));
 const reducedMotion = Bun.argv.includes('--reduced-motion');
 if (reducedMotion) await writeFile(join(profile, 'user.js'), 'user_pref("ui.prefersReducedMotion", 1);\n');
@@ -171,11 +173,6 @@ try {
     await evaluate(`(()=>{const fields=document.querySelectorAll('.workspace-layout-options select');${[panel, edge, target].map((value, index) => `Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(fields[${index}],${JSON.stringify(value)});fields[${index}].dispatchEvent(new Event('change',{bubbles:true}));`).join('')}return true})()`);
     await click('Mover painel', 'document.querySelector(".workspace-layout-options")');
   }
-  async function setPane(label: string, open: boolean) {
-    await click('Layout');
-    await evaluate(`(()=>{const label=Array.from(document.querySelectorAll('.workspace-layout-options fieldset label')).find(el=>el.textContent.trim()===${JSON.stringify(label)});const field=label?.querySelector('input[type=checkbox]');if(!field)throw Error('Missing panel checkbox');if(field.checked!==${open})field.click();return true})()`);
-    await settled(); await key('\uE00C');
-  }
   async function checkDockedBounds(label: string) {
     const bounds = await json(`(()=>{
       const canvas=document.querySelector('.learn-layout'),c=canvas.getBoundingClientRect(),header=document.querySelector('.learn-editor-bar').getBoundingClientRect(),footer=document.querySelector('.learn-stage-footer').getBoundingClientRect();
@@ -198,7 +195,7 @@ try {
   }
 
   await send('browsingContext.setViewport', { context, viewport: { width: 1280, height: 900 }, devicePixelRatio: 1 });
-  await send('browsingContext.navigate', { context, url: 'http://127.0.0.1:5190/workspace', wait: 'complete' });
+  await send('browsingContext.navigate', { context, url: origin + '/workspace', wait: 'complete' });
   await until(() => evaluate('Boolean(document.querySelector(".workspace-personalizable .cm-content"))'), 'customizable editor');
   await settled();
   assert.equal(await evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches'), reducedMotion);
@@ -210,9 +207,9 @@ try {
   assert.equal(await evaluate('document.querySelector(".cm-placeholder").getAttribute("aria-hidden")'), 'true', 'decorative welcome is ignored by assistive technology');
   assert.equal(await evaluate('document.querySelector(".cm-placeholder").contentEditable'), 'false', 'the welcome widget is not editable code');
   assert.notEqual(await evaluate('getComputedStyle(document.querySelector(".cm-placeholder")).display'), 'none', 'welcome is visible before the editor receives focus');
-  await mkdir('.taste-skill', { recursive: true });
+  await mkdir(reportDirectory, { recursive: true });
   const emptyHintShot=await send('browsingContext.captureScreenshot',{context,origin:'viewport'});
-  await writeFile('.taste-skill/workspace-empty-hint.png',Buffer.from(emptyHintShot.data,'base64'));
+  await writeFile(join(reportDirectory,'workspace-empty-hint.png'),Buffer.from(emptyHintShot.data,'base64'));
   assert.equal(await evaluate('Boolean(document.querySelector(".learn-rail .workspace-layout-menu > button[aria-label=Layout]"))'), true, 'Layout belongs to the navigation');
   assert.equal(await evaluate('Boolean(document.querySelector(".learn-editor-bar .workspace-layout-menu"))'), false, 'Layout no longer takes space from the editor header');
   assert.equal(await evaluate('document.querySelector(".rail-home").getAttribute("href")'), '/', 'Home returns to the existing landing page');
@@ -225,7 +222,7 @@ try {
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".cm-placeholder")).display'), 'none', 'focusing the empty editor clears its visual welcome');
   assert.equal(await editorText(), '', 'clicking to write does not insert or delete welcome text in the document');
   const focusedEmptyShot=await send('browsingContext.captureScreenshot',{context,origin:'viewport'});
-  await writeFile('.taste-skill/workspace-empty-focused.png',Buffer.from(focusedEmptyShot.data,'base64'));
+  await writeFile(join(reportDirectory,'workspace-empty-focused.png'),Buffer.from(focusedEmptyShot.data,'base64'));
   await key('\uE017');
   assert.equal(await editorText(), '', 'Delete cannot delete the decorative welcome into the code');
   await source('escreva 15');
@@ -286,7 +283,7 @@ try {
   await animateRail('expansion');
   check(await evaluate('document.querySelector(".learn-layout").dataset.focus==="true"'), 'rail expansion exited editor focus');
   const expandedRail = (await rect('.learn-rail')).width;
-  await preset('Testes');
+  await preset('Personalizado');
   check(Math.abs((await rect('.learn-rail')).width - expandedRail) < 1, 'preset changed navigation width');
   await preset('Padrão');
   check(Math.abs((await rect('.learn-rail')).width - expandedRail) < 1, 'default preset unexpectedly collapsed navigation');
@@ -334,11 +331,11 @@ try {
     await evaluate('document.querySelector(".workspace-layout-menu > button").click();true');
     await until(() => evaluate('Boolean(document.querySelector(".workspace-layout-options"))'), 'layout menu during animation');
     assert.equal(await evaluate('document.querySelector(".learn-layout").dataset.layoutAnimating'), 'true', 'old animation is still held');
-    await evaluate(`Array.from(document.querySelectorAll('.layout-presets button')).find(el=>el.textContent==='Testes').click();true`);
-    await until(() => evaluate('document.querySelector(".learn-layout").dataset.layout==="tests"'), 'preset before releasing old frames');
+    await evaluate(`Array.from(document.querySelectorAll('.layout-presets button')).find(el=>el.textContent==='Editor em foco').click();true`);
+    await until(() => evaluate('document.querySelector(".learn-layout").dataset.layout==="focus"'), 'preset before releasing old frames');
     await evaluate('window.releaseLayoutFrames();true');
     await settled();
-    assert.equal(await evaluate('document.querySelector(".learn-layout").dataset.layout'), 'tests', 'preset replaces in-flight frames');
+    assert.equal(await evaluate('document.querySelector(".learn-layout").dataset.layout'), 'focus', 'preset replaces in-flight frames');
     await preset('Padrão');
   }
   const initialRail = await rect('.learn-rail');
@@ -352,15 +349,6 @@ try {
   await click('Expandir navegação'); await click('Recolher navegação');
   await preset('Padrão');
 
-  // Resizing a statement panel is an explicit choice; the free editor starts without one.
-  await setPane('Enunciado / Sala', true);
-  const contextWidth = (await rect('.learn-context.is-open')).width;
-  await dragDivider('Divisória context-width', 60, 0);
-  assert.ok((await rect('.learn-context.is-open')).width > contextWidth + 40, 'context width responds to pointer');
-  const widerContext = (await rect('.learn-context.is-open')).width;
-  await dividerKey('Divisória context-width', '\uE012');
-  assert.ok((await rect('.learn-context.is-open')).width < widerContext, 'context width responds to keyboard');
-
   // The catalog is independent from the statement and never replaces the editor.
   await click('Desafios');
   await until(()=>evaluate('document.querySelectorAll(".preview-catalog-list li").length===17'),'ordered API challenge list');
@@ -368,6 +356,13 @@ try {
   assert.deepEqual(await json('Array.from(document.querySelectorAll(".preview-catalog-list .challenge-number"),item=>item.textContent)'),challengeFixtureTitles.map((_,index)=>String(index+1).padStart(2,'0')),'numbering matches the displayed order');
   assert.equal(await evaluate(`document.querySelector('.preview-catalog-pagination')===null`),true,'17 records do not need pagination controls');
   await click('Abrir desafio Triplo de um número');await until(()=>evaluate('!document.querySelector("dialog.challenge-dialog[open]")'),'baseline API selection');
+  const contextWidth = (await rect('.learn-context.is-open')).width;
+  await dragDivider('Divisória context-width', 60, 0);
+  assert.ok((await rect('.learn-context.is-open')).width > contextWidth + 40, 'context width responds to pointer');
+  const widerContext = (await rect('.learn-context.is-open')).width;
+  await dividerKey('Divisória context-width', '\uE012');
+  assert.ok((await rect('.learn-context.is-open')).width < widerContext, 'context width responds to keyboard');
+
   const catalogSource='# Catálogo preserva o rascunho á 😀\nescreva 15';
   await source(catalogSource);
   await click('Abrir console');
@@ -398,7 +393,7 @@ try {
   await evaluate(`document.querySelector('.learn-context [aria-label="Lista de desafios"]').focus();true`);
   await click('Lista de desafios');await key('\uE00C');
   assert.equal(await evaluate(`document.activeElement===document.querySelector('.learn-context [aria-label="Lista de desafios"]')`),true,'catalog restores the statement opener');
-  await mkdir('.taste-skill',{recursive:true});
+  await mkdir(reportDirectory,{recursive:true});
   for(const width of [1280,768,390]) {
     await send('browsingContext.setViewport',{context,viewport:{width,height:900},devicePixelRatio:1});await settled();
     await click('Desafios');await settled();
@@ -406,7 +401,7 @@ try {
     assert.ok(catalog.x>=0&&catalog.right<=width&&catalog.y>=0&&catalog.bottom<=900,`catalog stays inside ${width}px viewport`);
     assert.equal(await evaluate('document.querySelector("dialog.challenge-dialog[open]").scrollWidth<=document.querySelector("dialog.challenge-dialog[open]").clientWidth'),true,`catalog has no horizontal overflow at ${width}px`);
     const shot=await send('browsingContext.captureScreenshot',{context,origin:'viewport'});
-    await writeFile(`.taste-skill/workspace-challenge-catalog-${width}.png`,Buffer.from(shot.data,'base64'));
+    await writeFile(join(reportDirectory,`workspace-challenge-catalog-${width}.png`),Buffer.from(shot.data,'base64'));
     await click('Fechar Desafios');
     assert.equal(await evaluate('document.querySelector(".cm-content").innerText'),catalogSource);
     assert.equal(await evaluate('document.querySelector(".console-output")?.textContent'),'15\n');
@@ -421,6 +416,7 @@ try {
     assert.equal(await evaluate('document.querySelector(".cm-content")===window.originalWorkspaceEditor'),true,'selection does not remount the editor');
     assert.equal(await evaluate('document.querySelectorAll(".console-output").length'),0,'a different challenge clears the previous result');
     assert.equal(await evaluate('document.querySelector(".bottom-console").getAttribute("aria-hidden")'),'true','a different challenge closes its previous console');
+    await until(() => evaluate('Boolean(document.querySelector(".challenge-visual"))'), 'illustrated example');
     assert.equal(await evaluate('document.querySelector(".challenge-visual").tagName'),'FIGURE');
     assert.ok(await evaluate('document.querySelector(".challenge-visual").getAttribute("aria-label")'),'illustration has an accessible name');
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('.learn-context h2')).some(heading=>heading.textContent==='Exemplo ilustrado')`),true);
@@ -443,7 +439,7 @@ try {
       assert.equal(await evaluate('document.querySelector(".challenge-visual .is-output pre").textContent'),fixture.testCases[0].expectedOutput);
     }
     const shot=await send('browsingContext.captureScreenshot',{context,origin:'viewport'});
-    await writeFile(`.taste-skill/workspace-challenge-visual-${shotName}.png`,Buffer.from(shot.data,'base64'));
+    await writeFile(join(reportDirectory,`workspace-challenge-visual-${shotName}.png`),Buffer.from(shot.data,'base64'));
   }
   await click('Exemplo 2');
   for(const width of [1280,768,390]) {
@@ -455,7 +451,7 @@ try {
     await evaluate('document.querySelector(".challenge-visual").scrollIntoView({block:"start"});true');
     assert.equal(await evaluate('(()=>{const scroller=document.querySelector(".learn-context .context-scroll").getBoundingClientRect(),figure=document.querySelector(".challenge-visual").getBoundingClientRect();return figure.top>=scroller.top-1&&figure.top<scroller.bottom;})()'),true,'examples remain reachable through the statement’s independent scrollbar');
     const shot=await send('browsingContext.captureScreenshot',{context,origin:'viewport'});
-    await writeFile(`.taste-skill/workspace-challenge-example-${width}.png`,Buffer.from(shot.data,'base64'));
+    await writeFile(join(reportDirectory,`workspace-challenge-example-${width}.png`),Buffer.from(shot.data,'base64'));
   }
   await evaluate('document.querySelector(".learn-context .context-scroll").scrollTop=0;true');
   await send('browsingContext.setViewport',{context,viewport:{width:1280,height:900},devicePixelRatio:1});await settled();
@@ -494,6 +490,7 @@ try {
   await source(code);
   await preset('Desafio');
   await click('Adicionar teste personalizado', 'document.querySelector(".workspace-tests")');
+  await click('Adicionar entrada', 'document.querySelector(".workspace-tests .custom-test")');
   await fill('.workspace-tests .custom-test textarea', draft);
   await click('Testar caso 1', 'document.querySelector(".workspace-tests")');
   await until(() => evaluate('document.querySelector(".console-output")?.textContent==="15\\n"'), 'completed mock execution');
@@ -526,6 +523,7 @@ try {
   await movePanel('console', 'top', 'editor');
   assert.ok((await rect('.bottom-console')).bottom <= (await rect('.learn-editor-bar')).y + 1, 'menu docks console above editor');
   await preserved(code, draft);
+  await checkDockedBounds('console docked beside or above the editor');
 
   const consoleGrip = await rect('[aria-label="Arrastar painel Console"]');
   const editorBody = await rect('.learn-editor-body');
@@ -543,6 +541,9 @@ try {
   assert.ok((await rect('.bottom-console')).y > (await rect('.learn-editor-bar')).y, 'drag/drop docks console below editor');
   assert.equal(await evaluate('document.querySelectorAll(".workspace-drop-layer").length'), 0);
   await preserved(code, draft);
+  // Leave enough height for the editor and both docked panels to resize above their minimums.
+  await send('browsingContext.setViewport', { context, viewport: { width: 1280, height: 1600 }, devicePixelRatio: 1 });
+  await settled();
   await movePanel('tests', 'bottom', 'console');
   assert.ok((await rect('.workspace-tests')).y >= (await rect('.bottom-console')).bottom - 1, 'tests can be docked below console');
   const testsHeight = (await rect('.workspace-tests')).height;
@@ -569,17 +570,13 @@ try {
   await key('\uE00C');
   await click('Layout'); await key('\uE00C');
   assert.equal(await evaluate('document.activeElement===document.querySelector(".rail-layout-trigger")'), true, 'Escape restores the navigation Layout trigger focus');
-  await preset('Sala ao vivo');
-  assert.equal(await evaluate('document.querySelector(".learn-layout").dataset.layout'), 'room');
-  assert.ok((await rect('.learn-context.is-open')).x > (await rect('.learn-editor-bar')).x, 'room preset places context at right');
-  await preserved(code, draft);
   await click('Layout'); await click('Restaurar layout padrão', 'document.querySelector(".workspace-layout-options")');
   assert.equal(await evaluate('document.querySelector(".learn-layout").dataset.layout'), 'default');
   assert.equal(Math.round((await rect('.learn-rail')).width), 56);
   assert.equal(await evaluate('document.querySelector(".bottom-console").getAttribute("aria-hidden")'), 'true');
   await preserved(code, draft);
 
-  await mkdir('.taste-skill', { recursive: true });
+  await mkdir(reportDirectory, { recursive: true });
   for (const width of [1280, 1100, 820, 768, 390]) {
     await send('browsingContext.setViewport', { context, viewport: { width, height: 900 }, devicePixelRatio: 1 });
     await settled();
@@ -608,7 +605,7 @@ try {
       return buttons.every((a,i)=>buttons.slice(i+1).every(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)<=1||Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1));
     })()`), true, `expanded navigation does not overlap editor controls at ${width}`);
     const expandedScreenshot = await send('browsingContext.captureScreenshot', { context, origin: 'viewport' });
-    await writeFile(`.taste-skill/workspace-layout-navigation-${width}.png`, Buffer.from(expandedScreenshot.data, 'base64'));
+    await writeFile(join(reportDirectory,`workspace-layout-navigation-${width}.png`), Buffer.from(expandedScreenshot.data, 'base64'));
     await preset('Desafio');
     assert.ok(Math.abs((await rect('.learn-rail')).width - stableRailWidth) < 1, `second preset preserves rail at ${width}`);
     await preset('Editor em foco');
@@ -617,7 +614,7 @@ try {
     const editor = await rect('.learn-editor-bar');
     assert.ok(editor.width >= width - 100, `focus editor uses available width at ${width}`);
     const screenshot = await send('browsingContext.captureScreenshot', { context, origin: 'viewport' });
-    await writeFile(`.taste-skill/workspace-layout-focus-${width}.png`, Buffer.from(screenshot.data, 'base64'));
+    await writeFile(join(reportDirectory,`workspace-layout-focus-${width}.png`), Buffer.from(screenshot.data, 'base64'));
     await preset('Testes');
     await preserved(code, draft);
     assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'), true, `tests preset stays bounded at ${width}`);
@@ -628,7 +625,7 @@ try {
     assert.ok(testsMenu.x >= -1 && testsMenu.right <= width + 1, `tests Layout menu stays within viewport at ${width}: ${JSON.stringify(testsMenu)}`);
     await key('\uE00C');
     const testsScreenshot = await send('browsingContext.captureScreenshot', { context, origin: 'viewport' });
-    await writeFile(`.taste-skill/workspace-layout-tests-${width}.png`, Buffer.from(testsScreenshot.data, 'base64'));
+    await writeFile(join(reportDirectory,`workspace-layout-tests-${width}.png`), Buffer.from(testsScreenshot.data, 'base64'));
     await animateRail(`tests expansion ${width}`);
     await preserved(code, draft);
     await preset('Desafio');
@@ -641,10 +638,10 @@ try {
   await settled();
   await click('Perfil');
   assert.equal(await evaluate('document.querySelector(".profile-dialog").contains(document.activeElement)'), true, 'native modal receives keyboard focus');
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('.profile-stats-metrics dd')).filter(element=>element.getAttribute('aria-label')==='Não disponível').length`), 3);
+  assert.equal(await evaluate('Boolean(document.querySelector(".profile-stats"))'), false, 'guest profiles do not show account statistics');
   assert.equal(await evaluate('document.querySelectorAll(".profile-activity,.profile-activity-chart,.profile-activity-cell").length'), 0, 'profile does not render an activity graph');
   const emptyProfileShot=await send('browsingContext.captureScreenshot',{context,origin:'viewport'});
-  await writeFile('.taste-skill/profile-empty-1280.png',Buffer.from(emptyProfileShot.data,'base64'));
+  await writeFile(join(reportDirectory,'profile-empty-1280.png'),Buffer.from(emptyProfileShot.data,'base64'));
   await click('Editar perfil');
   await until(()=>evaluate('document.activeElement===document.querySelector(".profile-edit-form input")'),'profile name receives focus');
   await evaluate(`(()=>{
@@ -689,176 +686,30 @@ try {
     assert.equal(await evaluate(`(()=>{const d=document.querySelector('.profile-dialog'),r=d.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&d.scrollWidth<=d.clientWidth})()`),true,`profile stays inside ${width}px viewport without horizontal scroll`);
     assert.equal(await evaluate('getComputedStyle(document.querySelector(".profile-trigger-avatar")).borderRadius'), '50%');
     const screenshot=await send('browsingContext.captureScreenshot',{context,origin:'viewport'});
-    await writeFile(`.taste-skill/profile-${width}.png`,Buffer.from(screenshot.data,'base64'));
+    await writeFile(join(reportDirectory,`profile-${width}.png`),Buffer.from(screenshot.data,'base64'));
   }
   await send('browsingContext.setViewport',{context,viewport:{width:1280,height:900},devicePixelRatio:1});await settled();
   await send('input.performActions',{context,actions:[{type:'pointer',id:'profile-backdrop',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',x:20,y:100},{type:'pointerDown',button:0},{type:'pointerUp',button:0}]}]});
   await until(()=>evaluate('!document.querySelector(".profile-dialog")'),'profile closes through backdrop');
   await preserved(code,draft);
 
-  // Board and chat are independent docked panes. Their component state survives every placement change.
-  await click('Sala ao vivo');
-  const roomCode='# Sala á 😀\nescreva 10',chatDraft=' rascunho preservado\n á 😀 ';
-  await source(roomCode);
-  const requestsBeforeEntry=await evaluate('window.previewNetwork.fetches');
+  // Shared board, chat, and execution are exercised against a real room in access-browser.ts and room-workspace-browser.ts.
+  await click('Sala');
+  const requestsBeforeEntry = await evaluate('window.previewNetwork.fetches');
   await click('Criar sala');
-  await until(()=>evaluate('Boolean(document.querySelector("dialog[open] .room-form"))'),'real create-room dialog');
-  assert.equal(await evaluate('document.querySelector("dialog[open] h2").textContent'),'Criar uma sala');
+  await until(() => evaluate('Boolean(document.querySelector("dialog[open] .room-form"))'), 'real create-room dialog');
+  assert.equal(await evaluate('document.querySelector("dialog[open] h2").textContent'), 'Criar uma sala');
   await key('\uE00C');
-  assert.equal(await evaluate('Boolean(document.querySelector("dialog[open]"))'),false,'Escape cancels room entry');
-  assert.equal(await evaluate('window.previewNetwork.fetches'),requestsBeforeEntry,'cancelled entry has no room API side effects');
-  assert.equal(await evaluate('document.querySelector(".run-button").disabled'),true,'room execution is not simulated without participation');
-  await click('Abrir console');
-  const roomConsole=await evaluate('document.querySelector(".bottom-content").textContent');
-  // Shared leia/results and connected local chat sending are covered by room-workspace-browser.ts.
-  await click('Lousa');
-  assert.equal(await evaluate('document.querySelector(".workspace-board").hidden'), false);
-  assert.equal(await evaluate('document.querySelector("#learning-editor").hidden'), false, 'opening board keeps the editor visible');
-  assert.equal(await evaluate('document.querySelectorAll(".workspace-board .local-board").length'), 1);
-  assert.equal(await evaluate('document.querySelectorAll(".workspace-board .ws-secondary-header").length'), 0, 'board has no external header');
-  assert.equal(await evaluate(`Boolean(document.querySelector('.board-tools [aria-label="Arrastar painel Lousa"]'))`), true, 'board drag handle belongs to its internal toolbar');
-  await click('Abrir chat');
-  assert.equal(await evaluate('document.querySelector(".workspace-chat").hidden'), false);
-  assert.equal(await evaluate('document.querySelector(".workspace-board").hidden'), false, 'opening chat does not close board');
-  assert.equal(await evaluate('document.querySelector(".bottom-console").getAttribute("aria-hidden")'), 'false', 'opening chat does not close console');
-  assert.equal(await evaluate(`Boolean(document.querySelector('.chat-header [aria-label="Arrastar painel Chat"]'))`), true);
-  assert.equal(await evaluate('document.querySelectorAll(".chat-messages li").length'), 0, 'no remote or prefilled messages');
-  assert.equal(await evaluate(`document.querySelector('.room-chat button[aria-label="Enviar mensagem"]').disabled`),true,'offline chat does not claim to send messages');
-  await fill('.room-chat textarea',chatDraft);
-  await movePanel('board','bottom','editor');
-  await movePanel('chat','right','editor');
-  const boardHeight=(await rect('.workspace-board')).height;
-  await dividerKey('Divisória dock-board-editor','\uE013');
-  assert.ok((await rect('.workspace-board')).height>boardHeight, 'board height responds to keyboard');
-  const boardAfterKey=(await rect('.workspace-board')).height;
-  await dragDivider('Divisória dock-board-editor',0,-12);
-  assert.ok((await rect('.workspace-board')).height>boardAfterKey, 'board height responds to pointer');
-  const chatWidth=(await rect('.workspace-chat')).width;
-  await dividerKey('Divisória dock-chat-editor','\uE012');
-  assert.ok((await rect('.workspace-chat')).width>chatWidth, 'chat width responds to keyboard');
-  const chatAfterKey=(await rect('.workspace-chat')).width;
-  await dragDivider('Divisória dock-chat-editor',-12,0);
-  assert.ok((await rect('.workspace-chat')).width>chatAfterKey, 'chat width responds to pointer');
-  async function boardSurface(label: string) {
-    await evaluate(`document.querySelector('.workspace-board .local-board').scrollIntoView({block:'center',inline:'nearest'});true`);
-    await settled();
-    const surface=await json(`(()=>{
-      const board=document.querySelector('.workspace-board .local-board'),viewport=board.querySelector('.board-viewport'),canvas=board.querySelector('.board-canvas');
-      const b=board.getBoundingClientRect(),v=viewport.getBoundingClientRect(),c=canvas.getBoundingClientRect();
-      const bounds=r=>({x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height});
-      return {inner:{x:b.x+board.clientLeft,y:b.y+board.clientTop,width:board.clientWidth,height:board.clientHeight},viewport:bounds(v),canvas:bounds(c)};
-    })()`);
-    for(const dimension of ['x','y','width','height'])
-      assert.ok(Math.abs(surface.viewport[dimension]-surface.inner[dimension])<=1.1, `${label}: drawing viewport fills the entire inner board (${dimension})`);
-    assert.ok(surface.canvas.x<=surface.viewport.x+1.1&&surface.canvas.y<=surface.viewport.y+1.1&&surface.canvas.right>=surface.viewport.right-1.1&&surface.canvas.bottom>=surface.viewport.bottom-1.1, `${label}: SVG covers the whole surface, including above the toolbar and below view controls`);
-    return surface.viewport;
-  }
-  async function boardShapes() {
-    return json(`Array.from(document.querySelectorAll('.workspace-board .board-canvas g[data-shape]'),group=>({id:group.dataset.shape,geometry:Array.from(group.children,shape=>shape.outerHTML)}))`);
-  }
-  async function pointerTool(label: string) {
-    const before=await boardShapes(),button=await rect(`.workspace-board .board-tools button[aria-label="${label}"]`);
-    const x=Math.round(button.x+button.width/2),y=Math.round(button.y+button.height/2);
-    await send('input.performActions',{context,actions:[{type:'pointer',id:'board-tool',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',x,y},{type:'pointerDown',button:0},{type:'pointerUp',button:0}]}]});
-    assert.equal(await evaluate(`document.querySelector('.workspace-board .board-tools button[aria-label="${label}"]').getAttribute('aria-pressed')`),'true', `${label}: toolbar remains interactive above the drawing surface`);
-    assert.deepEqual(await boardShapes(),before, `${label}: clicking an overlaid tool does not create a drawing beneath it`);
-  }
-  async function drawBoardStroke(edge: 'top'|'bottom',label: string) {
-    const surface=await boardSurface(label);
-    const stroke=await json(`(()=>{
-      const canvas=document.querySelector('.workspace-board .board-canvas'),v=canvas.parentElement.getBoundingClientRect(),tools=document.querySelector('.workspace-board .board-tools').getBoundingClientRect(),controls=document.querySelector('.workspace-board .board-view-controls').getBoundingClientRect();
-      // Probe actual free space, never an overlay. The top strip is deliberately
-      // above the toolbar; the bottom strip is beside or below the zoom controls.
-      const candidates=${JSON.stringify(edge)}==='top'
-        ?[{x:v.left+v.width*.35,y:v.top+5},{x:v.left+v.width*.65,y:v.top+5}]
-        :[{x:v.left+12,y:v.bottom-5},{x:v.left+v.width*.35,y:v.bottom-5},{x:v.left+12,y:controls.top-5}];
-      const start=candidates.find(p=>p.x+18<v.right&&p.y>v.top&&p.y<v.bottom&&document.elementFromPoint(Math.round(p.x),Math.round(p.y))?.closest('.board-canvas')===canvas);
-      return {start:start&&{x:Math.round(start.x),y:Math.round(start.y)},toolbarTop:tools.top,controlsBottom:controls.bottom,viewportBottom:v.bottom};
-    })()`);
-    assert.ok(stroke.start, `${label}: a real pointer can reach the ${edge} drawing surface outside its overlays`);
-    if(edge==='top') assert.ok(stroke.start.y<stroke.toolbarTop, `${label}: the area above the toolbar accepts drawing`);
-    const before=(await boardShapes()).length,start=stroke.start,end={x:start.x+18,y:start.y+(edge==='top'?2:-2)};
-    assert.ok(end.x<surface.right&&end.y>surface.y&&end.y<surface.bottom);
-    await send('input.performActions',{context,actions:[{type:'pointer',id:'board-surface-drawing',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',...start},{type:'pointerDown',button:0},{type:'pointerMove',...end},{type:'pointerUp',button:0}]}]});
-    await until(()=>evaluate(`document.querySelectorAll('.workspace-board .board-canvas g[data-shape]').length===${before+1}`), `${label}: stroke accepted`);
-    const accepted=await json(`(()=>{
-      const canvas=document.querySelector('.workspace-board .board-canvas'),line=canvas.querySelector('g[data-shape]:last-child polyline'),matrix=canvas.getScreenCTM(),css=getComputedStyle(canvas);
-      const screen=point=>{const p=new DOMPoint(point.x,point.y).matrixTransform(matrix);return {x:p.x,y:p.y}};
-      return {start:line&&screen(line.points.getItem(0)),end:line&&screen(line.points.getItem(line.points.numberOfItems-1)),pointerOutline:css.outlineStyle!=='none'&&parseFloat(css.outlineWidth)>0};
-    })()`);
-    assert.ok(accepted.start&&accepted.end, `${label}: the active pencil records a real line`);
-    for(const position of ['start','end']) for(const axis of ['x','y'])
-      assert.ok(Math.abs(accepted[position][axis]-(position==='start'?start:end)[axis])<=1.1, `${label}: ${position} ${axis} maps to the pointer at the current zoom`);
-    assert.equal(accepted.pointerOutline,false, `${label}: pointer drawing does not add a rectangular focus outline inside the board`);
-  }
-  await click('Retângulo','document.querySelector(".workspace-board")');
-  const drawing=await boardSurface('initial board');
-  const start={x:Math.round(drawing.x+Math.min(40,drawing.width*.2)),y:Math.round(drawing.y+drawing.height*.55)};
-  await send('input.performActions',{context,actions:[{type:'pointer',id:'board-drawing',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',x:start.x,y:start.y},{type:'pointerDown',button:0},{type:'pointerMove',x:start.x+Math.round(Math.min(80,drawing.width*.3)),y:start.y+Math.round(Math.min(50,drawing.height*.3))},{type:'pointerUp',button:0}]}]});
-  await until(()=>evaluate('document.querySelectorAll(".workspace-board .board-canvas rect").length===1'),'local board drawing');
-  await pointerTool('Lápis');
-  await drawBoardStroke('top','full surface at 100%');
-  await drawBoardStroke('bottom','full surface at 100%');
-  await click('Diminuir zoom');await click('Diminuir zoom');
-  assert.equal(await evaluate('document.querySelector(".workspace-board output[aria-label=Zoom]").textContent'),'50%');
-  await drawBoardStroke('top','full surface at 50%');
-  await drawBoardStroke('bottom','full surface at 50%');
-  await click('Aumentar zoom');await click('Aumentar zoom');
-  let preservedBoardShapes=await boardShapes();
-  async function roomPanesPreserved() {
-    assert.equal(await evaluate('document.querySelector(".cm-content")===window.originalWorkspaceEditor'), true);
-    assert.equal(await evaluate('document.querySelector(".cm-content").innerText'), roomCode);
-    assert.equal(await evaluate('document.querySelector(".bottom-content").textContent'),roomConsole,'console state survives docking without starting an execution');
-    assert.equal(await evaluate('document.querySelector(".room-chat textarea").value'), chatDraft);
-    assert.equal(await evaluate('document.querySelectorAll(".chat-messages li").length'),0,'no messages invented while disconnected');
-    assert.equal(await evaluate('document.querySelectorAll(".workspace-board .board-canvas rect").length'), 1);
-    assert.deepEqual(await boardShapes(),preservedBoardShapes,'all board geometry survives docking, visibility and size changes');
-    assert.equal(await evaluate('document.querySelectorAll(".local-board").length'), 1, 'board never remounts as a duplicate');
-  }
-  await roomPanesPreserved();await checkDockedBounds('board and chat docked');
-  await click('main.cam');
-  assert.equal(await evaluate('document.querySelector(".workspace-board").hidden'), true);
-  assert.equal(await evaluate('document.querySelector(".workspace-chat").hidden'), false, 'main.cam closes only board');
-  await click('Lousa');await roomPanesPreserved();
-  await click('Fechar chat');await click('Abrir chat');await roomPanesPreserved();
-  await preset('Editor em foco');
-  assert.equal(await evaluate('document.querySelector(".workspace-board").hidden'), true);
-  assert.equal(await evaluate('document.querySelector(".workspace-chat").hidden'), true);
-  await roomPanesPreserved();
-  await preset('Personalizado');
-  assert.equal(await evaluate('document.querySelector(".workspace-board").hidden'), false);
-  assert.equal(await evaluate('document.querySelector(".workspace-chat").hidden'), false);
-  await roomPanesPreserved();
-  await setPane('Lousa',false);await setPane('Lousa',true);
-  await setPane('Chat',false);await setPane('Chat',true);await roomPanesPreserved();
-  await preset('Padrão');
-  assert.equal(await evaluate('document.querySelector(".workspace-board").hidden'), true);
-  assert.equal(await evaluate('document.querySelector(".workspace-chat").hidden'), true);
-  await preset('Sala ao vivo');
-  assert.equal(await evaluate('document.querySelector(".workspace-chat").hidden'), false, 'room preset opens chat in room mode');
-  await setPane('Lousa',true);await roomPanesPreserved();
-  for(const width of [1280,768,390]) {
-    await send('browsingContext.setViewport',{context,viewport:{width,height:900},devicePixelRatio:1});await settled();
-    await roomPanesPreserved();await checkDockedBounds(`independent panes at ${width}`);
-    assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'), true, `independent panes do not overflow the page at ${width}`);
-    const chatSize=await json(`(()=>{const pane=document.querySelector('.workspace-chat').getBoundingClientRect(),field=document.querySelector('.workspace-chat form textarea').getBoundingClientRect();return {paneWidth:pane.width,fieldWidth:field.width}})()`);
-    assert.ok(chatSize.fieldWidth>=Math.min(100,chatSize.paneWidth-30), `chat draft stays usable inside the ${width}px layout`);
-    const boardControls=await json(`(()=>{const board=document.querySelector('.workspace-board .local-board').getBoundingClientRect();return Array.from(document.querySelectorAll('.workspace-board .board-view-controls button')).map(button=>{const r=button.getBoundingClientRect();return {label:button.getAttribute('aria-label')||button.textContent.trim(),inside:r.left>=board.left-1&&r.right<=board.right+1&&r.top>=board.top-1&&r.bottom<=board.bottom+1}})})()`);
-    assert.ok(boardControls.length>0, 'board view controls are available');
-    assert.deepEqual(boardControls.filter((control:{inside:boolean})=>!control.inside), [], `board view controls remain inside the board at ${width}px`);
-    await drawBoardStroke('top',`full surface at ${width}px`);
-    await drawBoardStroke('bottom',`full surface at ${width}px`);
-    preservedBoardShapes=await boardShapes();
-    const screenshot=await send('browsingContext.captureScreenshot',{context,origin:'viewport'});
-    await writeFile(`.taste-skill/workspace-board-chat-${width}.png`,Buffer.from(screenshot.data,'base64'));
-  }
+  assert.equal(await evaluate('Boolean(document.querySelector("dialog[open]"))'), false, 'Escape cancels room entry');
+  assert.equal(await evaluate('window.previewNetwork.fetches'), requestsBeforeEntry, 'cancelled entry has no room API side effects');
+  assert.equal(await evaluate('document.querySelector(".run-button").disabled'), true, 'room execution requires participation');
   assert.equal(await evaluate('document.querySelectorAll(".cm-editor").length'), 1);
   assert.deepEqual(await json(`window.workspaceMotion.filter(event=>!event.target.split(' ').includes('learn-rail'))`), [], 'no independent CSS geometry transitions on reload, panes or dividers');
   assert.ok(await evaluate('window.previewNetwork.fetches>0'),'catalog and selection use the HTTP client');
   assert.equal(await evaluate('window.previewNetwork.unexpectedFetches'),0,'layout proof only uses the expected API routes');
   assert.equal(await evaluate('window.previewNetwork.sockets'), 0, 'opening room tools without submitting entry must not start collaboration');
   assert.equal(await evaluate(`performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname.startsWith('/api/')).length`), 0);
-  console.log(`PASS workspace layout: coordinated motion (${reducedMotion ? 'reduced' : 'animated'}), stable rail/editor, presets/resizing/docking, API challenge GET client/ordering/loading/empty/retry/404/stale responses via browser-only fixtures, local profile/photo/edit/focus/Escape/backdrop, empty statistics, real room-entry cancellation, offline chat draft/board docking, preserved content, responsive 1280/1100/820/768/390, no other HTTP/application WebSocket.`);
+  console.log(`PASS workspace layout: coordinated motion (${reducedMotion ? 'reduced' : 'animated'}), stable rail/editor, presets/resizing/docking, API challenge GET client/ordering/loading/empty/retry/404/stale responses via browser-only fixtures, local profile/photo/edit/focus/Escape/backdrop, private statistics, room-entry cancellation, preserved content, responsive 1280/1100/820/768/390, no other HTTP/application WebSocket.`);
   await send('session.end', {});
 } finally {
   socket?.close(); browser.kill(); await browser.exited;

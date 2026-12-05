@@ -12,7 +12,6 @@ import (
 	"github.com/ppp16bit/descompila/backend/internal/challenges"
 	"github.com/ppp16bit/descompila/backend/internal/database"
 	"github.com/ppp16bit/descompila/backend/internal/httpapi"
-	"github.com/ppp16bit/descompila/backend/internal/programs"
 )
 
 func TestChallengesRealHTTPFlow(t *testing.T) {
@@ -23,7 +22,7 @@ func TestChallengesRealHTTPFlow(t *testing.T) {
 	defer db.Close()
 	catalog := challenges.NewSQLite(db)
 	exercise := createHTTPChallenge(t, catalog, "Fluxo real")
-	server := httptest.NewServer(httpapi.NewHandler(programs.NewSQLite(db), catalog))
+	server := httptest.NewServer(httpapi.NewHandler(catalog))
 	defer server.Close()
 
 	request := func(method, path string, body any, status int) []byte {

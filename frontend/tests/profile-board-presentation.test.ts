@@ -38,7 +38,7 @@ test('foto aceita os formatos locais previstos até o limite exato de 2 MiB',()=
  for(const type of ['image/svg+xml','application/pdf','text/plain',''])expect(photoIssue({type,size:1})).toContain('PNG, JPG ou WebP');
 });
 test('participantes são nomes do servidor; papel visual só é atribuído à participação local',()=>{
- const session={getSnapshot:()=>({membership:{participantId:'local',accessCode:'CODE'},role:'aluno',creator:true,room:{participants:[{participantId:'local',name:'Ana',color:'#123456',connected:true},{participantId:'remote',name:'Pedro',color:'#654321',connected:true}]},connection:'Conectado'})} as unknown as RoomSession;
- const html=renderToStaticMarkup(createElement(RoomHeader,{session,profile:{name:'Outro nome local',role:'professor'}}));
- expect(html).toContain('Ana');expect(html).toContain('Ir para o cursor de Pedro');expect(html).toContain('>Pedro</button>');expect(html).toContain('Professor');expect(html).not.toContain('class="avatar"');expect(html).not.toContain('#123456');expect(html).not.toContain('#654321');expect(html).not.toContain('Outro nome local');
+ const session={getSnapshot:()=>({membership:{participantId:'local',accessCode:'CODE'},role:'professor',creator:true,room:{participants:[{participantId:'local',name:'Ana',color:'#123456',connected:true},{participantId:'remote',name:'Pedro',color:'#654321',connected:true}]},connection:'Conectado'})} as unknown as RoomSession;
+ const html=renderToStaticMarkup(createElement(RoomHeader,{session}));
+ expect(html).toContain('Ana');expect(html).toContain('Ir para o cursor de Pedro');expect(html).toContain('>Pedro</button>');expect(html).toContain('Professor');expect(html).not.toContain('class="avatar"');expect(html).not.toContain('#123456');expect(html).not.toContain('#654321');
 });

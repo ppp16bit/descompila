@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import type { TestCase } from '../../challenges/api';
+import { outputLines } from '../../challenges/walkthrough/model';
 import { AlgorithmScenes } from './algorithms';
 import { Fundamentals } from './fundamentals';
 import { LogicScenes } from './logic';
@@ -54,7 +55,7 @@ export function ChallengeScene({ number, example, step }: { number: number; exam
   if (stages.length === 0) return null;
   const current = Math.max(0, Math.min(step, stages.length - 1));
   const final = current === stages.length - 1;
-  const output = example.expectedOutput.replace(/\n$/, '').split('\n').filter(line => line.length > 0);
+  const output = outputLines(example).filter(line => line.length > 0);
   const data = { lesson: number, inputs: example.inputs, output, step: current, final };
   const Illustration = number <= 10 ? Fundamentals : number <= 20 ? LogicScenes : AlgorithmScenes;
 

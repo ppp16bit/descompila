@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:net';
+import { readRoomSource } from './room-server-source';
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const temporary = await mkdtemp(join(tmpdir(), 'caminho-room-workspace-'));
@@ -104,9 +105,9 @@ try {
   const code = await evaluate('document.querySelector(".room-code").textContent');
   await until(() => evaluate('document.querySelector(".room-connection-dot[role=status]")?.getAttribute("aria-label")==="Conectado"'), 'creator connected');
   assert.notEqual(code, 'CAM-24', 'room code comes from the backend');
-  const observerResponse = await fetch(api + '/api/rooms/join', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: 'Verificação HTTP', accessCode: code})});
+  const observerResponse = await fetch(api + '/api/rooms/join', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: 'Verificação Yjs', accessCode: code})});
   assert.equal(observerResponse.status, 200); const observer = await observerResponse.json(); memberships.push(observer);
-  async function acceptedSource() {const response = await fetch(`${api}/api/rooms/${observer.roomId}`, {headers: {Authorization: `Bearer ${observer.resumeToken}`}}); assert.equal(response.status, 200); return (await response.json()).source;}
+  const acceptedSource = () => readRoomSource(api, observer);
   const b = await openWorkspace(userB.userContext);
   await click('Sala'); await click('Entrar com um código'); await field('Seu nome', 'Ana'); await field('Código da sala', code); await click('Entrar');
   await until(() => evaluate('document.querySelector(".room-connection-dot[role=status]")?.getAttribute("aria-label")==="Conectado"'), 'second participant connected');
@@ -223,8 +224,7 @@ try {
   assert.equal(await evaluate('document.querySelector(".execution-flow-snapshot-content pre").textContent'), program, 'snapshot remains the executed code');
   console.log('PASS shared inputs, common execution, immutable snapshot and stale-result notice');
 
-  // The chat remains local: exercise real keyboard submission without fabricating
-  // remote messages or calling a chat endpoint that does not exist.
+  // Exercise keyboard submission and real delivery to the other participant.
   await click('Abrir chat');
   assert.equal(await evaluate('document.querySelector(".room-chat .ws-empty").textContent'), 'Nenhuma mensagem.');
   await evaluate(`(()=>{const el=document.querySelector('textarea[aria-label="Mensagem"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'Mensagem nesta aba');el.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
@@ -234,14 +234,14 @@ try {
   await send('input.performActions', {context, actions: [{type: 'key', id: 'chat-key', actions: [{type: 'keyDown', value: '\uE008'}, {type: 'keyDown', value: '\uE007'}, {type: 'keyUp', value: '\uE007'}, {type: 'keyUp', value: '\uE008'}]}]});
   assert.equal(await evaluate('document.querySelector("textarea[aria-label=Mensagem]").value'), 'Mensagem nesta aba\n', 'Shift+Enter adds a line break');
   await send('input.performActions', {context, actions: [{type: 'key', id: 'chat-key', actions: [{type: 'keyDown', value: '\uE007'}, {type: 'keyUp', value: '\uE007'}]}]});
-  await until(() => evaluate('document.querySelector(".chat-messages").textContent.includes("Mensagem nesta aba")'), 'Enter submits local chat');
+  await until(() => evaluate('document.querySelector(".chat-messages").textContent.includes("Mensagem nesta aba")'), 'Enter submits the message');
   await click('Fechar chat'); await click('Abrir chat');
-  assert((await evaluate('document.querySelector(".chat-messages").textContent')).includes('Mensagem nesta aba'), 'local messages survive closing');
+  assert((await evaluate('document.querySelector(".chat-messages").textContent')).includes('Mensagem nesta aba'), 'sent messages survive closing');
   await click('Fechar chat');
   context = a; await click('Abrir chat');
-  assert.equal(await evaluate('document.querySelector(".chat-messages").children.length'), 0, 'local chat is not presented as synchronized');
+  await until(() => evaluate('document.querySelector(".chat-messages").textContent.includes("Mensagem nesta aba")'), 'message reaches the other participant');
   await click('Fechar chat'); context = b;
-  console.log('PASS local chat empty state, draft preservation, Shift+Enter, Enter and message preservation');
+  console.log('PASS shared chat empty state, draft preservation, Shift+Enter, Enter and remote delivery');
 
   // Force a genuine WebSocket disconnection, edit offline and resume the same replica.
   await evaluate('window.roomTestSockets.at(-1).close(4001,"teste de reconexão");true');
@@ -257,7 +257,7 @@ try {
   for (const width of [1280, 768, 390]) {
     await send('browsingContext.setViewport', {context, viewport: {width, height: 900}, devicePixelRatio: 1});
     await until(() => evaluate('document.documentElement.scrollWidth<=innerWidth'), 'no horizontal page overflow at ' + width);
-    if (!await evaluate('document.querySelector("aside[aria-label=\\"Sala\\"]")?.classList.contains("is-open")')) await click('Alternar painel lateral');
+    if (!await evaluate('document.querySelector("aside[aria-label=\\"Sala\\"]")?.classList.contains("is-open")')) await click('Alternar informações da sala', '.learn-editor-bar');
     await screenshot(String(width));
     await until(() => evaluate(`(() => {
       const list = document.querySelector('.room-sidebar-participants');

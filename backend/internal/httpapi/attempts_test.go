@@ -18,7 +18,6 @@ import (
 	"github.com/ppp16bit/descompila/backend/internal/execution"
 	"github.com/ppp16bit/descompila/backend/internal/httpapi"
 	"github.com/ppp16bit/descompila/backend/internal/identity"
-	"github.com/ppp16bit/descompila/backend/internal/programs"
 )
 
 type savedAttempt struct {
@@ -53,18 +52,8 @@ type savedAttempt struct {
 			Code string `json:"code"`
 		} `json:"error"`
 	} `json:"results"`
-	PassedCount int          `json:"passedCount"`
-	TotalCount  int          `json:"totalCount"`
-	Review      *savedReview `json:"review"`
-}
-
-type savedReview struct {
-	AttemptID    string `json:"attemptId"`
-	ReviewerName string `json:"reviewerName"`
-	Comment      string `json:"comment"`
-	Verdict      string `json:"verdict"`
-	CreatedAt    string `json:"createdAt"`
-	UpdatedAt    string `json:"updatedAt"`
+	PassedCount int `json:"passedCount"`
+	TotalCount  int `json:"totalCount"`
 }
 
 func TestHiddenChallengeCasesStayOnTheServer(t *testing.T) {
@@ -120,7 +109,7 @@ func newAttemptsHandler(t *testing.T, path string) (http.Handler, *database.SQLi
 
 func attemptHandlerWithIdentity(db *database.SQLite, catalog challenges.Store, store attempts.Store) http.Handler {
 	accounts := identity.NewService(identity.NewSQLite(db))
-	return httpapi.NewHandlerWithIdentity(programs.NewSQLite(db), catalog, store, accounts, httpapi.IdentityOptions{}, execution.NewBudget(execution.MaxConcurrentRuns))
+	return httpapi.NewHandlerWithIdentity(catalog, store, accounts, httpapi.IdentityOptions{}, execution.NewBudget(execution.MaxConcurrentRuns))
 }
 
 func attemptTestSession(t *testing.T, db *database.SQLite) (identity.User, *http.Cookie) {
@@ -272,7 +261,7 @@ func TestAttemptsHTTPRealFlowAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	restartedHandler, restartedDB, restartedChallenges := newAttemptsHandler(t, path)
+	restartedHandler, restartedDB, _ := newAttemptsHandler(t, path)
 	defer restartedDB.Close()
 	restartedHandler = withAttemptSession(restartedHandler, cookie)
 	restarted := httptest.NewServer(restartedHandler)
@@ -288,9 +277,14 @@ func TestAttemptsHTTPRealFlowAndRestart(t *testing.T) {
 		t.Fatalf("status=%d persisted=%+v created=%+v", get.StatusCode, persisted, created)
 	}
 
-	updated := challenges.Values{Title: "Alterado", Description: "Outro", InitialSource: "", TestCases: []challenges.TestCase{{ExpectedOutput: "novo\n"}}}
-	if _, err := restartedChallenges.Update(t.Context(), challenge.ID, updated); err != nil {
-		t.Fatal(err)
+	for _, query := range []string{
+		`UPDATE challenges SET title = 'Alterado' WHERE id = ?`,
+		`DELETE FROM challenge_test_cases WHERE challenge_id = ? AND position > 0`,
+		`UPDATE challenge_test_cases SET inputs_json = '[]', expected_output = 'novo' WHERE challenge_id = ?`,
+	} {
+		if _, err := restartedDB.SQL().ExecContext(t.Context(), query, challenge.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 	get, err = http.Get(restarted.URL + "/api/attempts/" + created.ID)
 	if err != nil {
@@ -335,7 +329,7 @@ func TestAttemptsHTTPArchivedMissingAndValidation(t *testing.T) {
 	_, cookie := attemptTestSession(t, db)
 	handler = withAttemptSession(handler, cookie)
 	challenge := createEvaluationChallenge(t, challengeStore)
-	if _, err := challengeStore.SetStatus(t.Context(), challenge.ID, challenges.StatusArchived); err != nil {
+	if _, err := db.SQL().ExecContext(t.Context(), "UPDATE challenges SET status = 'archived' WHERE id = ?", challenge.ID); err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {
@@ -386,14 +380,6 @@ func (s *failingAttemptStore) GetForAuthor(_ context.Context, id, _ string) (att
 func (*failingAttemptStore) ListForAuthor(context.Context, string, string, int, int) ([]attempts.Summary, error) {
 	return nil, errors.New("unused")
 }
-func (*failingAttemptStore) InterruptRunning(context.Context, string) (int, error) { return 0, nil }
-func (*failingAttemptStore) PutReviewForAuthor(context.Context, string, attempts.ReviewValues) (attempts.Review, bool, error) {
-	return attempts.Review{}, false, errors.New("SQL /private/path secret")
-}
-func (*failingAttemptStore) GetReviewForAuthor(context.Context, string, string) (attempts.Review, error) {
-	return attempts.Review{}, errors.New("SQL /private/path secret")
-}
-
 func TestAttemptPersistenceFailureKeepsIDAndHidesInternalDetails(t *testing.T) {
 	db, err := database.OpenSQLite(t.Context(), filepath.Join(t.TempDir(), "caminho.db"))
 	if err != nil {
@@ -403,7 +389,7 @@ func TestAttemptPersistenceFailureKeepsIDAndHidesInternalDetails(t *testing.T) {
 	challengeStore := challenges.NewSQLite(db)
 	challenge := createEvaluationChallenge(t, challengeStore)
 	store := &failingAttemptStore{challenge: challenge}
-	handler := httpapi.NewHandlerWithAttempts(programs.NewSQLite(db), challengeStore, store)
+	handler := httpapi.NewHandlerWithAttempts(challengeStore, store)
 	response := serve(t, handler, http.MethodPost, "/api/challenges/"+challenge.ID+"/attempts", `{"source":"escreva 0"}`)
 	if response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), `"attemptId":"kept-id"`) || strings.Contains(response.Body.String(), "SQL") || strings.Contains(response.Body.String(), "/private") {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())

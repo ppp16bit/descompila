@@ -5,6 +5,10 @@ import (
 	"testing"
 )
 
+func Lex(source string) ([]Token, []Diagnostic) {
+	return NewLexer(source).ScanTokens()
+}
+
 func TestLexerRecognizesReservedWords(t *testing.T) {
 	source := "var numero texto logico verdadeiro falso se senao para em enquanto repita pare leia escreva e ou nao fim Var"
 	tokens, diagnostics := Lex(source)

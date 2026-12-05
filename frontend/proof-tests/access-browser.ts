@@ -543,11 +543,33 @@ try {
   await viewport(1280, 900);
   await clickText('Ver passo a passo');
   await hasText('.execution-trace-step', 'Início da execução', 'step comes from the interpreter');
-  await clickText('Próximo');
+  const traceRequests = () => evaluate('window.editorRequests.filter(([path]) => path === "/api/execute").length');
+  const beforeTrace = await traceRequests();
+  const originalSelection = await evaluate(`(() => {
+    const editor = document.querySelector('.cm-content');
+    editor.focus();
+    const token = editor.querySelector('.cm-line > span').firstChild;
+    const selection = getSelection();
+    selection.setBaseAndExtent(token, 1, token, 3);
+    return JSON.stringify([selection.anchorNode?.textContent, selection.anchorOffset,
+      selection.focusNode?.textContent, selection.focusOffset]);
+  })()`);
+  await evaluate(`Array.from(document.querySelectorAll('.execution-trace .walkthrough-controls button'))
+    .find(button => button.textContent === 'Próximo').click(); true`);
   await hasText('.execution-trace-progress', 'Passo 2 de', 'step controls advance real events');
   await hasText('.execution-trace-source code', 'escreva "Início"', 'the trace shows the executed line');
+  await hasText('.cm-execution-line', 'escreva "Início"', 'the source line is marked without using Ir para a linha');
+  await hasText('.execution-trace-output', 'Início', 'the current step includes its emitted output');
+  assert.equal(await evaluate(`(() => {
+    const selection = getSelection();
+    return JSON.stringify([selection.anchorNode?.textContent, selection.anchorOffset,
+      selection.focusNode?.textContent, selection.focusOffset]);
+  })()`), originalSelection, 'stepping preserves the editor selection');
+  assert.equal(await evaluate('document.activeElement === document.querySelector(".cm-content")'), true);
   await clickText('Anterior');
   await hasText('.execution-trace-progress', 'Passo 1 de', 'step controls go back');
+  assert.equal(await evaluate('Boolean(document.querySelector(".execution-trace-output"))'), false);
+  assert.equal(await traceRequests(), beforeTrace, 'navigating recorded steps never re-executes the source');
   await evaluate(`(() => {
     const select = document.querySelector('.execution-trace-select select');
     select.value = '1';
@@ -558,7 +580,7 @@ try {
   await viewport(390, 844);
   await settledLayout();
   const traceBounds = await boundsOf('.execution-trace');
-  const traceNavBounds = await boundsOf('.execution-trace-direction');
+  const traceNavBounds = await boundsOf('.execution-trace .walkthrough-controls');
   assert.ok(traceNavBounds.width > 0 && traceNavBounds.left >= traceBounds.left - 1 &&
     traceNavBounds.right <= traceBounds.right + 1, 'step controls fit in the phone-width panel');
   const tabsBounds = await boundsOf('.bottom-tabs');
@@ -570,6 +592,10 @@ try {
   await clickText('Ir para a linha 1');
   await until(() => evaluate('document.activeElement===document.querySelector(".cm-content")'), 'step locates the line in the editor');
   await writeCode('escreva desconhecido');
+  await hasText('.execution-trace .execution-stale', 'versão executada', 'editing preserves the prior trace');
+  await hasText('.execution-trace-source code', 'escreva "Início"', 'the previous source line remains visible');
+  assert.equal(await evaluate('Boolean(document.querySelector(".cm-execution-line"))'), false);
+  assert.equal(await evaluate('Boolean(document.querySelector(".execution-trace .execution-locate"))'), false);
   await clickText('Executar');
   await click('button[aria-label="Abrir diagnóstico de execução"]');
   await waitFor('.learn-diagnostics section');
@@ -601,6 +627,10 @@ escolha valores[1]:
       return true;
     })()`);
     await hasText('.execution-trace-explanation p', message, title);
+    if (title === 'Consulta de posição') {
+      await waitFor('.execution-trace-board svg[aria-label="4"]');
+      await hasText('.execution-trace-board', 'valores[1]', 'the diagram shows the value read from the collection');
+    }
   }
 
   const challengeSource = 'var x: numero\nvar y: numero\nleia x\nleia y\nescreva x * y';
@@ -667,6 +697,67 @@ escolha valores[1]:
       'the example fits the statement panel');
   }
   assert.equal(await evaluate('Array.from(document.querySelectorAll(".cm-content .cm-line"),line=>line.textContent).join("\\n")'), challengeSource);
+  await clickText('Abrir console', lookup('.learn-stage-footer'));
+  await click('button[data-tab="Passo a passo"]');
+  const guide = lookup('.challenge-step-panel');
+  const guideControls = lookup('.walkthrough-controls');
+  const guideProgress = '.walkthrough-progress';
+  const executions = () => evaluate('window.editorRequests.filter(([path]) => path === "/api/execute").length');
+  const beforeGuide = await executions();
+  await hasText(guideProgress, 'Etapa 1 de 4', 'guide starts when the challenge is opened');
+  assert.equal(await evaluate(lookup('.walkthrough-example select') + '.value'), '1',
+    'walkthrough uses the public example selected in the statement');
+  await waitFor('.walkthrough-board svg[role="img"]', 'intermediate values have accessible SVG diagrams');
+  await clickText('Próxima', guideControls);
+  await hasText('.walkthrough-stage h3', 'Preencha a primeira fileira', 'heading follows the intermediate state');
+  await clickText('Anterior', guideControls);
+  await hasText(guideProgress, 'Etapa 1 de 4', 'back restores the initial state');
+  await clickText('Reproduzir', guideControls);
+  await clickText('Pausar', guideControls);
+  await Bun.sleep(900);
+  await hasText(guideProgress, 'Etapa 1 de 4', 'a paused step stays on screen');
+  await clickText('Próxima', guideControls);
+  await clickText('Retomar', guideControls);
+  await click('button[data-tab="Console"]');
+  await Bun.sleep(900);
+  await click('button[data-tab="Passo a passo"]');
+  await hasText(guideProgress, 'Etapa 2 de 4', 'switching tabs pauses and preserves the current step');
+  await clickText('Retomar', guideControls);
+  await hasText(guideProgress, 'Etapa 4 de 4', 'resuming plays to the last step');
+  await hasText('.walkthrough-board', '6', 'the final state matches the selected public output');
+  await Bun.sleep(900);
+  await hasText(guideProgress, 'Etapa 4 de 4', 'the final state remains visible');
+  await clickText('Reiniciar', guideControls);
+  await clickText('Reproduzir', guideControls);
+  await evaluate(`(() => {
+    const select = document.querySelector('.walkthrough-example select');
+    select.value = '0';
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+    return true;
+  })()`);
+  await Bun.sleep(900);
+  await hasText(guideProgress, 'Etapa 1 de 4', 'switching public examples resets the guide and cancels playback');
+  assert.deepEqual(JSON.parse(await exampleInputs()), ['4', '3'], 'the statement follows the example selected in the guide');
+  await clickText('Próxima', guideControls);
+  await clickText('Retomar', guideControls);
+  await click('button[aria-label="Recolher console"]');
+  await Bun.sleep(900);
+  await clickText('Abrir console', lookup('.learn-stage-footer'));
+  await hasText(guideProgress, 'Etapa 2 de 4', 'collapsing the console pauses and preserves the selected step');
+  for (const width of [390, 768, 1280]) {
+    await viewport(width, 900);
+    await until(() => evaluate('innerWidth === ' + width), 'walkthrough viewport resized');
+    await settledLayout();
+    assert.ok(await evaluate(lookup('.walkthrough-board') + '.scrollWidth <= ' + lookup('.walkthrough-board') + '.clientWidth + 1'),
+      'the walkthrough diagram fits the console');
+  }
+  assert.equal(await executions(), beforeGuide, 'the walkthrough uses public data without executing the source');
+  await clickText('Minha execução', guide);
+  await hasText('.bottom-content .execution-muted', 'Execute um programa', 'the actual run remains a separate view');
+  await clickText('Raciocínio guiado', guide);
+  await hasText(guideProgress, 'Etapa 2 de 4', 'switching modes also preserves the educational step');
+  await click('button[aria-label="Recolher console"]');
+
   await settledLayout();
   const statement = await boundsOf('.learn-context');
   async function assertStatementBesideResults() {
@@ -692,13 +783,40 @@ escolha valores[1]:
   await clickText('Adicionar teste personalizado', lookup('.bottom-content'));
   const customCase = '.bottom-content .custom-test';
   await clickText('Adicionar entrada', lookup(customCase));
-  await clickText('Adicionar entrada', lookup(customCase));
-  await field(customCase + ' label:nth-of-type(1) textarea', '9');
-  await field(customCase + ' label:nth-of-type(2) textarea', '4');
-  await field(customCase + ' label:nth-of-type(3) textarea', '36');
-  await clickText('Adicionar teste', lookup(customCase));
+  const inputRow = customCase + ' .test-input-row';
+  assert.equal(await evaluate('document.activeElement === ' + lookup(inputRow + ' textarea')), true, 'adding a value focuses its field');
+  await field(inputRow + ':nth-of-type(1) textarea', '9');
+  await field(customCase + ' .test-expected-output textarea', '36');
+  await clickText('Salvar teste', lookup(customCase));
   await clickText('Executar');
-  await hasText('.results-preview', '3 de 3 casos aprovados', 'custom inputs are optional and run alongside the published cases');
+  await hasText('.results-preview', '2 de 3 casos aprovados', 'a test with one missing input fails by itself');
+  await hasText('.case-row:nth-child(3)', 'Faltou a entrada 2 neste caso', 'the case reports the missing read');
+
+  await click('button[data-tab="Testes"]');
+  await click('.bottom-content button[aria-label="Editar caso 3"]');
+  assert.equal(await evaluate(lookup(inputRow + ' textarea') + '.value'), '9');
+  await clickText('Adicionar entrada', lookup(customCase));
+  await clickText('Adicionar entrada', lookup(customCase));
+  await field(inputRow + ':nth-of-type(2) textarea', '99');
+  await field(inputRow + ':nth-of-type(3) textarea', '4');
+  await click(customCase + ' button[aria-label="Remover entrada 2"]');
+  await clickText('Salvar teste', lookup(customCase));
+  await clickText('Executar');
+  await hasText('.results-preview', '3 de 3 casos aprovados', 'two values in one case are consumed in their displayed order');
+
+  await click('button[data-tab="Passo a passo"]');
+  await hasText('.execution-trace-progress', 'Caso 1 · Passo', 'opening the trace tab replays the first available case');
+  await click('button[data-tab="Resultado"]');
+  await click('.case-row:nth-child(3) > button');
+  await click('button[aria-label="Ver passo a passo do caso 3"]');
+  await hasText('.execution-trace-progress', 'Caso 3 · Passo', 'a passed custom case offers its own trace');
+  await evaluate(`(() => {
+    const select = document.querySelector('.execution-trace-select select');
+    select.value = Array.from(select.options).filter(option => option.textContent.endsWith('Entrada recebida'))[1].value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  await hasText('.execution-trace-explanation p', 'y recebeu 4', 'the trace uses the edited second input');
   const attemptsPath = '/api/challenges/' + fixture.id + '/attempts';
   const readHistory = async () => JSON.parse(await evaluate(
     'fetch(' + JSON.stringify(attemptsPath) + ').then(async response=>JSON.stringify({status:response.status,...await response.json()}))',
@@ -716,6 +834,26 @@ escolha valores[1]:
   const attemptPath = '/api/attempts/' + attemptPage.items[0].id;
   assert.equal((await fetch(target + attemptsPath)).status, 401, 'a guest cannot list saved attempts');
   assert.equal((await fetch(target + attemptPath)).status, 401, 'a guest cannot query a saved attempt');
+  const additionSource = [
+    'var largura: numero', 'var altura: numero', 'leia largura', 'leia altura',
+    'var quadrados = 0', 'var fileira = 0', 'enquanto fileira < altura:',
+    '    quadrados = quadrados + largura', '    fileira = fileira + 1', 'escreva quadrados',
+  ].join('\n');
+  await writeCode(additionSource);
+  await clickText('Executar');
+  await hasText('.results-preview', '3 de 3 casos aprovados', 'repeated addition passes the same cases as multiplication');
+  await click('button[data-tab="Passo a passo"]');
+  await hasText('.execution-trace-progress', 'Caso 1 · Passo', 'the new program has its own trace');
+  await hasText('.execution-trace-select select', 'Condição da repetição', 'the second solution records its loop');
+  await evaluate(`(() => {
+    const select = document.querySelector('.execution-trace-select select');
+    select.value = select.options[select.options.length - 1].value;
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+    return true;
+  })()`);
+  assert.equal(await evaluate(lookup('.execution-trace-output pre') + '.textContent'), '12\n');
+  await hasText('.execution-trace-board', 'quadrados', 'the SVG uses the names in the second solution');
+  await writeCode(challengeSource);
   await openProfile('profile after submission');
   await hasText('.profile-progress-value strong', '1', 'profile reads genuine solved progress');
   const displayName = 'Prof. Ana';
@@ -791,7 +929,7 @@ escolha valores[1]:
   await waitFor('.workspace-board:not([hidden]) .local-board');
   const editorToolbar = '.learn-editor-bar';
   const boardToolbar = '.workspace-board .board-tools';
-  const roomSidebarToggle = editorToolbar + ' [aria-label="Alternar painel lateral"]';
+  const roomSidebarToggle = editorToolbar + ' [aria-label="Alternar informações da sala"]';
   const boardDivider = '[data-layout-divider="board-width"]';
   async function assertToolbarRow(selector: string, label: string) {
     const buttons = JSON.parse(await evaluate(`JSON.stringify(Array.from(${lookup(selector)}.querySelectorAll('button')).filter(button => button.getClientRects().length).map(button => {
@@ -867,28 +1005,9 @@ escolha valores[1]:
   await key('\uE00C'); // Escape
 
   const visitor = context;
-  await navigate('/workspace?experience=integrated&visual=chat');
-  await waitFor('.ws-sidebar');
   await assertNoRoomTools();
-  await navigate('/workspace?experience=integrated&visual=board');
-  await waitFor('.ws-sidebar');
-  await assertNoRoomTools();
-  await click('.ws-sidebar button[aria-label="Sala"]');
-  await field('dialog .room-form input[autocomplete=nickname]', 'Lia no editor integrado');
-  await field('dialog .room-form input[placeholder="Código de acesso"]', accessCode);
-  await click('dialog .room-form button.room-primary');
-  await waitFor('.room-connection-dot[aria-label="Conectado"]');
-  await clickText('Lousa');
-  await waitFor('.local-board:not([hidden])');
-  await click('.ws-sidebar a[title="Editor"]');
-  await assertNoRoomTools();
-  await click('.ws-sidebar button[aria-label="Sala"]');
-  await click('summary[aria-label="Menu da sala"]');
-  await clickText('Sair da sala');
-  await until(() => evaluate('!document.querySelector(".live-room-header")'), 'left the integrated room');
-  await assertNoRoomTools();
-  await navigate('/workspace');
   await click('.learn-rail nav button[aria-label="Sala"]');
+  await assertNoRoomTools();
   await click('.room-entry-actions .secondary-button');
   await field('dialog .room-form input[autocomplete=nickname]', 'Lia convidada');
   await field('dialog .room-form input[placeholder="Código de acesso"]', accessCode);

@@ -102,7 +102,6 @@ func (m *Manager) endRoomLocked(r *room, at time.Time) {
 	m.releaseRoomAttachments(r)
 	closeVoiceCall(r)
 	notifyMessagesLocked(r)
-	r.lastSource, _ = r.doc.Source()
 	r.record.State, r.record.Reason, r.record.ClosedAt = "closed", "owner_closed", &at
 	cancelExecution(r, "owner_closed")
 	r.doc.Close()

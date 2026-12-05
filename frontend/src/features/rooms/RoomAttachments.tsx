@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { RoomError, roomMemberFetch, type Membership, type RoomAttachment, type RoomState } from '../../room-client';
+import { RoomError, roomMemberFetch, type Membership, type RoomAttachment, type RoomAttachmentCapacity, type RoomState } from '../../room-client';
 import { Icon } from '../../components/ui/Icon';
 import { AttachmentCard } from '../attachments/AttachmentCard';
-import { attachmentIssue, attachmentTypes, attachmentURL, maxAttachmentFileBytes, maxAttachments, type AttachmentKind } from '../attachments/model';
+import { attachmentIssue, attachmentTypes, attachmentURL, type AttachmentKind } from '../attachments/model';
 import { ChallengeDialog } from '../challenges/ChallengeDialog';
 import './room-attachments.css';
 
@@ -35,9 +35,9 @@ function fileCount(count: number) {
 
 export function RoomAttachments({ membership, room }: { membership: Membership; room: RoomState | null }) {
   const items = room?.attachments ?? noAttachments;
-  const capacity = room?.attachmentCapacity;
   const sharingAvailable = room?.attachments !== undefined;
-  const sharingStatus = room ? 'Atualize a API em execução para compartilhar anexos.' : 'Carregando anexos da sala…';
+  const capacity = sharingAvailable ? room.attachmentCapacity : undefined;
+  const sharingStatus = room ? 'Os dados de anexos da sala estão indisponíveis.' : 'Carregando anexos da sala…';
   const [category, setCategory] = useState<AttachmentKind>('image');
   const [open, setOpen] = useState(false);
   const [url, setURL] = useState('');
@@ -53,9 +53,7 @@ export function RoomAttachments({ membership, room }: { membership: Membership; 
     link: items.filter(item => item.kind === 'link'),
   };
   const recent = items.slice().reverse();
-  const remainingAttachments = capacity?.remainingAttachments ?? Math.max(0, maxAttachments - items.length);
-  const maxFileBytes = capacity?.maxFileBytes ?? maxAttachmentFileBytes;
-  const roomFull = remainingAttachments === 0 || capacity?.remainingBytes === 0;
+  const roomFull = capacity?.remainingAttachments === 0 || capacity?.remainingBytes === 0;
 
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
@@ -92,7 +90,7 @@ export function RoomAttachments({ membership, room }: { membership: Membership; 
     });
   }
 
-  function selectionIssue(files: File[]) {
+  function selectionIssue(files: File[], { remainingAttachments, remainingBytes, maxFileBytes }: RoomAttachmentCapacity) {
     if (files.length > remainingAttachments) {
       return remainingAttachments === 0 ? 'A sala atingiu o limite de anexos.' :
         `A sala tem espaço para mais ${fileCount(remainingAttachments)}.`;
@@ -102,16 +100,16 @@ export function RoomAttachments({ membership, room }: { membership: Membership; 
       if (issue) return `Revise o arquivo “${file.name}”. ${issue}`;
     }
     const bytes = files.reduce((size, file) => size + file.size, 0);
-    if (capacity && bytes > capacity.remainingBytes) {
+    if (bytes > remainingBytes) {
       return 'Os arquivos selecionados excedem o espaço restante na sala.';
     }
     return null;
   }
 
   function stageFiles(files: File[]) {
-    if (!sharingAvailable || !files.length || pending.current) return;
+    if (!capacity || !files.length || pending.current) return;
     setCompleted('');
-    const issue = selectionIssue([...queue.map(entry => entry.file), ...files]);
+    const issue = selectionIssue([...queue.map(entry => entry.file), ...files], capacity);
     setError(issue ?? '');
     if (issue) return;
     const additions = files.map(file => ({ id: newAttachmentID(), file }));
@@ -119,8 +117,8 @@ export function RoomAttachments({ membership, room }: { membership: Membership; 
   }
 
   function sendFiles() {
-    if (!sharingAvailable || !queue.length || pending.current) return;
-    const issue = selectionIssue(queue.map(entry => entry.file));
+    if (!capacity || !queue.length || pending.current) return;
+    const issue = selectionIssue(queue.map(entry => entry.file), capacity);
     if (issue) {
       setError(issue);
       return;
@@ -148,7 +146,7 @@ export function RoomAttachments({ membership, room }: { membership: Membership; 
   }
 
   function addLink() {
-    if (!sharingAvailable) return;
+    if (!capacity) return;
     const link = attachmentURL(url);
     if (!link) {
       setError('Informe um link começando com https:// ou http://.');
@@ -244,7 +242,7 @@ export function RoomAttachments({ membership, room }: { membership: Membership; 
             event.currentTarget.value = '';
             stageFiles(files);
           }}/>
-        {!sharingAvailable ? <p className="room-attachment-status" role="status">{sharingStatus}</p> :
+        {!capacity ? <p className="room-attachment-status" role="status">{sharingStatus}</p> :
           category === 'link' ? <form className="room-link-form" onSubmit={event => { event.preventDefault(); addLink(); }}>
           <label>Link<input type="url" value={url} placeholder="https://" required disabled={!!operation} onChange={event => setURL(event.target.value)}/></label>
           <button type="submit" className="primary-button" aria-label="Adicionar link" title="Adicionar link" disabled={!!operation}><Icon name="link"/></button>
@@ -254,7 +252,7 @@ export function RoomAttachments({ membership, room }: { membership: Membership; 
             <Icon name="file"/> {queue.length ? 'Adicionar mais arquivos' : 'Selecionar imagens e PDFs'}
           </button>
           <p className="room-attachment-capacity">{roomFull ? 'A sala atingiu o limite de anexos.' :
-            `Até ${fileCount(remainingAttachments)} · ${maxFileBytes / (1024 * 1024)} MB por arquivo`}</p>
+            `Até ${fileCount(capacity.remainingAttachments)} · ${capacity.maxFileBytes / (1024 * 1024)} MB por arquivo`}</p>
           {queue.length > 0 && <>
             <ul className="room-attachment-queue" aria-label="Arquivos selecionados">
               {queue.map(({ id, file }) => <li key={id}>

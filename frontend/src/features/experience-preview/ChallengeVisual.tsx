@@ -1,55 +1,13 @@
-import { memo, useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { memo, useId, useState } from 'react';
+import { useStepPlayback } from './visualizations/useStepPlayback';
 import type { ExampleExplanation, TestCase } from '../challenges/api';
 import { PreviewIcon } from './PreviewIcon';
 import { ChallengeScene, challengeSceneStages } from './visualizations/ChallengeScene';
 import './challenge-visual.css';
 
-const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
-const stepDuration = 800;
-
-function subscribeToReducedMotion(change: () => void) {
-  const preference = window.matchMedia(reducedMotionQuery);
-  preference.addEventListener('change', change);
-  return () => preference.removeEventListener('change', change);
-}
-
-function prefersReducedMotion() {
-  return window.matchMedia(reducedMotionQuery).matches;
-}
-
 function Illustration({ number, example, visible }: { number: number; example: TestCase; visible: boolean }) {
-  const [step, setStep] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const reduced = useSyncExternalStore(subscribeToReducedMotion, prefersReducedMotion, () => false);
   const stages = challengeSceneStages(number, example);
-  const last = stages.length - 1;
-
-  useEffect(() => {
-    if (!playing) return;
-    if (!visible || reduced || document.hidden) {
-      setPlaying(false);
-      return;
-    }
-    function pauseIfHidden() {
-      if (document.hidden) setPlaying(false);
-    }
-    document.addEventListener('visibilitychange', pauseIfHidden);
-    const timer = window.setTimeout(() => {
-      setStep(step + 1);
-      if (step + 1 === last) setPlaying(false);
-    }, stepDuration);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', pauseIfHidden);
-    };
-  }, [visible, reduced, playing, step, last]);
-
-  function seek(next: number) {
-    setPlaying(false);
-    setStep(next);
-  }
-
-  const playLabel = playing ? 'Pausar' : step > 0 && step < last ? 'Retomar' : 'Reproduzir';
+  const { step, last, reduced, playLabel, seek, togglePlay } = useStepPlayback(stages.length, visible);
 
   return <>
     <div className="challenge-illustration-frame">
@@ -58,7 +16,7 @@ function Illustration({ number, example, visible }: { number: number; example: T
     {last > 0 && <>
       <div className="challenge-illustration-controls" role="group" aria-label="Controles da visualização">
         {!reduced && <button type="button" className="challenge-visual-play" aria-label={playLabel + ' visualização'}
-          aria-disabled={step === last} onClick={() => { if (step < last) setPlaying(!playing); }}>{playLabel}</button>}
+          aria-disabled={step === last} onClick={togglePlay}>{playLabel}</button>}
         <button type="button" title="Etapa anterior" aria-label="Etapa anterior" aria-disabled={step === 0}
           onClick={() => { if (step > 0) seek(step - 1); }}><PreviewIcon name="back"/></button>
         <button type="button" title="Próxima etapa" aria-label="Próxima etapa" aria-disabled={step === last}
@@ -75,14 +33,18 @@ function Illustration({ number, example, visible }: { number: number; example: T
 }
 
 export const ChallengeVisual = memo(function ChallengeVisual({
-  cases, examples, visualization, visible = true,
+  cases, examples, visualization, visible = true, exampleIndex, onExampleChange,
 }: {
   cases: readonly TestCase[];
   examples?: readonly ExampleExplanation[];
   visualization?: number;
   visible?: boolean;
+  exampleIndex?: number;
+  onExampleChange?: (index: number) => void;
 }) {
-  const [selected, setSelected] = useState(0);
+  const [localIndex, setLocalIndex] = useState(0);
+  const selected = exampleIndex ?? localIndex;
+  const setSelected = onExampleChange ?? setLocalIndex;
   const [illustrated, setIllustrated] = useState(true);
   const id = useId();
   const position = Math.min(selected, Math.max(0, cases.length - 1));

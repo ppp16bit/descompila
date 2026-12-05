@@ -200,7 +200,6 @@ export function RoomVoice({ membership, roomParticipants, photo, connected, expa
     </section>
     {expandedTarget && createPortal(<section className="room-voice-screen" aria-label="Chamada de voz expandida">
       <header className="room-voice-screen-header">
-        <div className="room-voice-screen-heading"><span className="room-voice-screen-symbol"><Icon name="headphones"/></span><div><strong>Chamada de voz</strong><small>{activity}</small></div></div>
         <div className="room-voice-screen-actions"><span className="room-voice-screen-count"><Icon name="people"/><strong>{count}</strong><span>{countLabel}</span></span>
           <button ref={closeButton} type="button" className="room-voice-screen-close" aria-label="Recolher chamada"
             title="Recolher chamada" onClick={() => onExpandedChange(false)}>

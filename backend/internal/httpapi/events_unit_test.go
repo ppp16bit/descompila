@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ppp16bit/descompila/backend/internal/execution"
 	caminho "github.com/ppp16bit/descompila/caminho"
 )
 
@@ -44,4 +45,27 @@ func TestReadEventProjectionAndUnknownCategory(t *testing.T) {
 	if string(encoded) != `{"category":"future_event","position":{"line":9,"column":2}}` {
 		t.Fatalf("unknown event=%s", encoded)
 	}
+}
+
+func BenchmarkExecutionTrace(b *testing.B) {
+	const program = "var soma = 0\npara i em 1..1000:\n    soma = soma + i\nescreva soma"
+	runner := NewLocalRunner()
+	b.Run("enabled", func(b *testing.B) {
+		ctx := b.Context()
+		for b.Loop() {
+			result := runner.Execute(ctx, program, nil)
+			if !result.Language.Succeeded() || result.Output != "500500\n" || !result.TraceTruncated {
+				b.Fatal("unexpected result with trace enabled")
+			}
+		}
+	})
+	b.Run("disabled", func(b *testing.B) {
+		ctx := execution.WithoutTrace(b.Context())
+		for b.Loop() {
+			result := runner.Execute(ctx, program, nil)
+			if !result.Language.Succeeded() || result.Output != "500500\n" || len(result.Events) != 0 || result.TraceTruncated {
+				b.Fatal("unexpected result with trace disabled")
+			}
+		}
+	})
 }

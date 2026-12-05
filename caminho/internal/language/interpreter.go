@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -145,7 +146,7 @@ func (r ExecutionResult) hasValidSyntax() bool {
 
 // Execute traverses an AST directly. Its precondition is stronger than
 // Program.Valid: callers must already have preserved lexical diagnostics and
-// obtained no diagnostics from Parse and Analyze. Run enforces this contract
+// obtained no syntactic or semantic diagnostics. Run enforces this contract
 // for source text. Execute never mutates the AST and creates a fresh environment.
 func Execute(ctx context.Context, program *Program, host Host) ExecutionResult {
 	result := ExecutionResult{Program: program}
@@ -169,11 +170,8 @@ func Execute(ctx context.Context, program *Program, host Host) ExecutionResult {
 		ctx = context.Background()
 	}
 
-	runner := &interpreter{
-		ctx:         ctx,
-		host:        host,
-		environment: NewEnvironment(nil),
-	}
+	runner := &interpreter{ctx: ctx, host: host}
+	runner.environment = runner.newEnvironment(nil)
 	if err := runner.checkContext(program.Position); err != nil {
 		return runner.finishFailure(result, err)
 	}
@@ -222,6 +220,8 @@ type interpreter struct {
 	environment     *Environment
 	loops           []*loopFrame
 	steps           int
+	nextScope       int
+	failureScope    []int
 }
 
 type statementFlow uint8
@@ -269,6 +269,9 @@ func (e *cancellationFailure) Unwrap() error { return e.cause }
 func (i *interpreter) executeStatements(statements []Statement) statementOutcome {
 	for _, statement := range statements {
 		outcome := i.executeStatement(statement)
+		if outcome.err != nil {
+			i.recordFailureScope(outcome.err)
+		}
 		if outcome.err != nil || outcome.flow != statementFlowNext {
 			return outcome
 		}
@@ -427,14 +430,14 @@ func (i *interpreter) executeBlock(block *Block) statementOutcome {
 		return outcomeFromError(runtimeError(SourcePosition{Line: 1, Column: 1}, "A AST contém um bloco ausente e não pode ser executada."))
 	}
 	outer := i.environment
-	i.environment = NewEnvironment(outer)
+	i.environment = i.newEnvironment(outer)
 	defer func() {
 		i.environment = outer
 	}()
 	return i.executeStatements(block.Statements)
 }
 
-func (i *interpreter) executeFor(statement *ForStatement) statementOutcome {
+func (i *interpreter) executeFor(statement *ForStatement) (outcome statementOutcome) {
 	startValue, err := i.evaluate(statement.Start)
 	if err != nil {
 		return outcomeFromError(err)
@@ -479,8 +482,9 @@ func (i *interpreter) executeFor(statement *ForStatement) statementOutcome {
 	}
 
 	outer := i.environment
-	i.environment = NewEnvironment(outer)
+	i.environment = i.newEnvironment(outer)
 	defer func() {
+		i.recordFailureScope(outcome.err)
 		i.environment = outer
 	}()
 
@@ -515,7 +519,7 @@ func (i *interpreter) executeFor(statement *ForStatement) statementOutcome {
 		iterations++
 		frame.iteration = iterations
 		iterator.Value = numberValue(current)
-		if err := i.emit(Event{
+		if err := i.emitBinding(iterator, Event{
 			Category: EventLoopIteration,
 			Position: statement.Position,
 			LoopIteration: &LoopIterationEventData{
@@ -723,7 +727,7 @@ func (i *interpreter) executeRepeatIteration(
 	statement *RepeatStatement,
 	frame *loopFrame,
 	conditionEvaluations *int,
-) (bool, statementOutcome) {
+) (_ bool, outcome statementOutcome) {
 	if statement.Body == nil {
 		return false, outcomeFromError(runtimeError(
 			statement.Position,
@@ -732,12 +736,13 @@ func (i *interpreter) executeRepeatIteration(
 	}
 
 	outer := i.environment
-	i.environment = NewEnvironment(outer)
+	i.environment = i.newEnvironment(outer)
 	defer func() {
+		i.recordFailureScope(outcome.err)
 		i.environment = outer
 	}()
 
-	outcome := i.executeStatements(statement.Body.Statements)
+	outcome = i.executeStatements(statement.Body.Statements)
 	if outcome.err != nil || outcome.flow != statementFlowNext {
 		return false, outcome
 	}
@@ -868,7 +873,7 @@ func (i *interpreter) executeDeclaration(declaration *VariableDeclaration) error
 		return runtimeError(declaration.Position, err.Error())
 	}
 	eventValue := valuePointer(initialValue)
-	return i.emit(Event{
+	return i.emitBinding(variable, Event{
 		Category: EventDeclaration,
 		Position: declaration.Position,
 		Declaration: &DeclarationEventData{
@@ -891,7 +896,8 @@ func (i *interpreter) executeAssignment(assignment *Assignment) error {
 		if err != nil {
 			return err
 		}
-		return i.storeCell(cell, v, assignment.Position)
+		_, err = i.storeCell(cell, v, assignment.Position)
+		return err
 	}
 	variable, exists := i.environment.resolve(assignment.Name, assignment.CanonicalName)
 	if !exists {
@@ -918,7 +924,7 @@ func (i *interpreter) executeAssignment(assignment *Assignment) error {
 	if err != nil {
 		return runtimeError(assignment.Position, err.Error())
 	}
-	return i.emit(Event{
+	return i.emitBinding(variable, Event{
 		Category: EventAssignment,
 		Position: assignment.Position,
 		Assignment: &AssignmentEventData{
@@ -948,6 +954,7 @@ func (i *interpreter) executeRead(statement *ReadStatement) error {
 
 	name := variable.Name
 	var cell *collectionCell
+	var indices []int64
 	if len(statement.Indices) > 0 {
 		var err error
 		cell, err = i.resolveCell(statement.Name, statement.CanonicalName, statement.Indices, position)
@@ -955,6 +962,9 @@ func (i *interpreter) executeRead(statement *ReadStatement) error {
 			return err
 		}
 		name = cell.label()
+		if i.host.Emit != nil {
+			indices = cell.indices()
+		}
 	}
 	request := InputRequest{
 		Name:          name,
@@ -962,10 +972,11 @@ func (i *interpreter) executeRead(statement *ReadStatement) error {
 		Type:          variable.Type,
 		Position:      position,
 	}
-	if err := i.emit(Event{
+	if err := i.emitBinding(variable, Event{
 		Category: EventReadRequested,
 		Position: position,
 		ReadRequest: &ReadRequestEventData{
+			Indices:       slices.Clone(indices),
 			Name:          request.Name,
 			CanonicalName: request.CanonicalName,
 			Type:          request.Type,
@@ -992,22 +1003,21 @@ func (i *interpreter) executeRead(statement *ReadStatement) error {
 
 	var previous *Value
 	if cell != nil {
-		if old, ok := cell.variable.Collection.cells[cell.position]; ok {
-			previous = &old
-		}
-		if err := i.storeCell(cell, value, position); err != nil {
+		previous, err = i.storeCell(cell, value, position)
+		if err != nil {
 			return err
 		}
 	} else {
 		_, previous, err = i.environment.assign(statement.Name, statement.CanonicalName, value)
+		if err != nil {
+			return runtimeError(position, err.Error())
+		}
 	}
-	if err != nil {
-		return runtimeError(position, err.Error())
-	}
-	return i.emit(Event{
+	return i.emitBinding(variable, Event{
 		Category: EventReadCompleted,
 		Position: position,
 		Read: &ReadEventData{
+			Indices:               slices.Clone(indices),
 			Name:                  name,
 			CanonicalName:         variable.CanonicalName,
 			Type:                  variable.Type,
@@ -1358,6 +1368,38 @@ func (i *interpreter) read(request InputRequest) (string, error) {
 	return input, nil
 }
 
+func (i *interpreter) newEnvironment(parent *Environment) *Environment {
+	env := NewEnvironment(parent)
+	if i.host.Emit == nil {
+		return env
+	}
+	i.nextScope++
+	env.scope = i.nextScope
+	if parent == nil {
+		env.scopePath = []int{env.scope}
+	} else {
+		env.scopePath = make([]int, len(parent.scopePath)+1)
+		copy(env.scopePath, parent.scopePath)
+		env.scopePath[len(parent.scopePath)] = env.scope
+	}
+	return env
+}
+
+// Keep the innermost path available after the failing scope has unwound.
+func (i *interpreter) recordFailureScope(err error) {
+	if err != nil && i.failureScope == nil {
+		i.failureScope = i.environment.scopePath
+	}
+}
+
+func (i *interpreter) emitBinding(variable *RuntimeVariable, event Event) error {
+	if variable.scope != 0 {
+		event.BindingScope = variable.scope
+		event.CanonicalName = symbolKey(variable.Name, variable.CanonicalName)
+	}
+	return i.emit(event)
+}
+
 func (i *interpreter) emit(event Event) error {
 	if err := i.checkContext(event.Position); err != nil {
 		return err
@@ -1365,6 +1407,7 @@ func (i *interpreter) emit(event Event) error {
 	if i.host.Emit == nil {
 		return i.checkContext(event.Position)
 	}
+	event.ScopePath = slices.Clone(i.environment.scopePath)
 	callbackError := i.host.Emit(i.ctx, event)
 	return callbackResult(
 		i.ctx,
@@ -1451,6 +1494,11 @@ func (i *interpreter) emitTerminal(event Event) error {
 	if i.host.Emit == nil {
 		return nil
 	}
+	scope := i.failureScope
+	if scope == nil {
+		scope = i.environment.scopePath
+	}
+	event.ScopePath = slices.Clone(scope)
 	contextBefore := i.ctx.Err()
 	callbackError := i.host.Emit(i.ctx, event)
 	if contextBefore != nil {
@@ -1566,10 +1614,6 @@ func inputTypeHint(kind TypeName) DiagnosticHint {
 	default:
 		return DiagnosticHint{}
 	}
-}
-
-func unsupportedStatement(name string, position SourcePosition) error {
-	return runtimeError(position, fmt.Sprintf("O comando %q ainda não foi implementado pelo interpretador.", name))
 }
 
 func runtimeOperandTypeError(position SourcePosition, operator Token, expected, actual TypeName) error {

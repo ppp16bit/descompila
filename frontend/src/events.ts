@@ -1,6 +1,9 @@
 export type ExecutionEvent = {
   category: string;
   position: { line: number; column: number };
+  scopePath?: number[];
+  bindingScope?: number;
+  canonicalName?: string;
   data?: unknown;
 };
 
@@ -26,6 +29,8 @@ function show(value: Value): string {
   return String(value.value);
 }
 
+export { object as eventRecord, value as parseEventValue, show as formatEventValue };
+
 function ordinal(number: unknown): string | null {
   return typeof number === 'number' && Number.isInteger(number) && number > 0 ? `${number}ª` : null;
 }
@@ -47,41 +52,14 @@ export function isExecutionEvent(event: unknown): event is ExecutionEvent {
   const item = object(event);
   const position = item && object(item.position);
   return Boolean(item && typeof item.category === 'string' && position &&
-    typeof position.line === 'number' && typeof position.column === 'number');
+    typeof position.line === 'number' && typeof position.column === 'number' &&
+    (item.scopePath === undefined || Array.isArray(item.scopePath) && item.scopePath.every(isScope)) &&
+    (item.bindingScope === undefined || isScope(item.bindingScope)) &&
+    (item.canonicalName === undefined || typeof item.canonicalName === 'string'));
 }
 
-type StepFact = { label: string; value: string };
-
-export function executionStepFacts(event: ExecutionEvent): StepFact[] {
-  const data = object(event.data);
-  if (!data) return [];
-  switch (event.category) {
-    case 'declaration':
-    case 'read_requested': {
-      const type = data.type;
-      return type === 'numero' || type === 'texto' || type === 'logico'
-        ? [{ label: 'Tipo de valor', value: type }] : [];
-    }
-    case 'assignment': {
-      const before = value(data.previousValue);
-      const after = value(data.value);
-      return before && after ? [
-        { label: 'Valor anterior', value: show(before) },
-        { label: 'Novo valor', value: show(after) },
-      ] : [];
-    }
-    case 'decision_condition':
-      return typeof data.result === 'boolean' && branchName(data.branch, data.elseIfIndex)
-        ? [{ label: 'Efeito', value: data.result ? 'Entra neste bloco' : 'Pula este bloco' }] : [];
-    case 'loop_condition':
-      return typeof data.result === 'boolean' && loopName(data.loop)
-        ? [{ label: 'Efeito', value: data.result ? 'Executa a próxima repetição' : 'Sai do laço' }] : [];
-    case 'loop_exit':
-      return typeof data.iterations === 'number' && Number.isInteger(data.iterations) && data.iterations >= 0
-        ? [{ label: 'Repetições realizadas', value: String(data.iterations) }] : [];
-    default:
-      return [];
-  }
+function isScope(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
 export function describeEvent(event: ExecutionEvent): string {

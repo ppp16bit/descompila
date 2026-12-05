@@ -45,10 +45,13 @@ func TestSQLiteAttemptPersistsSnapshotResultsAndSurvivesReopen(t *testing.T) {
 	if err != nil || completed.CompletedAt == nil {
 		t.Fatalf("completed=%+v err=%v", completed, err)
 	}
-	changed := challenges.Values{Title: "Alterado", Description: "Novo", InitialSource: "escreva 0",
-		TestCases: []challenges.TestCase{{Inputs: []string{}, ExpectedOutput: "0\n"}}}
-	if _, err := challengeStore.Update(t.Context(), snapshot.ID, changed); err != nil {
-		t.Fatal(err)
+	for _, query := range []string{
+		`UPDATE challenges SET title = 'Alterado' WHERE id = ?`,
+		`UPDATE challenge_test_cases SET expected_output = '0' WHERE challenge_id = ?`,
+	} {
+		if _, err := db.SQL().ExecContext(t.Context(), query, snapshot.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)

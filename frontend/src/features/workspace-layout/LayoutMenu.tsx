@@ -18,14 +18,14 @@ export const layoutsByContext: Record<LayoutContext, { panels: readonly PanelId[
   room: { panels: ['context', 'editor', 'console', 'diagnostics', 'board', 'chat'], presets: ['default', 'focus', 'room', 'custom'] },
 };
 
-export function LayoutMenu({ context, selected, choose, reset, shown, toggle, dock, available, placement = 'toolbar', icon, storage }: {
+export function LayoutMenu({ context, selected, choose, reset, shown, toggle, dock, available, icon, storage }: {
   context: LayoutContext;
   selected: LayoutPreset; choose: (value: LayoutPreset) => void;
   reset: () => void;
   shown: (panel: PanelId) => boolean; toggle: (panel: PanelId) => void;
   dock: (panel: PanelId, target: PanelId, edge: DockEdge) => void;
   available: readonly PanelId[];
-  placement?: 'toolbar' | 'rail'; icon?: ReactNode;
+  icon?: ReactNode;
   storage?: { save(reset?: boolean): void; busy: boolean; feedback: { message: string; error: boolean } | null };
 }) {
   const [open, setOpen] = useState(false);
@@ -52,8 +52,8 @@ export function LayoutMenu({ context, selected, choose, reset, shown, toggle, do
     document.addEventListener('keydown', escape, true);
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape, true); };
   }, [open]);
-  return <div className={`workspace-layout-menu ${placement === 'rail' ? 'workspace-layout-menu-rail' : ''}`} ref={container}>
-    <button ref={trigger} className={placement === 'rail' ? 'rail-layout-trigger' : 'secondary-button'} aria-label="Layout" title="Layout" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(value => !value)}>{icon}<span>Layout</span></button>
+  return <div className="workspace-layout-menu workspace-layout-menu-rail" ref={container}>
+    <button ref={trigger} className="rail-layout-trigger" aria-label="Layout" title="Layout" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(value => !value)}>{icon}<span>Layout</span></button>
     {open && <div className="workspace-layout-options glass" role="dialog" aria-label="Layout do workspace">
       <div className="layout-presets">{presets.filter(([value]) => layoutsByContext[context].presets.includes(value)).map(([value, title]) => <button key={value} aria-pressed={selected === value} onClick={() => { choose(value); setOpen(false); trigger.current?.focus(); }}>{title}</button>)}</div>
       <fieldset><legend>Painéis</legend>{available.filter(id => id !== 'editor').map(id => <label key={id}><input type="checkbox" checked={shown(id)} onChange={() => toggle(id)}/>{label(id)}</label>)}</fieldset>

@@ -80,8 +80,20 @@ http://:8081 {
 		handle {
 			root * /srv
 			encode zstd gzip
-			try_files {path} /index.html
-			file_server
+			handle /assets/* {
+				@versioned_asset {
+					method GET HEAD
+					path_regexp "^/assets/[^/]+-[A-Za-z0-9_-]{8}\.(js|css)$"
+					file
+				}
+				header @versioned_asset Cache-Control "public, max-age=31536000, immutable"
+				file_server
+			}
+			handle {
+				header Cache-Control no-cache
+				try_files {path} /index.html
+				file_server
+			}
 		}
 	}
 }

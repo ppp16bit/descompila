@@ -20,6 +20,15 @@ func explainExample(key string, example TestCase) ExampleExplanation {
 	if explanation := explainPublishedCase(key, example); explanation != nil {
 		return *explanation
 	}
+	if visualizationNumber(key) > 1 {
+		inputs := quotedExampleValues(example.Inputs)
+		lines := strings.Split(strings.TrimSuffix(example.ExpectedOutput, "\n"), "\n")
+		return ExampleExplanation{
+			Title: "Entrada e saída deste exemplo",
+			Description: fmt.Sprintf("O programa recebe %s, nessa ordem. A saída esperada tem estas linhas: %s.",
+				inputs, quotedExampleValues(lines)),
+		}
+	}
 	description := "Considere as entradas na ordem indicada. Aplique a regra do enunciado e compare o resultado com a saída mostrada."
 	switch len(example.Inputs) {
 	case 0:
@@ -28,6 +37,14 @@ func explainExample(key string, example TestCase) ExampleExplanation {
 		description = "Use a entrada deste exemplo e a regra do enunciado para obter a saída mostrada. Compare também os espaços e as quebras de linha."
 	}
 	return ExampleExplanation{Title: "Observe a transformação", Description: description}
+}
+
+func quotedExampleValues(values []string) string {
+	quoted := make([]string, len(values))
+	for i, value := range values {
+		quoted[i] = "«" + value + "»"
+	}
+	return strings.Join(quoted, ", ")
 }
 
 // The catalog key belongs to the challenge record. A calculation is only

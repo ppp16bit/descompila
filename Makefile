@@ -5,6 +5,7 @@ ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 BACKEND := $(ROOT)/backend
 FRONTEND := $(ROOT)/frontend
 API := $(ROOT)/bin/caminho-api
+FRONTEND_DEPS_STAMP := $(FRONTEND)/node_modules/.dependencies-installed
 
 GO ?= go
 BUN ?= bun
@@ -25,8 +26,11 @@ build-backend:
 	mkdir -p "$(dir $(API))"
 	cd "$(BACKEND)" && $(GO) build -o "$(API)" ./cmd/api
 
-frontend-deps:
+frontend-deps: $(FRONTEND_DEPS_STAMP)
+
+$(FRONTEND_DEPS_STAMP): $(FRONTEND)/package.json $(FRONTEND)/bun.lock
 	cd "$(FRONTEND)" && $(BUN) install --frozen-lockfile
+	touch "$@"
 
 build-frontend: frontend-deps
 	cd "$(FRONTEND)" && $(BUN) run build

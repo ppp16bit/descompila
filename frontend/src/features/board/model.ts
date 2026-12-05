@@ -28,9 +28,6 @@ export function shapeExtent(shape:Shape){
  for(const point of shape.points){x=Math.min(x,point.x);y=Math.min(y,point.y);right=Math.max(right,point.x);bottom=Math.max(bottom,point.y);}
  return {x,y,width:right-x,height:bottom-y};
 }
-export function eraseShape(shape:Shape,from:Point,to:Point,radius=10):Shape{
- return eraseAlong(shape,[from,to],radius);
-}
 export function eraseAlong(shape:Shape,points:Point[],radius=10):Shape{
  const bounds=shapeExtent(shape),margin=radius+8;
  const cuts: Erasure[] = [];

@@ -5,26 +5,11 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
-	"testing/fstest"
 )
 
 func TestMigration009PreservesRoomExecutionHistoryWithoutInventingMessages(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "version8.db")
-	old, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	previous := fstest.MapFS{}
-	for _, name := range []string{
-		"migrations/001_create_programs.sql", "migrations/002_create_challenges.sql", "migrations/003_create_attempts.sql",
-		"migrations/004_add_attempt_reviews.sql", "migrations/005_create_users_and_sessions.sql", "migrations/006_add_authorship.sql",
-		"migrations/007_create_classes.sql", "migrations/008_create_room_history.sql",
-	} {
-		previous[name] = &fstest.MapFile{Data: mustReadMigration(t, name)}
-	}
-	if err := applyMigrations(t.Context(), old, previous); err != nil {
-		t.Fatal(err)
-	}
+	old := openSQLiteAtMigration(t, path, 8)
 	for _, statement := range []string{
 		`INSERT INTO room_records (id,instance_id,title,state,reason,created_at,closed_at) VALUES ('r','instance','Aula','closed','owner_closed','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
 		`INSERT INTO room_executions (id,room_id,participant_id,participant_name,state,snapshot_json,result_json,created_at,finished_at) VALUES ('e','r','p','Ana','finished','{"Source":"# original á","Inputs":["5"]}','{"version":1,"output":"10\n"}','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`,
@@ -54,19 +39,16 @@ func TestMigration009PreservesRoomExecutionHistoryWithoutInventingMessages(t *te
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
-		db, err := OpenSQLite(t.Context(), path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if after := readHistory(db.SQL()); !reflect.DeepEqual(before, after) {
+		db := openSQLiteAtMigration(t, path, 9)
+		if after := readHistory(db); !reflect.DeepEqual(before, after) {
 			t.Fatal("migration rewrote execution history", before, after)
 		}
 		var count int
-		if err := db.SQL().QueryRow("SELECT count(*) FROM room_messages").Scan(&count); err != nil || count != i {
+		if err := db.QueryRow("SELECT count(*) FROM room_messages").Scan(&count); err != nil || count != i {
 			t.Fatal("invented message or lost existing record", count, err)
 		}
 		if i == 0 {
-			if _, err := db.SQL().Exec(`INSERT INTO room_messages VALUES ('m','r',1,'p','Ana',NULL,'client-message-01','Olá','2026-01-02T00:00:00Z')`); err != nil {
+			if _, err := db.Exec(`INSERT INTO room_messages VALUES ('m','r',1,'p','Ana',NULL,'client-message-01','Olá','2026-01-02T00:00:00Z')`); err != nil {
 				t.Fatal(err)
 			}
 			for _, statement := range []string{
@@ -77,7 +59,7 @@ func TestMigration009PreservesRoomExecutionHistoryWithoutInventingMessages(t *te
 				`INSERT INTO room_messages VALUES ('bad','r',1,'other','Bia',NULL,'client-message-02','Texto','t')`,
 				`INSERT INTO room_messages VALUES ('bad','r',2,'p','Ana',NULL,'client-message-02','','t')`,
 			} {
-				if _, err := db.SQL().Exec(statement); err == nil {
+				if _, err := db.Exec(statement); err == nil {
 					t.Fatal("message storage invariant not enforced", statement)
 				}
 			}

@@ -21,7 +21,7 @@ export const differenceLabels: Record<OutputDifference['kind'], string> = {
   extra: 'A saída tem uma linha a mais.',
   line_break: 'Confira a quebra de linha após este resultado.',
 };
-export type CaseOutcome = TestCase & { status: CaseStatus; output: string; diagnostics: string[]; firstDifference?: OutputDifference; logicHints?: LogicHint[] };
+export type CaseOutcome = TestCase & { status: CaseStatus; started: boolean; output: string; diagnostics: string[]; firstDifference?: OutputDifference; logicHints?: LogicHint[] };
 
 function isLogicHint(value: unknown): value is LogicHint {
   if (!value || typeof value !== 'object') return false;
@@ -41,8 +41,12 @@ function isOutputDifference(value: unknown): value is OutputDifference {
 function outcome(item: TestCase, result: ExecutionResult, status: CaseStatus, firstDifference?: OutputDifference, logicHints?: LogicHint[]): CaseOutcome {
   const diagnostics = stages.flatMap(([key]) => result[key].map(diagnostic =>
     `Linha ${diagnostic.line}, coluna ${diagnostic.column}: ${diagnostic.message}`));
-  if (result.error) diagnostics.push(apiErrorMessage(result.error));
-  return { ...item, status, output: result.output, diagnostics,
+  if (result.error?.code === 'input_exhausted') {
+    diagnostics.push(`Faltou a entrada ${result.inputsConsumed + 1} neste caso. Confira os valores do teste e as chamadas a leia.`);
+  } else if (result.error) {
+    diagnostics.push(apiErrorMessage(result.error));
+  }
+  return { ...item, status, started: result.started, output: result.output, diagnostics,
     ...(firstDifference ? { firstDifference } : {}), ...(logicHints?.length ? { logicHints } : {}) };
 }
 
@@ -52,27 +56,6 @@ export function testSolution(challengeId: string, source: string, customCases: T
 
 export function submitSolution(challengeId: string, source: string, signal: AbortSignal) {
   return requestEvaluation(challengeId, source, signal);
-}
-
-export async function testFreeCode(source: string, cases: TestCase[], signal: AbortSignal) {
-  const response = await fetch('/api/free/evaluate', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ source, cases }), signal,
-  });
-  const body = await response.json().catch(() => null);
-  signal.throwIfAborted();
-  const interrupted = response.status === 408 ||
-    (response.status === 503 && body?.error?.code === 'execution_unavailable');
-  if (!interrupted && response.status !== 200) {
-    if (typeof body?.message === 'string') throw new Error(body.message);
-    throw new Error('Não foi possível testar o código.');
-  }
-  if (!body || body.source !== source || !Array.isArray(body.cases) || !body.cases.every(isTestCase) ||
-    JSON.stringify(body.cases) !== JSON.stringify(cases) || !Array.isArray(body.results) ||
-    body.state !== (interrupted ? 'interrupted' : 'completed')) {
-    throw new Error('O servidor retornou uma avaliação inválida.');
-  }
-  return parseEvaluation(body, cases, interrupted, false);
 }
 
 async function requestEvaluation(challengeId: string, source: string, signal: AbortSignal, customCases?: TestCase[]) {

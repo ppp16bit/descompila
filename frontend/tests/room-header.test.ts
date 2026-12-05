@@ -2,7 +2,8 @@ import {expect,test} from 'bun:test';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import * as Y from 'yjs';
-import {RoomEntry,RoomHeader} from '../src/features/rooms/RoomControls';
+import {RoomHeader} from '../src/features/rooms/RoomControls';
+import {RoomEntry} from '../src/features/rooms/RoomEntry';
 import type {RoomSession} from '../src/features/rooms/session';
 
 function fixture(connection='Conectado') {
@@ -21,7 +22,7 @@ test('barra mostra código, participantes reais e Você sem credenciais ou papé
  try {
   const html=renderToStaticMarkup(createElement(RoomHeader,{session,onLocate:()=>{}}));
   expect(html).toContain('Código da sala');expect(html).toContain('ABCD1234');
-  expect(html).toContain('aria-label="Copiar código"');expect(html).toContain('aria-label="Participantes"');expect(html).toContain('aria-label="Menu da sala"');
+  expect(html).toContain('aria-label="Copiar código"');expect(html).toContain('class="room-participants-heading"');expect(html).toContain('aria-label="Menu da sala"');
   expect(html).toContain('Você');expect(html).toContain('Bia');expect(html).toContain('Ir para o cursor de Ana');
   expect(html).toContain('Localizar no editor');expect(html).toContain('Desconectado');
   expect(html).not.toContain('SECRET_TOKEN');expect(html).not.toContain('Professor');

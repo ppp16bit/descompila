@@ -32,7 +32,7 @@ export default function Landing() {
       </div>
       <div className="presentation">
         <p>Uma linguagem simples para aprender a programar e entender cada etapa da execução.</p>
-        <p>Experimente seu código, resolva desafios e aprenda junto em salas colaborativas.</p>
+        <p>Experimente a linguagem Caminho na plataforma <strong>Descompila</strong>. Resolva desafios e aprenda em salas colaborativas.</p>
       </div>
       <div className="actions">
         <Destination href={navigation.platform} className="button button-primary">Abrir plataforma</Destination>

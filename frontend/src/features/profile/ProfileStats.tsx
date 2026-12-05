@@ -6,9 +6,9 @@ import { difficultyLabels, difficultyLevels } from '../challenges/difficulty';
 export function ProfileStats({ accountId }: { accountId: string }) {
   const id = useId();
   const progress = useResource(accountId, signal => personalProgress(accountId, signal));
-  const summary = progress.value?.summary;
+  const summary = progress.value;
   const solved = summary?.solvedChallengeCount;
-  const ratio = summary && summary.challengeCount > 0 ? solved! / summary.challengeCount : 0;
+  const ratio = summary && summary.challengeCount > 0 ? summary.solvedChallengeCount / summary.challengeCount : 0;
   return <div className="profile-stats">
     <section className="profile-stats-summary" aria-labelledby={`${id}-results`}>
       <h3 id={`${id}-results`}>Desafios</h3>

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { describeEvent, executionStepFacts, type ExecutionEvent } from '../src/events';
+import { describeEvent, type ExecutionEvent } from '../src/events';
 import { eventTitle } from '../src/features/execution/event-title';
 import { findOutputStep } from '../src/features/execution/output-trace';
 
@@ -87,17 +87,5 @@ describe('explicações de eventos', () => {
   test('dados ausentes e categorias desconhecidas não viram fatos inventados', () => {
     expect(describeEvent(event('loop_iteration'))).toBe('Evento de execução registrado.');
     expect(describeEvent(event('future_category', { value: number(99) }))).toBe('Evento de execução registrado.');
-    expect(executionStepFacts(event('future_category', { type: 'numero' }))).toEqual([]);
-    expect(executionStepFacts(event('assignment', { value: text('José') }))).toEqual([]);
-  });
-
-  test('o passo a passo distingue valores anteriores e o efeito de condições', () => {
-    expect(executionStepFacts(event('assignment', { previousValue: number(0), value: number(8) }))).toEqual([
-      { label: 'Valor anterior', value: '0' }, { label: 'Novo valor', value: '8' },
-    ]);
-    expect(executionStepFacts(event('decision_condition', { branch: 'se', result: false })))
-      .toEqual([{ label: 'Efeito', value: 'Pula este bloco' }]);
-    expect(executionStepFacts(event('loop_condition', { loop: 'repita', result: true })))
-      .toEqual([{ label: 'Efeito', value: 'Executa a próxima repetição' }]);
   });
 });

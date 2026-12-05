@@ -2,6 +2,8 @@ package database
 
 import (
 	"database/sql"
+	"fmt"
+	"io/fs"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -102,7 +104,7 @@ func TestMigration004RealConnectionPreservesData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := db.SQL().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&versionCount); err != nil || versionCount != 14 {
+	if err := db.SQL().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&versionCount); err != nil || versionCount != 15 {
 		t.Fatalf("versions=%d err=%v", versionCount, err)
 	}
 	if after := read(db.SQL()); !reflect.DeepEqual(before, after) {
@@ -151,7 +153,7 @@ func TestMigrationAddsChallengesWithoutChangingPrograms(t *testing.T) {
 		t.Fatalf("program was not preserved: name=%q err=%v", name, err)
 	}
 	var migrations int
-	if err := db.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 14 {
+	if err := db.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&migrations); err != nil || migrations != 15 {
 		t.Fatalf("migration count=%d err=%v", migrations, err)
 	}
 }
@@ -200,6 +202,31 @@ func TestReviewMigrationPreservesExistingAttempts(t *testing.T) {
         VALUES ('attempt','Ana','Comentário','approved','2026-01-01T00:00:02Z','2026-01-01T00:00:02Z')`); err != nil {
 		t.Fatalf("review table unavailable: %v", err)
 	}
+}
+
+func openSQLiteAtMigration(t *testing.T, path string, version int) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys%28ON%29")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	db.SetMaxOpenConns(1)
+	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{}
+	next := fmt.Sprintf("migrations/%03d_", version+1)
+	for _, name := range names {
+		if name < next {
+			files[name] = &fstest.MapFile{Data: mustReadMigration(t, name)}
+		}
+	}
+	if err := applyMigrations(t.Context(), db, files); err != nil {
+		t.Fatal(err)
+	}
+	return db
 }
 
 func mustReadMigration(t *testing.T, name string) []byte {

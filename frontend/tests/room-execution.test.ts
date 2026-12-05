@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { inputsDraft, mergeInputs, roomExecutionDetails, RoomResultSelection } from '../src/room-execution-client';
-import { moveProgramInput, RequestSequence } from '../src/execution';
+import { inputsDraft, mergeInputs, roomExecutionDetails } from '../src/room-execution-client';
+import { moveProgramInput } from '../src/execution';
 
 test('entradas compartilhadas preservam vazio, ordem e conflitos sem sobrescrever rascunho', () => {
   let id = 0; const next = () => ++id;
@@ -36,20 +36,4 @@ test('resultado parcial, snapshot e eventos futuros mantêm o contrato público'
   expect(value.result?.error?.code).toBe('input_exhausted');
   expect(value.snapshot.inputs).toEqual(['']);
   expect(() => roomExecutionDetails({ status: {id:'id'}, result: {message:'erro simples'} })).toThrow();
-});
-
-test('polling atrasado e resultado de execução anterior não substituem a nova', async () => {
-  const sequence = new RequestSequence(); const selection = new RoomResultSelection();
-  selection.select('old');
-  const ticket = sequence.start();
-  let release!: (value: ReturnType<typeof details>) => void;
-  const pending = new Promise<ReturnType<typeof details>>(resolve => { release = resolve; }).then(value => {
-    if (sequence.isCurrent(ticket)) selection.receive(value);
-  });
-  sequence.invalidate(); selection.select('new');
-  expect(selection.receive(details('new'))).toBe(true);
-  release(details('old')); await pending;
-  expect(selection.details?.status.id).toBe('new');
-  expect(selection.receive(details('old'))).toBe(false);
-  expect(selection.details?.status.id).toBe('new');
 });

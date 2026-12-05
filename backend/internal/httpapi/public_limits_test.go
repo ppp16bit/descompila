@@ -15,7 +15,7 @@ func TestPublicDeploymentRequiresAccountAndClosesLegacyPrograms(t *testing.T) {
 	manager := rooms.NewManagerWithExecutionBudget(budget)
 	t.Cleanup(func() { _ = manager.Shutdown(t.Context()) })
 	mux := http.NewServeMux()
-	mux.Handle("/", NewHandlerWithIdentity(nil, nil, nil, nil, options, budget))
+	mux.Handle("/", NewHandlerWithIdentity(nil, nil, nil, options, budget))
 	RegisterRoomsWithIdentity(mux, manager, nil, options)
 	for _, tc := range []struct {
 		method, path, origin string

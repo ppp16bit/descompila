@@ -31,9 +31,10 @@ func cloneOptionalValue(value *valueDTO) (*valueDTO, error) {
 // CloneExecutionEvent copies the HTTP projection without exporting its DTOs or
 // coupling execution/rooms to HTTP. Keep this switch aligned with mapEvent.
 func (event eventDTO) CloneExecutionEvent() (any, error) {
+	event.ScopePath = slices.Clone(event.ScopePath)
 	var err error
 	switch data := event.Data.(type) {
-	case nil, readRequestData, decisionConditionData, decisionBranchData,
+	case nil, decisionConditionData, decisionBranchData,
 		loopConditionData, loopBreakData, loopExitData, failureData:
 		// Only strings, numbers, bools and enum values; the envelope is a value.
 	case declarationData:
@@ -46,7 +47,11 @@ func (event eventDTO) CloneExecutionEvent() (any, error) {
 			data.Value, err = cloneValue(data.Value)
 		}
 		event.Data = data
+	case readRequestData:
+		data.Indices = slices.Clone(data.Indices)
+		event.Data = data
 	case readData:
+		data.Indices = slices.Clone(data.Indices)
 		data.Value, err = cloneValue(data.Value)
 		event.Data = data
 	case forRangeData:
@@ -86,7 +91,10 @@ func (event eventDTO) CloneExecutionEvent() (any, error) {
 		event.Data = data
 	case elementData:
 		data.Indices = slices.Clone(data.Indices)
-		data.Value, err = cloneValue(data.Value)
+		data.PreviousValue, err = cloneOptionalValue(data.PreviousValue)
+		if err == nil {
+			data.Value, err = cloneValue(data.Value)
+		}
 		event.Data = data
 	case choiceData:
 		data.Selector, err = cloneValue(data.Selector)

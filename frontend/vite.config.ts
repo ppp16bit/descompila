@@ -14,6 +14,15 @@ export default defineConfig(({ mode }) => {
   const { CAMINHO_API_TARGET } = loadEnv(mode, '.', 'CAMINHO_API_TARGET');
 
   return {
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (/\/node_modules\/@(?:codemirror|lezer)\//.test(id.replaceAll('\\', '/'))) return 'codemirror';
+          },
+        },
+      },
+    },
     server: {
       port: Number(frontendPort),
       proxy: {

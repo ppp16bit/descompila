@@ -1,9 +1,7 @@
 package httpapi_test
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http/httptest"
 	"strings"
@@ -12,7 +10,6 @@ import (
 
 	"github.com/ppp16bit/descompila/backend/internal/execution"
 	"github.com/ppp16bit/descompila/backend/internal/httpapi"
-	"github.com/ppp16bit/descompila/backend/internal/programs"
 )
 
 func TestConcurrentHTTPInputsAreIsolated(t *testing.T) {
@@ -54,39 +51,5 @@ func TestConcurrentHTTPInputsAreIsolated(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Fatal("requests did not finish")
 		}
-	}
-}
-
-type failingStore struct{}
-
-var privateStoreError = errors.New("SQL SELECT secret FROM programs: /private/data/caminho.db: internal driver detail")
-
-func (failingStore) Create(context.Context, programs.Values) (programs.Program, error) {
-	return programs.Program{}, privateStoreError
-}
-func (failingStore) Get(context.Context, string) (programs.Program, error) {
-	return programs.Program{}, privateStoreError
-}
-func (failingStore) List(context.Context, int, int) ([]programs.Summary, error) {
-	return nil, privateStoreError
-}
-func (failingStore) Update(context.Context, string, programs.Values) (programs.Program, error) {
-	return programs.Program{}, privateStoreError
-}
-func (failingStore) Delete(context.Context, string) error { return privateStoreError }
-
-func TestStoreFailuresExposeOnlyPublicError(t *testing.T) {
-	handler := httpapi.NewHandler(failingStore{})
-	for _, test := range []struct{ method, path string }{{"POST", "/api/programs"}, {"GET", "/api/programs"}, {"GET", "/api/programs/id"}, {"PUT", "/api/programs/id"}, {"DELETE", "/api/programs/id"}} {
-		t.Run(test.method+test.path, func(t *testing.T) {
-			rec := serve(t, handler, test.method, test.path, `{"name":"Draft","source":""}`)
-			var got map[string]any
-			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-				t.Fatal(err)
-			}
-			if rec.Code != 500 || len(got) != 2 || got["code"] != "internal_error" || got["message"] != "Não foi possível concluir a operação." {
-				t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
-			}
-		})
 	}
 }

@@ -1,16 +1,11 @@
 import {test,expect} from 'bun:test';
 import {hitShape,moveShape,type Shape} from '../src/features/board/model';
-import {panelForIncomingExecution} from '../src/pages/workspace/panels';
 import {eventTitle} from '../src/features/execution/event-title';
 test('títulos das etapas reconhecem eventos públicos e mantêm descrição genérica para futuras categorias',()=>{
  expect(eventTitle('declaration')).toBe('Declaração de variável');
  expect(eventTitle('output')).toBe('Saída');
  expect(eventTitle('future_event')).toBe('Evento de execução');
  expect(eventTitle('__proto__')).toBe('Evento de execução');
-});
-test('execução recebida não substitui lousa escolhida durante a requisição',()=>{
- expect(panelForIncomingExecution('none')).toBe('none');
- for(const current of ['board','chat','execution'] as const)expect(panelForIncomingExecution(current)).toBe(current);
 });
 test('seleção e borracha localizam linhas completas, formas e texto; movimentação não muta o original',()=>{
  const arrow:Shape={id:1,tool:'arrow',points:[{x:0,y:0},{x:100,y:100}]};

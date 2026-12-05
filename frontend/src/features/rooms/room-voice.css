@@ -72,13 +72,7 @@
   color:var(--ws-text);
   container:voice-screen / inline-size;
 }
-.room-voice-screen-header { display:flex; flex:none; align-items:center; justify-content:space-between; gap:16px; min-height:68px; padding:12px clamp(16px,3vw,40px); border-bottom:1px solid var(--ws-border); }
-.room-voice-screen-heading { display:flex; align-items:center; gap:12px; min-width:0; }
-.room-voice-screen-symbol { display:grid; place-items:center; flex:none; width:36px; height:36px; border:1px solid rgba(156,168,110,.35); border-radius:8px; color:var(--ws-accent); background:rgba(156,168,110,.08); }
-.room-voice-screen-symbol svg { width:18px; height:18px; }
-.room-voice-screen-heading > div { display:grid; min-width:0; gap:2px; }
-.room-voice-screen-heading strong { font-size:14px; font-weight:600; }
-.room-voice-screen-heading small { color:var(--ws-muted); font-size:10px; }
+.room-voice-screen-header { display:flex; flex:none; align-items:center; justify-content:flex-end; min-height:68px; padding:12px clamp(16px,3vw,40px); border-bottom:1px solid var(--ws-border); }
 .room-voice-screen-actions { display:flex; align-items:center; gap:14px; }
 .room-voice-screen-count { display:flex; align-items:center; gap:6px; color:var(--ws-muted); white-space:nowrap; font-size:11px; }
 .room-voice-screen-count strong { color:var(--ws-text); font-weight:600; }

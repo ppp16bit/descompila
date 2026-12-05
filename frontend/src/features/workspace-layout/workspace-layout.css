@@ -63,6 +63,19 @@
 .workspace-personalizable .learn-context:not(.is-open) { visibility:hidden; }
 .workspace-personalizable .learn-context.is-open { visibility:visible; }
 .workspace-app.learn-app.workspace-personalizable .learn-context { opacity:var(--dock-context-opacity,1); }
+.workspace-personalizable .learn-layout[data-context-sliding=true] > .learn-context {
+  --context-slide-offset:calc(-20px * (1 - var(--dock-context-opacity,1)));
+  visibility:visible;
+}
+.workspace-personalizable [data-context-sliding=true] > .learn-context > :is(.context-heading,.context-scroll) {
+  min-width:var(--dock-context-slide-width);
+  translate:var(--context-slide-offset) 0;
+}
+@media(max-width:900px) {
+  .workspace-personalizable [data-context-sliding=true] > .learn-context > :is(.context-heading,.context-scroll) {
+    translate:0 var(--context-slide-offset);
+  }
+}
 .workspace-app.learn-app.workspace-personalizable .learn-editor-bar {
   position:absolute;
   left:var(--dock-editor-x);
@@ -209,12 +222,21 @@
   z-index:1;
   overflow:clip;
   display:flex;
-  container-type:inline-size;
 }
 .workspace-app.learn-app.workspace-personalizable .workspace-chat .room-chat {
-  width:100%; height:100%; min-width:0; min-height:0; max-width:none; max-height:none;
+  width:var(--dock-chat-slide-width,100%); height:var(--dock-chat-slide-height,100%);
+  min-width:0; min-height:0; max-width:none; max-height:none;
   margin:0; border:0; border-radius:0; animation:none; transition:none;
+  container-type:inline-size;
+  translate:var(--chat-slide-offset,none);
 }
+.workspace-personalizable [data-chat-sliding] > .workspace-chat {
+  --chat-slide-distance:calc(20px * (1 - var(--dock-chat-opacity,1)));
+}
+.workspace-personalizable [data-chat-sliding=left] > .workspace-chat { --chat-slide-offset:calc(-1 * var(--chat-slide-distance)) 0; }
+.workspace-personalizable [data-chat-sliding=right] > .workspace-chat { --chat-slide-offset:var(--chat-slide-distance) 0; }
+.workspace-personalizable [data-chat-sliding=top] > .workspace-chat { --chat-slide-offset:0 calc(-1 * var(--chat-slide-distance)); }
+.workspace-personalizable [data-chat-sliding=bottom] > .workspace-chat { --chat-slide-offset:0 var(--chat-slide-distance); }
 .workspace-personalizable .workspace-chat .chat-header { flex-wrap:wrap; gap:6px; }
 .workspace-personalizable .workspace-chat .chat-header strong { flex:1; min-width:0; white-space:nowrap; }
 .workspace-personalizable .workspace-chat .chat-close { order:1; margin-left:auto; }

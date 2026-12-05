@@ -35,27 +35,55 @@ func TestOutputLimitCombinedWithCallbackErrorAndCancellation(t *testing.T) {
 	}
 }
 
-func TestEventLimitCombinedWithCallbackErrorAndCancellation(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	collector := newExecutionCollector(func(event caminho.Event) (any, error) { return event.Category, nil })
-	cause := errors.New("event callback failed independently")
-	result := caminho.Run(ctx, "enquanto verdadeiro:\n    var x = 1\n", caminho.Host{
-		Emit: func(_ context.Context, event caminho.Event) error {
-			err := collector.emit(event)
-			if err != nil {
-				cancel()
-				return errors.Join(err, cause)
-			}
-			return nil
-		},
-	})
-	var hostError *caminho.HostError
-	if !result.Cancelled || !errors.Is(result.Err, context.Canceled) || !errors.Is(result.Err, errEventLimit) || !errors.Is(result.Err, cause) || !errors.As(result.Err, &hostError) || hostError.Operation != "emitir evento" {
-		t.Fatalf("lost joined event causes: %+v", result)
+func TestTraceCountLimitPreservesOutput(t *testing.T) {
+	service := NewService(func(event caminho.Event) (any, error) { return event.Category, nil })
+	result := service.Execute(t.Context(), "para i em 1..2500:\n    var x = i\nescreva 7", nil)
+	if !result.Language.Succeeded() || result.Output != "7\n" || len(result.Events) != MaxEvents || !result.TraceTruncated {
+		t.Fatalf("trace cap affected execution: success=%v output=%q events=%d truncated=%v", result.Language.Succeeded(), result.Output, len(result.Events), result.TraceTruncated)
 	}
-	if len(collector.events) != MaxEvents || ClassifyError(result) != ErrorEventLimit {
-		t.Fatalf("events=%d error=%+v", len(collector.events), ClassifyError(result))
+}
+
+func TestTraceStopsAfterFirstOmittedEvent(t *testing.T) {
+	collector := newExecutionCollector(func(event caminho.Event) (any, error) { return event.Category, nil })
+	for _, event := range []caminho.Event{
+		{Category: caminho.EventExecutionStarted},
+		{Category: caminho.EventCategory(strings.Repeat("x", MaxSingleEventBytes))},
+		{Category: caminho.EventExecutionFinished},
+	} {
+		if err := collector.emit(event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(collector.events) != 1 || !collector.traceTruncated {
+		t.Fatalf("events=%v truncated=%v", collector.events, collector.traceTruncated)
+	}
+}
+
+func TestTraceCumulativeLimitIncludesArrayFraming(t *testing.T) {
+	mapped := strings.Repeat("x", MaxSingleEventBytes-3)
+	collector := newExecutionCollector(func(caminho.Event) (any, error) { return mapped, nil })
+	for range MaxEventBytes / MaxSingleEventBytes {
+		if err := collector.emit(caminho.Event{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(collector.events) != MaxEventBytes/MaxSingleEventBytes-1 || !collector.traceTruncated {
+		t.Fatalf("expected the comma and brackets to count: events=%d truncated=%v", len(collector.events), collector.traceTruncated)
+	}
+}
+
+func TestOversizedFunctionArgumentsAreDroppedBeforeMapping(t *testing.T) {
+	service := NewService(func(event caminho.Event) (any, error) {
+		if event.Category == caminho.EventFunctionCall {
+			t.Fatal("oversized repeated argument reached the mapper")
+		}
+		return event.Category, nil
+	})
+	large := strings.Repeat("x", MaxSingleEventBytes/2)
+	source := "funcao soma(texto: a, texto: b, texto: c) como numero:\n    retorne 3\nvar palavra = \"" + large + "\"\nescreva soma(palavra, palavra, palavra)"
+	result := service.Execute(t.Context(), source, nil)
+	if !result.Language.Succeeded() || result.Output != "3\n" || !result.TraceTruncated {
+		t.Fatalf("output=%q success=%v truncated=%v", result.Output, result.Language.Succeeded(), result.TraceTruncated)
 	}
 }
 

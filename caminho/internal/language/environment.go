@@ -5,6 +5,7 @@ import "fmt"
 // RuntimeVariable is storage owned by one execution. It is deliberately
 // separate from Symbol, which belongs to static semantic analysis.
 type RuntimeVariable struct {
+	scope         int
 	Name          string
 	CanonicalName string
 	Type          TypeName
@@ -19,6 +20,8 @@ type RuntimeVariable struct {
 // Environment stores variables for one scope and can resolve names through an
 // enclosing environment. Each interpreter execution creates its own root.
 type Environment struct {
+	scope     int
+	scopePath []int
 	parent    *Environment
 	variables map[string]*RuntimeVariable
 }
@@ -36,6 +39,7 @@ func (e *Environment) define(name, canonicalName string, typeName TypeName, valu
 		return nil, fmt.Errorf("a variável %q já existe neste ambiente", name)
 	}
 	variable := &RuntimeVariable{
+		scope:         e.scope,
 		Name:          name,
 		CanonicalName: canonicalName,
 		Type:          typeName,

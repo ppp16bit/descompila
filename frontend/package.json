@@ -8,8 +8,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "test:collab": "bun run proof-tests/interoperability.ts",
-    "test:rooms": "bun run proof-tests/interoperability.ts --rooms",
+    "test:rooms": "bun run proof-tests/interoperability.ts",
     "build": "bun run typecheck && vite build",
     "preview": "vite preview"
   },

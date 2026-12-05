@@ -4,7 +4,6 @@ import type {WebsocketProvider} from 'y-websocket';
 import {Icon} from '../../components/ui/Icon';
 import {boardColors,defaultBoardColor,geometries,hitShape,isGeometry,moveShape,recolorShape,type Geometry,type Point,type Shape,type Tool} from './model';
 import {BoardShape} from './BoardShape';
-import {BoardAttachments} from './BoardAttachments';
 import {useRoomBoard} from './useRoomBoard';
 import {BoardCursors} from './BoardCursors';
 import {BoardStream} from './BoardStream';
@@ -15,10 +14,8 @@ const tools = [{id:'pointer',name:'Selecionar'},{id:'pencil',name:'Lápis'},{id:
 const shapeOptions = [...geometries, arrowTool];
 type Gesture = { pointerId: number; before: Shape[]; draft: BoardDraft };
 
-export function LocalBoard({hidden=false,media=false,upload:controlledUpload,setUpload,tools:layoutTools,membership,connected=false,provider,hideAttachments=false}:{
- hidden?:boolean;media?:boolean;upload?:boolean;setUpload?:(value:boolean)=>void;tools?:ReactNode;
- membership?:Membership;connected?:boolean;provider?:WebsocketProvider;
- hideAttachments?:boolean;
+export function LocalBoard({hidden=false,tools:layoutTools,membership,connected=false,provider}:{
+ hidden?:boolean;tools?:ReactNode;membership?:Membership;connected?:boolean;provider?:WebsocketProvider;
 }){
  const shared = useRoomBoard(membership, connected && !hidden);
  const stream = useMemo(() => new BoardStream(), []);
@@ -28,9 +25,7 @@ export function LocalBoard({hidden=false,media=false,upload:controlledUpload,set
    if (live && provider && notify) return stream.watch(provider, notify);
  }, [live, notify, provider, stream]);
  const remoteDrafts = useSyncExternalStore(stream.subscribeDrafts, stream.getDrafts, stream.getDrafts);
- const [localUpload,setLocalUpload]=useState(false),[shapeMenu,setShapeMenu]=useState(false),[geometry,setGeometry]=useState<Geometry>('rectangle'),[attachmentCount,setAttachmentCount]=useState(0),[clearAttachments,setClearAttachments]=useState(0);
- const upload=controlledUpload??localUpload;
- function changeUpload(value:boolean){if(setUpload)setUpload(value);else setLocalUpload(value);}
+ const [shapeMenu,setShapeMenu]=useState(false),[geometry,setGeometry]=useState<Geometry>('rectangle');
  const [tool,setTool]=useState<Tool>('pencil'),[zoom,setZoom]=useState(1),[localShapes,setLocalShapes]=useState<Shape[]>([]),[selected,setSelected]=useState<number|null>(null);
  const [preview,setPreview]=useState<BoardDraft|null>(null);
  const stored = shared?.shapes ?? localShapes;
@@ -57,10 +52,10 @@ export function LocalBoard({hidden=false,media=false,upload:controlledUpload,set
  const gestureFrame = useRef<number | null>(null);
  const [text,setText]=useState(''),[textAt,setTextAt]=useState<Point|null>(null);
  const [color,setColor]=useState<string>(defaultBoardColor),[colorMenu,setColorMenu]=useState(false),[eraserPoint,setEraserPoint]=useState<Point|null>(null);
- const canvas=useRef<SVGSVGElement>(null),viewport=useRef<HTMLDivElement>(null),shapeTrigger=useRef<HTMLButtonElement>(null),attachmentTrigger=useRef<HTMLButtonElement>(null),colorTrigger=useRef<HTMLButtonElement>(null);
+ const canvas=useRef<SVGSVGElement>(null),viewport=useRef<HTMLDivElement>(null),shapeTrigger=useRef<HTMLButtonElement>(null),colorTrigger=useRef<HTMLButtonElement>(null);
  useEffect(()=>{
    if (hidden) {
-     changeUpload(false); setShapeMenu(false); setColorMenu(false); cancelGesture();
+     setShapeMenu(false); setColorMenu(false); cancelGesture();
    }
  },[hidden]);
  useEffect(() => {
@@ -69,7 +64,6 @@ export function LocalBoard({hidden=false,media=false,upload:controlledUpload,set
  useEffect(() => () => {
    if (gestureFrame.current !== null) cancelAnimationFrame(gestureFrame.current);
  }, []);
- function closeAttachments(){changeUpload(false);attachmentTrigger.current?.focus();}
  function applyShapes(after: Shape[], before = stored) {
    if (shared) return shared.commit(before, after);
    setLocalShapes(after);
@@ -220,19 +214,17 @@ export function LocalBoard({hidden=false,media=false,upload:controlledUpload,set
    if (shared) shared.clear();
    else setLocalShapes([]);
    setSelected(null); setTextAt(null);
-   if (!hideAttachments) setClearAttachments(value => value + 1);
-   changeUpload(false); setShapeMenu(false); setColorMenu(false);
+   setShapeMenu(false); setColorMenu(false);
  }
- return <section className="local-board ws-secondary" style={{'--board-toolbar-bottom':`${toolbarBottom}px`} as CSSProperties} hidden={hidden} aria-label="Lousa" onPointerDown={event=>{if(!(event.target as Element).closest('.board-tools,.board-upload,.board-shape-menu,.board-color-menu')){if(upload)changeUpload(false);setShapeMenu(false);setColorMenu(false);}}} onKeyDown={event=>{if(event.key==='Escape'&&(upload||shapeMenu||colorMenu)){event.preventDefault();event.stopPropagation();if(upload)closeAttachments();if(colorMenu){setColorMenu(false);colorTrigger.current?.focus();}if(shapeMenu){setShapeMenu(false);shapeTrigger.current?.focus();}}}}>
+ return <section className="local-board ws-secondary" style={{'--board-toolbar-bottom':`${toolbarBottom}px`} as CSSProperties} hidden={hidden} aria-label="Lousa" onPointerDown={event=>{if(!(event.target as Element).closest('.board-tools,.board-shape-menu,.board-color-menu')){setShapeMenu(false);setColorMenu(false);}}} onKeyDown={event=>{if(event.key==='Escape'&&(shapeMenu||colorMenu)){event.preventDefault();event.stopPropagation();if(colorMenu){setColorMenu(false);colorTrigger.current?.focus();}if(shapeMenu){setShapeMenu(false);shapeTrigger.current?.focus();}}}}>
   <div className="board-tools" ref={toolbar} role="toolbar" aria-label="Ferramentas da lousa" onKeyDown={e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;const buttons=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[data-tool]')).filter(button=>button.getClientRects().length);const i=buttons.indexOf(document.activeElement as HTMLButtonElement);if(i<0)return;e.preventDefault();const index=e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;chooseTool(buttons[index].dataset.tool as Tool);buttons[index].focus();}}>
    {layoutTools}
    {tools.map(t=>t.id==='rectangle'?<div className="board-geometry-control" key={t.id}>
     {toolButton(geometries.find(item=>item.id===geometry)!, 'board-geometry-shortcut')}
     {tool==='arrow'&&toolButton(arrowTool, 'board-compact-arrow')}
-    <button ref={shapeTrigger} className="board-shapes-trigger" aria-label="Mais formas" aria-expanded={shapeMenu} aria-controls={`${marker}-shapes`} onClick={()=>{setShapeMenu(!shapeMenu);setColorMenu(false);changeUpload(false);}}><Icon name="chevron"/></button>
+    <button ref={shapeTrigger} className="board-shapes-trigger" aria-label="Mais formas" aria-expanded={shapeMenu} aria-controls={`${marker}-shapes`} onClick={()=>{setShapeMenu(!shapeMenu);setColorMenu(false);}}><Icon name="chevron"/></button>
    </div>:toolButton(t, t.id==='arrow'?'board-direct-arrow':undefined))}
-   <button ref={colorTrigger} className="board-color-trigger" aria-label="Cor do desenho" title="Cor do desenho" aria-expanded={colorMenu} aria-controls={`${marker}-colors`} onClick={()=>{setColorMenu(!colorMenu);setShapeMenu(false);changeUpload(false);}}><span style={{background:color}} aria-hidden="true"/></button>
-   {!hideAttachments && <button ref={attachmentTrigger} className="board-attachment" aria-label="Adicionar à lousa" aria-expanded={upload} onClick={()=>{changeUpload(!upload);setShapeMenu(false);setColorMenu(false);}}><Icon name="attachment"/></button>}
+   <button ref={colorTrigger} className="board-color-trigger" aria-label="Cor do desenho" title="Cor do desenho" aria-expanded={colorMenu} aria-controls={`${marker}-colors`} onClick={()=>{setColorMenu(!colorMenu);setShapeMenu(false);}}><span style={{background:color}} aria-hidden="true"/></button>
   </div>
   {shapeMenu&&<div className="board-shape-menu" style={{top:toolbarBottom}} id={`${marker}-shapes`} role="group" aria-label="Formas geométricas" onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key))return;const buttons=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button')).filter(button=>button.getClientRects().length);const index=buttons.indexOf(document.activeElement as HTMLButtonElement);event.preventDefault();buttons[event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(['ArrowRight','ArrowDown'].includes(event.key)?1:-1)+buttons.length)%buttons.length].focus();}}>
    {shapeOptions.map((shape,index)=><button key={shape.id} className={shape.id==='arrow'?'board-arrow-option':undefined} autoFocus={index===0} aria-label={shape.name} aria-pressed={tool===shape.id} onClick={()=>{chooseTool(shape.id);canvas.current?.focus();}}><Icon name={shape.id}/><span>{shape.name}</span></button>)}
@@ -261,9 +253,8 @@ export function LocalBoard({hidden=false,media=false,upload:controlledUpload,set
   }}>
    {shapes.map(shape=><BoardShape key={shape.id} shape={shape} prefix={marker} selected={selected===shape.id}/>)}
    {tool==='eraser'&&eraserPoint&&<circle className="board-eraser-cursor" cx={eraserPoint.x} cy={eraserPoint.y} r={10} style={{fill:'#c2c2b00a',stroke:'#c2c2b0',strokeWidth:1,pointerEvents:'none'}}/>}
-  </svg>{shapes.length===0&&attachmentCount===0&&<p className="board-empty">A lousa está vazia</p>}
+  </svg>{shapes.length===0&&<p className="board-empty">A lousa está vazia</p>}
   {live && <BoardCursors stream={stream} viewWidth={viewWidth} viewHeight={viewHeight} width={size.width * extent} height={size.height * extent} size={surfaceSize}/>}</div>
   <div className="board-view-controls" aria-label="Visualização da lousa"><button title="Limpar lousa" aria-label="Limpar lousa" disabled={!editable} onClick={clearBoard}>Limpar</button><button onClick={()=>setZoom(z=>Math.max(.5,z-.25))} disabled={zoom===.5} aria-label="Diminuir zoom">−</button><output aria-label="Zoom">{Math.round(zoom*100)}%</output><button onClick={()=>setZoom(z=>Math.min(2,z+.25))} disabled={zoom===2} aria-label="Aumentar zoom">+</button></div>
-  {!hideAttachments && <BoardAttachments clearSignal={clearAttachments} top={toolbarBottom} open={upload} close={closeAttachments} onCount={setAttachmentCount}/>}{media&&attachmentCount===0&&<p className="ws-help">Nenhum arquivo foi carregado.</p>}
  </section>;
 }

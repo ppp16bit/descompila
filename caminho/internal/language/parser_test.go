@@ -7,6 +7,10 @@ import (
 	"testing"
 )
 
+func Parse(tokens []Token) (*Program, []Diagnostic) {
+	return NewParser(tokens).ParseProgram()
+}
+
 func TestParserAcceptsEmptyProgramAndFinalLineWithoutPhysicalBreak(t *testing.T) {
 	empty := mustParseSource(t, "")
 	if !empty.Valid || len(empty.Statements) != 0 {

@@ -5,26 +5,11 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
-	"testing/fstest"
 )
 
 func TestMigration007PreservesGlobalCatalogAndDoesNotGrantTeachingByProfile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "version6.db")
-	old, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	previous := fstest.MapFS{}
-	for _, name := range []string{
-		"migrations/001_create_programs.sql", "migrations/002_create_challenges.sql",
-		"migrations/003_create_attempts.sql", "migrations/004_add_attempt_reviews.sql",
-		"migrations/005_create_users_and_sessions.sql", "migrations/006_add_authorship.sql",
-	} {
-		previous[name] = &fstest.MapFile{Data: mustReadMigration(t, name)}
-	}
-	if err := applyMigrations(t.Context(), old, previous); err != nil {
-		t.Fatal(err)
-	}
+	old := openSQLiteAtMigration(t, path, 6)
 	for _, statement := range []string{
 		`INSERT INTO users VALUES ('u','Ana','ana','protected','professor','2026-01-01T00:00:00Z')`,
 		`INSERT INTO user_sessions VALUES ('hash','u',1,2)`,
@@ -60,24 +45,21 @@ func TestMigration007PreservesGlobalCatalogAndDoesNotGrantTeachingByProfile(t *t
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
-		db, err := OpenSQLite(t.Context(), path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if after := read(db.SQL()); !reflect.DeepEqual(before, after) {
+		db := openSQLiteAtMigration(t, path, 7)
+		if after := read(db); !reflect.DeepEqual(before, after) {
 			t.Fatal("migration rewrote history", after)
 		}
 		var classID sql.NullString
-		if err := db.SQL().QueryRow("SELECT class_id FROM challenges WHERE id='c'").Scan(&classID); err != nil || classID.Valid {
+		if err := db.QueryRow("SELECT class_id FROM challenges WHERE id='c'").Scan(&classID); err != nil || classID.Valid {
 			t.Fatal("global challenge made private", err)
 		}
 		for _, table := range []string{"teaching_permissions", "classes", "class_members"} {
 			var count int
-			if err := db.SQL().QueryRow("SELECT count(*) FROM " + table).Scan(&count); err != nil || count != 0 {
+			if err := db.QueryRow("SELECT count(*) FROM " + table).Scan(&count); err != nil || count != 0 {
 				t.Fatal("invented class or teaching grant", table, count, err)
 			}
 		}
-		if _, err := db.SQL().Exec(`UPDATE challenges SET class_id='missing' WHERE id='c'`); err == nil {
+		if _, err := db.Exec(`UPDATE challenges SET class_id='missing' WHERE id='c'`); err == nil {
 			t.Fatal("missing class foreign key accepted")
 		}
 		if err := db.Close(); err != nil {

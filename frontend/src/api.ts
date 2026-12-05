@@ -10,6 +10,7 @@ export type ExecutionResult = {
   semanticDiagnostics: Diagnostic[];
   runtimeDiagnostics: Diagnostic[];
   events: ExecutionEvent[];
+  traceTruncated?: boolean;
   started: boolean;
   succeeded: boolean;
   cancelled: boolean;
@@ -67,6 +68,7 @@ export function isExecutionResult(value: unknown): value is ExecutionResult {
     Number.isInteger(item.inputsRemaining) && (item.inputsRemaining as number) >= 0 &&
     diagnosticKeys.every((key) => Array.isArray(item[key]) && item[key].every(isDiagnostic)) &&
     Array.isArray(item.events) && item.events.every(isExecutionEvent) &&
+    (item.traceTruncated === undefined || typeof item.traceTruncated === 'boolean') &&
     (item.error === undefined || isApiError(item.error));
 }
 

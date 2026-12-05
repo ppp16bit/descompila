@@ -157,7 +157,8 @@ func TestReplyToRoomInputLeavesStateUntouchedAfterConflict(t *testing.T) {
 			if err != nil || !reflect.DeepEqual(before, after) {
 				t.Fatalf("rejected reply changed inputs: before=%+v after=%+v err=%v", before, after, err)
 			}
-			current, err := m.CurrentExecution(room.RoomID, person.ResumeToken)
+			workspace, err := m.GetWorkspace(room.RoomID, person.ResumeToken, person.UserID)
+			current := workspace.Execution
 			if err != nil || current == nil || current.ID != waiting.ID || current.State != "finished" {
 				t.Fatalf("rejected reply changed execution: %+v, %v", current, err)
 			}
@@ -284,7 +285,7 @@ func TestSharedExecutionErrorsLimitsDeadlineAndIsolation(t *testing.T) {
 		{"syntax", "escreva (", nil, "", "syntax"},
 		{"semantic", "escreva valor", nil, "", "semantic"},
 		{"runtime", "escreva 1 / 0", nil, "", "runtime"},
-		{"events", "enquanto verdadeiro:\n    var valor = 1", nil, execution.ErrorEventLimit, ""},
+		{"steps", "enquanto verdadeiro:\n    var valor = 1", nil, execution.ErrorStepLimit, ""},
 		{"output", "enquanto verdadeiro:\n    escreva \"" + strings.Repeat("x", 2048) + "\"", nil, execution.ErrorOutputLimit, ""},
 	}
 	for _, tt := range cases {
@@ -314,7 +315,7 @@ func TestSharedExecutionErrorsLimitsDeadlineAndIsolation(t *testing.T) {
 				t.Fatal("input not consumed")
 			}
 			r2, p2 := membership(t, m)
-			if current, err := m.CurrentExecution(r2.RoomID, p2.ResumeToken); err != nil || current != nil {
+			if workspace, err := m.GetWorkspace(r2.RoomID, p2.ResumeToken, p2.UserID); err != nil || workspace.Execution != nil {
 				t.Fatal("execution leaked between rooms")
 			}
 		})
@@ -359,7 +360,7 @@ func TestSharedExecutionExpiryAndShutdownWaitForWorker(t *testing.T) {
 				m.rooms[r.RoomID].emptyAt = time.Now().Add(-EmptyTTL)
 				m.sweepLocked(time.Now())
 				m.mu.Unlock()
-				if _, err := m.Get(r.RoomID, p.ResumeToken); !errors.Is(err, ErrNotFound) {
+				if _, err := m.GetWorkspace(r.RoomID, p.ResumeToken, p.UserID); !errors.Is(err, ErrNotFound) {
 					t.Fatal(err)
 				}
 			}

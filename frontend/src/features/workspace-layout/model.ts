@@ -172,6 +172,13 @@ export function resizeSplit(tree: LayoutNode, id: string, ratio: number): Layout
   return first === tree.first && second === tree.second ? tree : { ...tree, first, second };
 }
 
+export function panelSide(panel: Rect | undefined, reference: Rect | undefined): DockEdge | undefined {
+  if (!panel || !reference) return;
+  if (panel.x + panel.width <= reference.x) return 'left';
+  if (reference.x + reference.width <= panel.x) return 'right';
+  return panel.y < reference.y ? 'top' : 'bottom';
+}
+
 export function dockTargetAt(panels: LayoutGeometry['panels'], moved: PanelId, x: number, y: number, singleColumn: boolean) {
   const hit = (Object.entries(panels) as [PanelId, Rect][]).find(([id, rect]) =>
     id !== moved && rect.width > 0 && rect.height > 0 &&

@@ -2,11 +2,15 @@ package httpapi
 
 import (
 	"net/http"
-	"net/url"
 
 	"github.com/ppp16bit/descompila/backend/internal/identity"
 	"github.com/ppp16bit/descompila/backend/internal/progress"
 )
+
+type progressDTO struct {
+	UserID  string           `json:"userId"`
+	Summary progress.Summary `json:"summary"`
+}
 
 func RegisterProgress(mux *http.ServeMux, store *progress.SQLiteStore, accounts *identity.Service, options IdentityOptions) {
 	auth := &identityHTTP{service: accounts, options: options}
@@ -19,24 +23,15 @@ func RegisterProgress(mux *http.ServeMux, store *progress.SQLiteStore, accounts 
 		if !ok {
 			return
 		}
-		query, err := url.ParseQuery(r.URL.RawQuery)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_pagination", "Use parâmetros de consulta válidos.")
+		if r.URL.RawQuery != "" {
+			writeError(w, http.StatusBadRequest, "unexpected_query", "O resumo de progresso não aceita parâmetros.")
 			return
 		}
-		limit, offset, validation := listParameters(query)
-		if validation != nil {
-			writeError(w, validation.status, validation.code, validation.message)
-			return
-		}
-		page, err := store.Personal(r.Context(), user.ID, limit, offset)
+		summary, err := store.Personal(r.Context(), user.ID)
 		if err != nil {
 			writeInternalError(w)
 			return
 		}
-		writeJSON(w, http.StatusOK, struct {
-			UserID string `json:"userId"`
-			progress.PersonalPage
-		}{user.ID, page})
+		writeJSON(w, http.StatusOK, progressDTO{UserID: user.ID, Summary: summary})
 	})
 }

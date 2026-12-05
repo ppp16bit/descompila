@@ -44,11 +44,6 @@ func NewLexer(source string) *Lexer {
 	}
 }
 
-// Lex converts all source code into tokens in a single call.
-func Lex(source string) ([]Token, []Diagnostic) {
-	return NewLexer(source).ScanTokens()
-}
-
 // ScanTokens processes one logical line at a time and always ends the result
 // with EOF. The line boundaries are byte offsets into source; no split strings
 // or whole-source rune slice are created.

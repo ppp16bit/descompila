@@ -236,22 +236,26 @@ func TestEvaluatorCancellationDuringLastProgress(t *testing.T) {
 	}
 }
 
+type afterExecution struct {
+	execution.Runner
+	cancel context.CancelFunc
+}
+
+func (r afterExecution) Execute(ctx context.Context, source string, inputs []string) execution.Result {
+	result := r.Runner.Execute(ctx, source, inputs)
+	r.cancel()
+	return result
+}
+
 func TestEvaluatorLimitAndCancellationPreserveBothCauses(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	count := 0
-	service := execution.NewService(func(caminho.Event) (any, error) {
-		count++
-		if count == execution.MaxEvents {
-			cancel()
-		}
-		return struct{}{}, nil
-	})
+	service := afterExecution{Runner: testExecutionService(), cancel: cancel}
 	attempt := attemptFor("enquanto verdadeiro:\n    escreva 1", challenges.TestCase{}, challenges.TestCase{})
 	var saved []CaseResult
 	completion, err := NewEvaluator(service).Evaluate(ctx, attempt.Source, attempt.Snapshot.TestCases, func(results []CaseResult, passed int) error { saved = results; return nil })
-	if err != nil || completion.State != StateInterrupted || completion.InterruptionReason != "cancelled" || len(saved) != 2 || saved[0].Status != CaseLimitExceeded || saved[0].Error == nil || saved[0].Error.Code != "event_limit_exceeded" || saved[0].Output == "" || saved[1].Status != CaseNotRun {
-		t.Fatalf("count=%d completion=%+v saved=%+v err=%v", count, completion, saved, err)
+	if err != nil || completion.State != StateInterrupted || completion.InterruptionReason != "cancelled" || len(saved) != 2 || saved[0].Status != CaseLimitExceeded || saved[0].Error == nil || saved[0].Error.Code != "output_limit_exceeded" || saved[0].Output == "" || saved[1].Status != CaseNotRun {
+		t.Fatalf("completion=%+v saved=%+v err=%v", completion, saved, err)
 	}
 }
 
@@ -268,14 +272,7 @@ func TestEvaluatorLimitAndRequestDeadline(t *testing.T) {
 	base, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	ctx := deadlineSignal{base}
-	count := 0
-	service := execution.NewService(func(caminho.Event) (any, error) {
-		count++
-		if count == execution.MaxEvents {
-			cancel()
-		}
-		return struct{}{}, nil
-	})
+	service := afterExecution{Runner: testExecutionService(), cancel: cancel}
 	db, store, challengeStore, _ := openAttemptStores(t)
 	defer db.Close()
 	snapshot := createSnapshot(t, challengeStore)
@@ -289,7 +286,7 @@ func TestEvaluatorLimitAndRequestDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if completion.State != StateInterrupted || completion.InterruptionReason != "cancelled" || completion.Results[0].Status != CaseLimitExceeded || completion.Results[0].Error.Code != "event_limit_exceeded" || completion.Results[1].Status != CaseNotRun {
+	if completion.State != StateInterrupted || completion.InterruptionReason != "cancelled" || completion.Results[0].Status != CaseLimitExceeded || completion.Results[0].Error.Code != "output_limit_exceeded" || completion.Results[1].Status != CaseNotRun {
 		t.Fatalf("completion=%+v", completion)
 	}
 	finished, err := store.Complete(t.Context(), attempt.ID, completion)

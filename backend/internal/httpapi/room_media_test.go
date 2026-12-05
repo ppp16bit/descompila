@@ -83,19 +83,15 @@ func TestRoomAttachmentsFollowMembership(t *testing.T) {
 		t.Fatalf("download status=%d headers=%v bytes=%d errors=(%v, %v)", response.StatusCode, response.Header, len(data), readErr, headerErr)
 	}
 
-	type attachmentState struct {
-		Attachments []rooms.Attachment       `json:"attachments"`
-		Capacity    rooms.AttachmentCapacity `json:"attachmentCapacity"`
-	}
-	readAttachments := func(client *http.Client, membership membershipDTO) attachmentState {
+	readAttachments := func(client *http.Client, membership membershipDTO) roomStateDTO {
 		t.Helper()
-		return decodeAuthorship[attachmentState](t, h.call(t, client, "GET", roomPath, membership.ResumeToken, nil, http.StatusOK))
+		return decodeAuthorship[roomWorkspaceDTO](t, h.call(t, client, "GET", roomPath+"/workspace", membership.ResumeToken, nil, http.StatusOK)).Room
 	}
 	snapshot := readAttachments(guest, b)
-	if snapshot.Capacity.RemainingAttachments != rooms.MaxRoomAttachments-2 ||
-		snapshot.Capacity.MaxFileBytes != rooms.MaxAttachmentBytes ||
-		snapshot.Capacity.RemainingBytes != (160<<20)-len(pdf) {
-		t.Fatalf("remaining attachment capacity: %+v", snapshot.Capacity)
+	if snapshot.AttachmentCapacity.RemainingAttachments != rooms.MaxRoomAttachments-2 ||
+		snapshot.AttachmentCapacity.MaxFileBytes != rooms.MaxAttachmentBytes ||
+		snapshot.AttachmentCapacity.RemainingBytes != (160<<20)-len(pdf) {
+		t.Fatalf("remaining attachment capacity: %+v", snapshot.AttachmentCapacity)
 	}
 	if shared := snapshot.Attachments; len(shared) != 2 || shared[0].Name != "Introdução.pdf" || !shared[0].CanRemove ||
 		shared[1].CanRemove || shared[1].URL != "https://example.org/aula#parte1" {
@@ -108,7 +104,7 @@ func TestRoomAttachmentsFollowMembership(t *testing.T) {
 	}
 	h.call(t, owner, "DELETE", filePath, a.ResumeToken, nil, http.StatusNoContent)
 	h.call(t, owner, "GET", filePath, a.ResumeToken, nil, http.StatusNotFound)
-	if remaining := readAttachments(owner, a).Capacity; remaining.RemainingAttachments != rooms.MaxRoomAttachments-1 ||
+	if remaining := readAttachments(owner, a).AttachmentCapacity; remaining.RemainingAttachments != rooms.MaxRoomAttachments-1 ||
 		remaining.RemainingBytes != 160<<20 {
 		t.Fatalf("removing a file must restore capacity: %+v", remaining)
 	}

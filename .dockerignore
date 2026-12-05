@@ -46,3 +46,4 @@ frontend/*
 **/*.db*
 **/*.sqlite*
 **/*_test.go
+backend/internal/challenges/testdata/

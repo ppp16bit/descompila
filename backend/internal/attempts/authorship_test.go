@@ -1,7 +1,6 @@
 package attempts
 
 import (
-	"errors"
 	"reflect"
 	"testing"
 
@@ -83,74 +82,6 @@ func TestAttemptAuthorSnapshotSurvivesProgressRecoveryAndReopen(t *testing.T) {
 				t.Fatal("guest acquired an account")
 			}
 		}
-	}
-}
-
-func TestReviewAuthorshipCannotBeOverwrittenByAnotherActor(t *testing.T) {
-	db, store, challenges, _ := openAttemptStores(t)
-	defer db.Close()
-	seedAuthors(t, db)
-	snapshot := createSnapshot(t, challenges)
-	attempt, err := store.Create(t.Context(), snapshot.ID, "escreva 0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.Complete(t.Context(), attempt.ID, Completion{State: StateCompleted, Results: []CaseResult{}}); err != nil {
-		t.Fatal(err)
-	}
-	old, created, err := store.PutReview(t.Context(), attempt.ID, ReviewValues{ReviewerName: "Ana", Comment: "Guest version", Verdict: VerdictApproved})
-	if err != nil || !created || old.ReviewerUserID != "" {
-		t.Fatal(old, created, err)
-	}
-	identified, created, err := store.PutReview(t.Context(), attempt.ID, ReviewValues{ReviewerName: "Ana", ReviewerUserID: "ana", Comment: "New signed version", Verdict: VerdictNeedsRevision})
-	if err != nil || created || identified.ReviewerUserID != "ana" || !identified.CreatedAt.Equal(old.CreatedAt) {
-		t.Fatal(identified, created, err)
-	}
-	for _, other := range []string{"", "bia"} {
-		_, _, err := store.PutReview(t.Context(), attempt.ID, ReviewValues{ReviewerName: "Spoof", ReviewerUserID: other, Comment: "Overwrite", Verdict: VerdictApproved})
-		if !errors.Is(err, ErrReviewAuthorConflict) {
-			t.Fatal(other, err)
-		}
-	}
-	got, err := store.Get(t.Context(), attempt.ID)
-	if err != nil || got.Review == nil || !reflect.DeepEqual(*got.Review, identified) || got.Author != nil || got.PassedCount != 0 {
-		t.Fatal(got, err)
-	}
-	updated, created, err := store.PutReview(t.Context(), attempt.ID, ReviewValues{ReviewerName: "Ana", ReviewerUserID: "ana", Comment: "Author update", Verdict: VerdictApproved})
-	if err != nil || created || updated.ReviewerUserID != "ana" {
-		t.Fatal(updated, err)
-	}
-}
-
-func TestConcurrentReviewClaimHasOneCanonicalAuthor(t *testing.T) {
-	db, store, challenges, _ := openAttemptStores(t)
-	defer db.Close()
-	seedAuthors(t, db)
-	snapshot := createSnapshot(t, challenges)
-	attempt, err := store.Create(t.Context(), snapshot.ID, "escreva 0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.Complete(t.Context(), attempt.ID, Completion{State: StateCompleted, Results: []CaseResult{}}); err != nil {
-		t.Fatal(err)
-	}
-	start := make(chan struct{})
-	finished := make(chan error, 2)
-	for _, id := range []string{"ana", "bia"} {
-		go func() {
-			<-start
-			_, _, err := store.PutReview(t.Context(), attempt.ID, ReviewValues{ReviewerName: id, ReviewerUserID: id, Comment: id, Verdict: VerdictApproved})
-			finished <- err
-		}()
-	}
-	close(start)
-	first, second := <-finished, <-finished
-	if !(first == nil && errors.Is(second, ErrReviewAuthorConflict) || second == nil && errors.Is(first, ErrReviewAuthorConflict)) {
-		t.Fatal(first, second)
-	}
-	review, err := store.GetReview(t.Context(), attempt.ID)
-	if err != nil || review.ReviewerUserID == "" || review.ReviewerUserID != review.Comment {
-		t.Fatal(review, err)
 	}
 }
 

@@ -143,25 +143,7 @@ func (s *SQLiteStore) GetForAuthor(ctx context.Context, id, authorID string) (At
 }
 
 func (s *SQLiteStore) get(ctx context.Context, predicate string, parameters ...any) (Attempt, error) {
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return Attempt{}, fmt.Errorf("iniciar leitura da tentativa: %w", err)
-	}
-	defer tx.Rollback()
-	attempt, err := scanAttempt(tx.QueryRowContext(ctx, attemptSelect+" WHERE "+predicate+" AND "+catalogAttempt, parameters...))
-	if err != nil {
-		return Attempt{}, err
-	}
-	review, err := getReviewFrom(tx.QueryRowContext(ctx, reviewSelect+" WHERE attempt_id = ?", attempt.ID))
-	if err == nil {
-		attempt.Review = &review
-	} else if !errors.Is(err, ErrReviewNotFound) {
-		return Attempt{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return Attempt{}, fmt.Errorf("confirmar leitura da tentativa: %w", err)
-	}
-	return attempt, nil
+	return scanAttempt(s.db.QueryRowContext(ctx, attemptSelect+" WHERE "+predicate+" AND "+catalogAttempt, parameters...))
 }
 
 func (s *SQLiteStore) List(ctx context.Context, challengeID string, limit, offset int) ([]Summary, error) {
@@ -269,7 +251,7 @@ func (s *SQLiteStore) InterruptRunning(ctx context.Context, reason string) (int,
 }
 
 // Private challenges from older databases remain outside the catalog.
-const catalogAttempt = `EXISTS (SELECT 1 FROM challenges c WHERE c.id = attempts.challenge_id AND c.class_id IS NULL)`
+const catalogAttempt = `EXISTS (SELECT 1 FROM challenges c WHERE c.id = attempts.challenge_id AND c.catalog_visible = 1)`
 
 const attemptSelect = `SELECT id, challenge_id, source, snapshot_json, state, results_json,
     passed_count, total_count, interruption_reason, created_at, completed_at, author_user_id, author_name FROM attempts`

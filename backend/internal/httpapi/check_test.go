@@ -2,12 +2,97 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
+
+	caminho "github.com/ppp16bit/descompila/caminho"
 )
+
+type testSourceChecker func(context.Context, string) (caminho.SourceDiagnostics, error)
+
+func (f testSourceChecker) Check(ctx context.Context, source string) (caminho.SourceDiagnostics, error) {
+	return f(ctx, source)
+}
+
+func TestCheckSharesIdenticalSourceAndReusesResult(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ready := make(chan struct{})
+		calls := 0
+		checks := sourceChecks{checker: testSourceChecker(func(ctx context.Context, _ string) (caminho.SourceDiagnostics, error) {
+			calls++
+			select {
+			case <-ready:
+				return caminho.SourceDiagnostics{}, nil
+			case <-ctx.Done():
+				return caminho.SourceDiagnostics{}, ctx.Err()
+			}
+		})}
+		leader, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		first := make(chan error, 1)
+		follower := make(chan error, 1)
+		go func() { _, err := checks.analyze(leader, "escreva 1"); first <- err }()
+		synctest.Wait()
+		go func() { _, err := checks.analyze(context.Background(), "escreva 1"); follower <- err }()
+		synctest.Wait()
+		if calls != 1 {
+			t.Fatalf("identical concurrent requests called the checker %d times", calls)
+		}
+		if _, err := checks.analyze(context.Background(), "escreva 2"); !errors.Is(err, errSourceCheckBusy) {
+			t.Fatalf("another source must respect the existing concurrency limit: %v", err)
+		}
+		cancel()
+		if err := <-first; !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancelled requester: %v", err)
+		}
+		close(ready)
+		if err := <-follower; err != nil {
+			t.Fatalf("cancelling one requester interrupted the shared check: %v", err)
+		}
+		if _, err := checks.analyze(context.Background(), "escreva 1"); err != nil || calls != 1 {
+			t.Fatalf("cached analysis called checker %d times: %v", calls, err)
+		}
+
+		time.Sleep(sourceCheckTTL)
+		if _, err := checks.analyze(context.Background(), "escreva 1"); err != nil || calls != 2 {
+			t.Fatalf("expired analysis called checker %d times: %v", calls, err)
+		}
+	})
+}
+
+func TestCheckCancelsAbandonedAnalysisAndRetries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		calls := 0
+		checks := sourceChecks{checker: testSourceChecker(func(ctx context.Context, _ string) (caminho.SourceDiagnostics, error) {
+			calls++
+			if calls == 1 {
+				<-ctx.Done()
+				return caminho.SourceDiagnostics{}, ctx.Err()
+			}
+			return caminho.SourceDiagnostics{}, nil
+		})}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() { _, err := checks.analyze(ctx, "escreva 1"); done <- err }()
+		synctest.Wait()
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancelled requester: %v", err)
+		}
+		synctest.Wait()
+		if _, err := checks.analyze(context.Background(), "escreva 1"); err != nil || calls != 2 {
+			t.Fatalf("cancelled analysis must free its slot and skip the cache: %d calls, %v", calls, err)
+		}
+	})
+}
 
 func TestCheckReportsStaticDiagnosticsWithoutRunning(t *testing.T) {
 	handler := NewHandler(nil)

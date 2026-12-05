@@ -71,7 +71,7 @@ func (s *SQLiteStore) syncCatalog(ctx context.Context, data []byte) error {
 		where = " AND (catalog_key IS NULL OR catalog_key NOT IN (" + strings.Join(placeholders, ",") + "))"
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE challenges SET status = ?, updated_at = ?
-        WHERE class_id IS NULL AND status = ?`+where, active...); err != nil {
+        WHERE catalog_visible = 1 AND status = ?`+where, active...); err != nil {
 		return fmt.Errorf("archive retired challenges: %w", err)
 	}
 	return tx.Commit()
@@ -132,7 +132,7 @@ func syncCatalogEntry(ctx context.Context, tx *sql.Tx, entry catalogEntry, now t
 		return err
 	}
 	var id string
-	err := tx.QueryRowContext(ctx, `SELECT id FROM challenges WHERE catalog_key = ? AND class_id IS NULL
+	err := tx.QueryRowContext(ctx, `SELECT id FROM challenges WHERE catalog_key = ? AND catalog_visible = 1
         ORDER BY created_at, id LIMIT 1`, entry.Key).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		id, err = newID()
@@ -166,7 +166,7 @@ func syncCatalogEntry(ctx context.Context, tx *sql.Tx, entry catalogEntry, now t
 	}
 	// Older imports could create several records for the same key. Keep their history.
 	_, err = tx.ExecContext(ctx, `UPDATE challenges SET status = ?, updated_at = ?
-        WHERE catalog_key = ? AND class_id IS NULL AND id <> ? AND status = ?`, StatusArchived,
+        WHERE catalog_key = ? AND catalog_visible = 1 AND id <> ? AND status = ?`, StatusArchived,
 		formatTime(now), entry.Key, id, StatusActive)
 	return err
 }

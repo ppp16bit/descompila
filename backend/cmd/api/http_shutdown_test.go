@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ppp16bit/descompila/backend/internal/programs"
+	"github.com/ppp16bit/descompila/backend/internal/database"
 )
 
 type observedListener struct {
@@ -41,11 +41,11 @@ func await[T any](t *testing.T, c <-chan T) T {
 func TestRealHTTPShutdown(t *testing.T) {
 	for _, forced := range []bool{false, true} {
 		t.Run(map[bool]string{false: "graceful", true: "deadline"}[forced], func(t *testing.T) {
-			store, err := programs.OpenSQLite(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+			db, err := database.OpenSQLite(t.Context(), filepath.Join(t.TempDir(), "test.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer store.Close()
+			defer db.Close()
 			listener, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)
@@ -94,7 +94,7 @@ func TestRealHTTPShutdown(t *testing.T) {
 			closedDB := make(chan struct{})
 			go func() {
 				e := shutdown(ctx, server, handlers, cancel)
-				_ = store.Close()
+				_ = db.Close()
 				close(closedDB)
 				finished <- e
 			}()
@@ -130,7 +130,7 @@ func TestRealHTTPShutdown(t *testing.T) {
 				t.Fatal("database closed before handler")
 			default:
 			}
-			if _, e := store.List(context.Background(), 20, 0); e != nil {
+			if e := db.SQL().PingContext(context.Background()); e != nil {
 				t.Fatalf("database prematurely unavailable: %v", e)
 			}
 			unblock()
@@ -148,7 +148,7 @@ func TestRealHTTPShutdown(t *testing.T) {
 			}
 			await(t, closedDB)
 			await(t, base.Done())
-			if _, e := store.List(context.Background(), 20, 0); e == nil {
+			if e := db.SQL().PingContext(context.Background()); e == nil {
 				t.Fatal("database still open")
 			}
 			if e := await(t, serving); !errors.Is(e, http.ErrServerClosed) {

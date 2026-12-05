@@ -21,4 +21,4 @@
 .room-chat:not([hidden]) { animation:ws-panel-enter 140ms ease-out; }
 @media(prefers-reduced-motion:reduce) { .room-chat { animation:none!important; } }
 @media(max-width:900px) { .room-chat { width:40%; min-width:250px; } }
-@media(max-width:600px) { .ws-body:has(.room-chat:not([hidden])) { flex-direction:column; } .ws-body:has(.room-chat:not([hidden])) .ws-editing-area { display:flex; flex:1; min-height:0; } .room-chat:not([hidden]) { width:100%; min-width:0; max-width:none; height:42%; max-height:340px; margin:8px 0 0; } }
+@media(max-width:600px) { .room-chat:not([hidden]) { width:100%; min-width:0; max-width:none; height:42%; max-height:340px; margin:8px 0 0; } }

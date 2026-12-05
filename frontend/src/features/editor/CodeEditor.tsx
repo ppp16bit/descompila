@@ -1,15 +1,12 @@
 import { useEffect, useRef, type RefObject } from 'react';
-import { yCollab } from 'y-codemirror.next';
-import type * as Y from 'yjs';
-import type { WebsocketProvider } from 'y-websocket';
-import { Compartment, EditorState } from '@codemirror/state';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { EditorView, highlightActiveLine, highlightActiveLineGutter, drawSelection, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { syntaxHighlighting, HighlightStyle } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
 import { caminhoIndentation, caminhoLanguage, positionOffset } from './language';
-import { remotePresence } from './remote-presence';
 import { liveDiagnostics } from './live-diagnostics';
+import { executionHighlight } from './execution-highlight';
 import './collaboration.css';
 import './live-diagnostics.css';
 
@@ -17,17 +14,17 @@ export type CodeLocation = { line: number; column: number; key: number };
 export function CodeEditor({ initialSource, onChange, location, viewRef, collaboration, readOnly = false, emptyHint }: {
   readOnly?: boolean;
   emptyHint?: string;
-  collaboration?: { doc: Y.Doc; provider: WebsocketProvider };
+  collaboration?: { source: () => string; extensions: () => Extension };
   initialSource: string; onChange: (value: string) => void; location: CodeLocation | null; viewRef: RefObject<EditorView | null>;
 }) {
   const editability = useRef(new Compartment());
   const host = useRef<HTMLDivElement>(null);
   const change = useRef(onChange); change.current = onChange;
   useEffect(() => {
-    const view = new EditorView({ parent: host.current!, state: EditorState.create({ doc: collaboration ? collaboration.doc.getText('source').toString() : initialSource, extensions: [
-      editability.current.of(EditorView.editable.of(!readOnly)), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(), ...(collaboration ? [yCollab(collaboration.doc.getText('source'), collaboration.provider.awareness),remotePresence] : [history()]),
+    const view = new EditorView({ parent: host.current!, state: EditorState.create({ doc: collaboration?.source() ?? initialSource, extensions: [
+      editability.current.of(EditorView.editable.of(!readOnly)), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(), collaboration?.extensions() ?? history(),
       keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]), caminhoLanguage, caminhoIndentation,
-      liveDiagnostics,
+      liveDiagnostics, executionHighlight,
       ...(emptyHint ? [placeholder(emptyHint)] : []),
       EditorView.contentAttributes.of({ 'aria-label': 'Código Caminho', 'aria-keyshortcuts': 'F8', spellcheck: 'false' }),
       syntaxHighlighting(HighlightStyle.define([
@@ -42,6 +39,7 @@ export function CodeEditor({ initialSource, onChange, location, viewRef, collabo
         '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'transparent' },
         '&.cm-focused .cm-activeLine': { backgroundColor: 'var(--ws-active-line, #1c1c1c)' },
         '&.cm-focused .cm-activeLineGutter': { color: 'var(--ws-accent, #a6bb80)' },
+        '.cm-line.cm-execution-line': { boxShadow: 'inset 2px 0 var(--ws-accent)', backgroundColor: 'color-mix(in srgb, var(--ws-accent) 9%, transparent)' },
         '.cm-placeholder': { color: '#999d8f', fontStyle: 'italic', userSelect: 'none' },
         '&.cm-focused .cm-placeholder': { display: 'none' },
         '.cm-cursor': { borderLeftColor: '#c1c4b0' }, '&.cm-focused .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: '#475239' },

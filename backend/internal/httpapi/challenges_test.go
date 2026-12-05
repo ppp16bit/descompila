@@ -16,7 +16,6 @@ import (
 	"github.com/ppp16bit/descompila/backend/internal/database"
 	"github.com/ppp16bit/descompila/backend/internal/execution"
 	"github.com/ppp16bit/descompila/backend/internal/httpapi"
-	"github.com/ppp16bit/descompila/backend/internal/programs"
 )
 
 type savedChallenge struct {
@@ -34,7 +33,7 @@ type savedChallenge struct {
 	UpdatedAt string `json:"updatedAt"`
 }
 
-func newChallengesHandler(t *testing.T) (http.Handler, *challenges.SQLiteStore) {
+func newChallengesHandler(t *testing.T) (http.Handler, *challenges.SQLiteStore, *database.SQLite) {
 	t.Helper()
 	db, err := database.OpenSQLite(t.Context(), filepath.Join(t.TempDir(), "caminho.db"))
 	if err != nil {
@@ -42,7 +41,7 @@ func newChallengesHandler(t *testing.T) (http.Handler, *challenges.SQLiteStore) 
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	catalog := challenges.NewSQLite(db)
-	return httpapi.NewHandler(programs.NewSQLite(db), catalog), catalog
+	return httpapi.NewHandler(catalog), catalog, db
 }
 
 func createHTTPChallenge(t *testing.T, catalog *challenges.SQLiteStore, title string) challenges.Challenge {
@@ -70,7 +69,7 @@ func decodeChallenge(t *testing.T, response *httptest.ResponseRecorder) savedCha
 }
 
 func TestChallengeDetailPreservesPublishedCases(t *testing.T) {
-	handler, catalog := newChallengesHandler(t)
+	handler, catalog, _ := newChallengesHandler(t)
 	created := createHTTPChallenge(t, catalog, "Soma")
 	response := serve(t, handler, http.MethodGet, "/api/challenges/"+created.ID, "")
 	got := decodeChallenge(t, response)
@@ -88,13 +87,13 @@ func TestChallengeDetailPreservesPublishedCases(t *testing.T) {
 }
 
 func TestChallengesHTTPListFiltersAndPagination(t *testing.T) {
-	handler, catalog := newChallengesHandler(t)
+	handler, catalog, db := newChallengesHandler(t)
 	ids := make([]string, 0, 3)
 	for _, title := range []string{"A", "B", "C"} {
 		created := createHTTPChallenge(t, catalog, title)
 		ids = append(ids, created.ID)
 	}
-	if _, err := catalog.SetStatus(t.Context(), ids[1], challenges.StatusArchived); err != nil {
+	if _, err := db.SQL().ExecContext(t.Context(), "UPDATE challenges SET status = 'archived' WHERE id = ?", ids[1]); err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {
@@ -128,7 +127,7 @@ func TestChallengesHTTPListFiltersAndPagination(t *testing.T) {
 }
 
 func TestChallengeEvaluationHTTPValidationAndLimits(t *testing.T) {
-	handler, catalog := newChallengesHandler(t)
+	handler, catalog, _ := newChallengesHandler(t)
 	challenge := createHTTPChallenge(t, catalog, "Soma")
 	target := "/api/challenges/" + challenge.ID + "/evaluate"
 	cases := []struct {
@@ -220,7 +219,7 @@ func (failingChallengeStore) List(context.Context, challenges.Status, int, int) 
 	return challenges.Page{}, challengePrivateError
 }
 func TestChallengeStoreFailuresAreRedacted(t *testing.T) {
-	handler := httpapi.NewHandler(nil, failingChallengeStore{})
+	handler := httpapi.NewHandler(failingChallengeStore{})
 	for _, target := range []string{"/api/challenges", "/api/challenges/id"} {
 		response := serve(t, handler, http.MethodGet, target, "")
 		if response.Code != 500 || strings.Contains(response.Body.String(), "SQL") || strings.Contains(response.Body.String(), "/private") {
@@ -230,7 +229,7 @@ func TestChallengeStoreFailuresAreRedacted(t *testing.T) {
 }
 
 func TestChallengeMissingAndMethods(t *testing.T) {
-	handler, _ := newChallengesHandler(t)
+	handler, _, _ := newChallengesHandler(t)
 	response := serve(t, handler, http.MethodGet, "/api/challenges/missing", "")
 	var apiError rawError
 	_ = json.Unmarshal(response.Body.Bytes(), &apiError)

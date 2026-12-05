@@ -1,0 +1,34 @@
+.workspace-app .test-case-inputs {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  margin: 0;
+  border: 1px solid var(--ws-border);
+  border-radius: var(--ws-radius);
+}
+
+.test-case-inputs legend { padding-inline: 4px; font-size: 12px; }
+.workspace-app .test-case-inputs p { margin: 0; color: var(--ws-muted); font-size: 12px; }
+.test-case-inputs > button { justify-self: start; }
+
+.test-input-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+}
+
+.test-input-row label { min-width: 0; }
+.test-input-row textarea { box-sizing: border-box; width: 100%; }
+
+.workspace-app .test-input-remove {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 36px;
+  padding: 6px;
+  color: var(--ws-muted);
+}
+
+.test-input-remove svg { width: 14px; height: 14px; }

@@ -13,6 +13,17 @@ import (
 	"github.com/ppp16bit/descompila/backend/internal/httpapi"
 )
 
+func serve(t *testing.T, handler http.Handler, method, target, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	request := httptest.NewRequest(method, target, strings.NewReader(body))
+	if body != "" {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	return response
+}
+
 type response struct {
 	Output             string `json:"output"`
 	LexicalDiagnostics []struct {
@@ -33,9 +44,13 @@ type response struct {
 		Hint         *struct{ Code, Message, Example string }
 	} `json:"runtimeDiagnostics"`
 	Events []struct {
-		Category string
-		Data     json.RawMessage
+		Category      string
+		Data          json.RawMessage
+		ScopePath     []int
+		BindingScope  int
+		CanonicalName string
 	} `json:"events"`
+	TraceTruncated  bool `json:"traceTruncated"`
 	Started         bool `json:"started"`
 	Succeeded       bool `json:"succeeded"`
 	Cancelled       bool `json:"cancelled"`

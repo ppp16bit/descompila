@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
-import { testSolution, submitSolution, testFreeCode } from '../src/features/challenges/evaluation';
+import { testSolution, submitSolution } from '../src/features/challenges/evaluation';
 import { initialSource } from '../src/features/experience-preview/model';
 import { createExecutionPayload } from '../src/execution';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { CaseResultCard } from '../src/features/challenges/ChallengeWorkbench';
+import { ChallengePreview } from '../src/features/experience-preview/ChallengePreview';
 import { ResultPreview, TestsPreview } from '../src/features/experience-preview/ResultPreview';
 
 const result = (output: string) => ({
@@ -20,6 +20,16 @@ test('editor vazio envia só o documento, sem incorporar a mensagem visual de bo
 const officialCase = { inputs: ['5'], expectedOutput: '10\n' };
 const snapshot = { id: 'desafio', title: 'Exibir', difficulty: 'easy', description: 'Escreva.', initialSource: '', status: 'active',
   createdAt: '', updatedAt: '', testCases: [officialCase] };
+
+test('o enunciado publicado é renderizado como texto', () => {
+  const description = '<em>Enunciado</em>';
+  const html = renderToStaticMarkup(createElement(ChallengePreview, {
+    id: 'enunciado', open: false, closeButton: null, openList: () => {}, position: 1,
+    challenge: { ...snapshot, difficulty: 'easy', status: 'active', description },
+  }));
+  expect(html).toContain('&lt;em&gt;Enunciado&lt;/em&gt;');
+  expect(html).not.toContain(description);
+});
 
 test('cada caso pode ser executado separadamente com o mesmo código', () => {
   const html = renderToStaticMarkup(createElement(TestsPreview, {
@@ -54,31 +64,6 @@ test('testar solicita uma avaliação e usa os casos e as classificações do Go
   } finally { globalThis.fetch = original; }
 });
 
-test('espaço livre envia casos próprios sem desafio e mostra a comparação do servidor', async () => {
-  const original = globalThis.fetch;
-  const cases = [{ inputs: ['2'], expectedOutput: '4\n' }, { inputs: ['3'], expectedOutput: '7\n' }];
-  globalThis.fetch = (async (path, options) => {
-    expect(path).toBe('/api/free/evaluate');
-    expect(JSON.parse(options!.body as string)).toEqual({ source: 'código', cases });
-    return Response.json({ source: 'código', cases, state: 'completed', passedCount: 1, totalCount: 2,
-      results: [{ index: 0, status: 'passed', ...result('4\n') },
-        { index: 1, status: 'wrong_output', ...result('6\n'),
-          firstDifference: { line: 1, kind: 'different', expected: '7', received: '6' } }] });
-  }) as typeof fetch;
-  try {
-    const received = await testFreeCode('código', cases, new AbortController().signal);
-    expect(received.attemptId).toBeNull();
-    expect([received.passedCount, received.totalCount]).toEqual([1, 2]);
-    expect(received.outcomes[1].firstDifference).toEqual({ line: 1, kind: 'different', expected: '7', received: '6' });
-    const html = renderToStaticMarkup(createElement(ResultPreview, {
-      evaluation: { phase: 'finished', outcomes: received.outcomes, attemptId: null, message: '', submitting: false, total: 2, passed: 1 },
-      onTrace: () => {},
-    }));
-    expect(html).toContain('1 de 2 casos aprovados');
-    expect(html).toContain('Primeira diferença · linha 1');
-  } finally { globalThis.fetch = original; }
-});
-
 test('cancelar um teste descarta uma resposta atrasada', async () => {
   const original = globalThis.fetch;
   let release!: (value: Response) => void;
@@ -108,7 +93,22 @@ test('envio confirma o snapshot oficial e conserva casos parciais no HTTP 408', 
     const received = await submitSolution('desafio', 'código', new AbortController().signal);
     expect(received.interrupted).toBe(true);
     expect(received.attemptId).toBe('tentativa');
-    expect(received.outcomes[0]).toEqual({ inputs: ['5'], expectedOutput: '10\n', output: '10\n', status: 'passed', diagnostics: [] });
+    expect(received.outcomes[0]).toEqual({ inputs: ['5'], expectedOutput: '10\n', output: '10\n', status: 'passed', started: true, diagnostics: [] });
+  } finally { globalThis.fetch = original; }
+});
+
+test('a avaliação indica a posição da entrada que faltou no caso', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => Response.json({
+    source: 'código', challengeId: 'desafio', state: 'completed', snapshot, customCases: [], passedCount: 0, totalCount: 1,
+    results: [{ index: 0, status: 'execution_error', ...result(''), succeeded: false, inputsConsumed: 1,
+      error: { code: 'input_exhausted', message: 'Faltou um valor para o comando leia.' } }],
+  })) as typeof fetch;
+  try {
+    const received = await testSolution('desafio', 'código', [], new AbortController().signal);
+    expect(received.outcomes[0].diagnostics).toEqual([
+      'Faltou a entrada 2 neste caso. Confira os valores do teste e as chamadas a leia.',
+    ]);
   } finally { globalThis.fetch = original; }
 });
 
@@ -125,11 +125,6 @@ test('resultado incorreto mostra a primeira diferença calculada pelo servidor e
     const item = received.outcomes[0];
     expect(item.firstDifference).toEqual({ line: 1, kind: 'different', expected: '10', received: '11' });
     expect(item.logicHints).toEqual([{ code: 'same_decision_outcome', line: 3, message: 'Confira a condição da linha 3.' }]);
-    const html = renderToStaticMarkup(createElement(CaseResultCard, { item, index: 0, onTrace: () => {} }));
-    expect(html).toContain('Entradas usadas');
-    expect(html).toContain('Primeira diferença · linha 1');
-    expect(html).toContain('Pista para investigar · linha 3');
-    expect(html).toContain('Reexecutar este caso no passo a passo');
     const visible = renderToStaticMarkup(createElement(ResultPreview, {
       evaluation: { phase: 'finished', outcomes: [item], attemptId: null, message: '', submitting: false, total: 1, passed: 0 },
       onTrace: () => {},

@@ -1,7 +1,7 @@
 package httpapi
 
 import (
-	"context"
+	"errors"
 	"net/http"
 
 	"github.com/ppp16bit/descompila/backend/internal/execution"
@@ -40,33 +40,18 @@ func (s *Server) checkSource(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "source_too_large", "O código excede o limite de 65536 bytes.")
 		return
 	}
-	if s.checker == nil {
-		writeError(w, http.StatusServiceUnavailable, "check_unavailable", "A análise do código está indisponível.")
-		return
-	}
-	release := s.checkBudget.TryAcquire()
-	if release == nil {
+	body, err := s.checks.analyze(r.Context(), *request.Source)
+	if errors.Is(err, errSourceCheckBusy) {
 		w.Header().Set("Retry-After", "1")
 		writeError(w, http.StatusServiceUnavailable, "check_busy", "A análise do código está ocupada. Tente novamente em instantes.")
 		return
 	}
-	defer release()
-	ctx, cancel := context.WithTimeout(r.Context(), execution.RunTimeout)
-	defer cancel()
-	result, err := s.checker.Check(ctx, *request.Source)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "check_unavailable", "A análise do código está indisponível.")
 		return
 	}
-	writeJSON(w, http.StatusOK, struct {
-		LexicalDiagnostics   []sourceDiagnosticDTO `json:"lexicalDiagnostics"`
-		SyntacticDiagnostics []sourceDiagnosticDTO `json:"syntacticDiagnostics"`
-		SemanticDiagnostics  []sourceDiagnosticDTO `json:"semanticDiagnostics"`
-	}{
-		LexicalDiagnostics:   sourceDiagnostics(result.LexicalDiagnostics),
-		SyntacticDiagnostics: sourceDiagnostics(result.SyntacticDiagnostics),
-		SemanticDiagnostics:  sourceDiagnostics(result.SemanticDiagnostics),
-	})
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = w.Write(body)
 }
 
 func sourceDiagnostics(source []caminho.SourceDiagnostic) []sourceDiagnosticDTO {

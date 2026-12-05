@@ -15,30 +15,6 @@ const (
 	StateFailed      State = "failed"
 )
 
-type Verdict string
-
-const (
-	VerdictApproved      Verdict = "approved"
-	VerdictNeedsRevision Verdict = "needs_revision"
-)
-
-type Review struct {
-	AttemptID      string
-	ReviewerName   string
-	ReviewerUserID string
-	Comment        string
-	Verdict        Verdict
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-}
-
-type ReviewValues struct {
-	ReviewerName   string
-	ReviewerUserID string
-	Comment        string
-	Verdict        Verdict
-}
-
 type CaseStatus string
 
 const (
@@ -112,7 +88,6 @@ type Attempt struct {
 	InterruptionReason string
 	CreatedAt          time.Time
 	CompletedAt        *time.Time
-	Review             *Review
 }
 
 type Summary struct {

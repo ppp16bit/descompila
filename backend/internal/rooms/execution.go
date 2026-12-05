@@ -271,19 +271,12 @@ func copyStatus(status ExecutionStatus) ExecutionStatus {
 	return status
 }
 
-func (m *Manager) CurrentExecution(id, token string) (*ExecutionStatus, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.sweepLocked(m.now())
-	r, _, err := m.credentialLocked(id, token)
-	if err != nil {
-		return nil, err
-	}
+func (r *room) currentExecution() *ExecutionStatus {
 	if r.execution == nil {
-		return nil, nil
+		return nil
 	}
 	status := copyStatus(r.execution.Status)
-	return &status, nil
+	return &status
 }
 
 func (m *Manager) GetExecution(id, token, executionID string) (RoomExecution, error) {

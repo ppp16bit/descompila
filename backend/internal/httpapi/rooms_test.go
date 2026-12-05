@@ -79,7 +79,14 @@ func TestRoomsHTTPAuthorizationAndLifecycle(t *testing.T) {
 	if conn.Subprotocol() != "caminho-room-v1" {
 		t.Fatal("credential echoed as subprotocol")
 	}
-	request := httptest.NewRequest("GET", "/api/rooms/"+identity.RoomID, nil)
+	workspacePath := "/api/rooms/" + identity.RoomID + "/workspace"
+	if created.Header().Get("Location") != workspacePath {
+		t.Fatal(created.Header())
+	}
+	if legacy := serve(t, mux, "GET", "/api/rooms/"+identity.RoomID, ""); legacy.Code != http.StatusNotFound {
+		t.Fatal(legacy.Code, legacy.Body.String())
+	}
+	request := httptest.NewRequest("GET", workspacePath, nil)
 	request.Header.Set("Authorization", "Bearer "+membership.ResumeToken)
 	result := httptest.NewRecorder()
 	mux.ServeHTTP(result, request)

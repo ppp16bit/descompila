@@ -183,13 +183,12 @@ func TestAccountRoomWebSocketSharedExecutionRevocationAndReconnect(t *testing.T)
 	local.Transact(func(tx *crdt.Transaction) { text.Insert(tx, 0, "# rejected\n", nil) })
 	_ = ca.WriteMessage(websocket.BinaryMessage, socketSourceUpdate(local))
 	assertSessionSocketClosed(t, ca)
-	state := decodeAuthorship[struct {
-		Source       string           `json:"source"`
-		Participants []participantDTO `json:"participants"`
-	}](t, h.call(t, b, "GET", base, mb.ResumeToken, nil, 200))
-	if state.Source != source || len(state.Participants) != 2 {
-		t.Fatal("logout changed code or retained participation", state)
+	state := decodeAuthorship[roomWorkspaceDTO](t, h.call(t, b, "GET", base+"/workspace", mb.ResumeToken, nil, 200)).Room
+	if len(state.Participants) != 2 {
+		t.Fatal("logout retained participation", state)
 	}
+	// Execution admission compares against the actual Go document.
+	h.call(t, b, "POST", base+"/executions", mb.ResumeToken, map[string]any{"expectedSource": source, "inputsRevision": inputs.Revision}, 202)
 	assertRoomSocketAlive(t, cb)
 	assertRoomSocketAlive(t, cg)
 	dialAccountRoom(t, h, a, room.RoomID, ma.ResumeToken, 101, 401)
@@ -199,22 +198,19 @@ func TestAccountRoomWebSocketSharedExecutionRevocationAndReconnect(t *testing.T)
 	connection := dialAccountRoom(t, h, a, room.RoomID, rejoined.ResumeToken, 105, 101)
 	replacement := joinChatRoom(t, h, a, room.AccessCode, "Ana")
 	assertSessionSocketClosed(t, connection)
-	h.call(t, a, "GET", base, rejoined.ResumeToken, nil, 401)
+	h.call(t, a, "GET", base+"/workspace", rejoined.ResumeToken, nil, 401)
 	reconnected := dialAccountRoom(t, h, a, room.RoomID, replacement.ResumeToken, 106, 101)
-	state = decodeAuthorship[struct {
-		Source       string           `json:"source"`
-		Participants []participantDTO `json:"participants"`
-	}](t, h.call(t, b, "GET", base, mb.ResumeToken, nil, 200))
+	state = decodeAuthorship[roomWorkspaceDTO](t, h.call(t, b, "GET", base+"/workspace", mb.ResumeToken, nil, 200)).Room
 	if len(state.Participants) != 3 {
 		t.Fatal("rejoining duplicated a participation", state.Participants)
 	}
-	h.call(t, a, "GET", base, replacement.ResumeToken, nil, 200)
+	h.call(t, a, "GET", base+"/workspace", replacement.ResumeToken, nil, 200)
 	// An idle socket also closes when the database session expires.
 	if _, err := h.db.SQL().Exec("UPDATE user_sessions SET created_at=1,expires_at=2 WHERE user_id=?", ana.ID); err != nil {
 		t.Fatal(err)
 	}
 	assertSessionSocketClosed(t, reconnected)
-	h.call(t, a, "GET", base, replacement.ResumeToken, nil, 401)
+	h.call(t, a, "GET", base+"/workspace", replacement.ResumeToken, nil, 401)
 	assertRoomSocketAlive(t, cb)
 	assertRoomSocketAlive(t, cg)
 }

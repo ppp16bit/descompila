@@ -15,6 +15,7 @@ import (
 
 	"github.com/ppp16bit/descompila/backend/internal/challenges"
 	"github.com/ppp16bit/descompila/backend/internal/database"
+	"github.com/ppp16bit/descompila/backend/internal/progress"
 )
 
 func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
@@ -43,10 +44,11 @@ func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, query := range []string{
-		`INSERT INTO room_records (id,instance_id,title,state,created_at)
-		 VALUES ('orphan-room','previous-instance','','open','2026-01-01T00:00:00Z')`,
-		`INSERT INTO room_executions (id,room_id,participant_id,participant_name,state,snapshot_json,created_at)
-		 VALUES ('orphan-run','orphan-room','guest','Original','running','{}','2026-01-01T00:00:00Z')`,
+		`INSERT INTO legacy_records (source_table,payload_json) VALUES
+		 ('room_records',json_object('id','orphan-room','state','open')),
+		 ('room_executions',json_object('id','orphan-run','room_id','orphan-room','state','running'))`,
+		`INSERT INTO challenges (id,title,description,initial_source,status,created_at,updated_at,catalog_key,catalog_visible)
+		 VALUES ('class-challenge','Desafio privado','','','active','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z','hello',0)`,
 	} {
 		if _, err := seed.SQL().ExecContext(ctx, query); err != nil {
 			t.Fatal(err)
@@ -200,18 +202,13 @@ func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
 		}
 		return data
 	}
-	var progress struct {
-		Summary struct {
-			ChallengeCount       int `json:"challengeCount"`
-			SolvedChallengeCount int `json:"solvedChallengeCount"`
-			Counts               struct {
-				PassedAttemptCount int `json:"passedAttemptCount"`
-			} `json:"counts"`
-		} `json:"summary"`
+	var personal struct {
+		Summary progress.Summary `json:"summary"`
 	}
-	if err := json.Unmarshal(callAPI("GET", "/api/me/progress", "", "", 200), &progress); err != nil ||
-		progress.Summary.ChallengeCount != catalog.Total || progress.Summary.SolvedChallengeCount != 1 || progress.Summary.Counts.PassedAttemptCount != 1 {
-		t.Fatal("cmd/api did not expose progress from the real attempt", progress, err)
+	if err := json.Unmarshal(callAPI("GET", "/api/me/progress", "", "", 200), &personal); err != nil ||
+		personal.Summary.ChallengeCount != catalog.Total || personal.Summary.SolvedChallengeCount != 1 ||
+		personal.Summary.ByDifficulty.Easy.Solved != 1 {
+		t.Fatal("cmd/api did not expose progress from the real attempt", personal, err)
 	}
 	var defaultLayout struct {
 		Context string          `json:"context"`
@@ -285,21 +282,25 @@ func TestIdentityRoutesFromAPIEntryPoint(t *testing.T) {
 	callAPI("GET", "/api/rooms/owned", "", "", 404)
 	callAPI("GET", "/api/rooms/orphan-room/history", "", "", 404)
 
-	// The real process leaves old room records alone and writes no new ones.
+	// Startup and live rooms leave the archived data intact.
 	check, err := database.OpenSQLite(ctx, databasePath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer check.Close()
-	var roomCount, runCount, messageCount int
+	var recordCount int
 	var roomState, runState string
 	err = check.SQL().QueryRowContext(ctx, `SELECT
-		(SELECT count(*) FROM room_records),
-		(SELECT count(*) FROM room_executions),
-		(SELECT count(*) FROM room_messages),
-		(SELECT state FROM room_records WHERE id='orphan-room'),
-		(SELECT state FROM room_executions WHERE id='orphan-run')`).Scan(&roomCount, &runCount, &messageCount, &roomState, &runState)
-	if err != nil || roomCount != 1 || runCount != 1 || messageCount != 0 || roomState != "open" || runState != "running" {
-		t.Fatal("temporary rooms changed SQLite room data", roomCount, runCount, messageCount, roomState, runState, err)
+		(SELECT count(*) FROM legacy_records),
+		(SELECT json_extract(payload_json,'$.state') FROM legacy_records WHERE source_table='room_records'),
+		(SELECT json_extract(payload_json,'$.state') FROM legacy_records WHERE source_table='room_executions')`).
+		Scan(&recordCount, &roomState, &runState)
+	if err != nil || recordCount != 2 || roomState != "open" || runState != "running" {
+		t.Fatal("temporary rooms changed archived data", recordCount, roomState, runState, err)
+	}
+	var title, status string
+	err = check.SQL().QueryRowContext(ctx, `SELECT title,status FROM challenges WHERE id='class-challenge'`).Scan(&title, &status)
+	if err != nil || title != "Desafio privado" || status != "active" {
+		t.Fatal("catalog sync changed archived challenge", title, status, err)
 	}
 }

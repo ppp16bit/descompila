@@ -32,8 +32,8 @@ func ownedRoom(t *testing.T, m *Manager) (Identity, Membership, Membership) {
 func TestRoomHistoryRetainsSnapshotsDiagnosticsAndOrderedEvents(t *testing.T) {
 	m, _ := testManager(t)
 	r, a, b := ownedRoom(t, m)
-	state, err := m.Get(r.RoomID, a.ResumeToken)
-	record := state.Record
+	state, err := m.GetWorkspace(r.RoomID, a.ResumeToken, a.UserID)
+	record := state.Room.Record
 	if err != nil || record.Title != "Aula de lógica" || record.OwnerUserID != "owner" || record.State != "open" {
 		t.Fatal(record, err)
 	}
@@ -145,8 +145,8 @@ func TestRoomCloseStopsSocketsCancelsWorkerAndPreservesResult(t *testing.T) {
 			t.Fatal("closed room accepted live operation", err)
 		}
 	}
-	state, err := m.Get(r.RoomID, b.ResumeToken)
-	if err != nil || state.Record.State != "closed" || state.Source != "" {
+	state, err := m.GetWorkspace(r.RoomID, b.ResumeToken, "")
+	if err != nil || state.Room.Record.State != "closed" {
 		t.Fatal(state, err)
 	}
 	again, err := m.CloseRoom(t.Context(), r.RoomID, "owner")

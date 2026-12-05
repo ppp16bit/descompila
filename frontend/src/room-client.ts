@@ -1,5 +1,3 @@
-import * as Y from 'yjs';
-import { WebsocketProvider } from 'y-websocket';
 import type { AttachmentKind } from './features/attachments/model';
 
 export type Membership = {
@@ -13,36 +11,11 @@ export type Participant = {
 export type RoomAttachment = { id: string; kind: AttachmentKind; name: string; url?: string; canRemove: boolean };
 export type RoomAttachmentCapacity = { remainingAttachments: number; remainingBytes: number; maxFileBytes: number };
 export type RoomState = {
-  roomId: string; instanceId: string; accessCode: string; source: string; participants: Participant[];
+  roomId: string; instanceId: string; accessCode: string; participants: Participant[];
   title?: string; ownerUserId?: string | null; attachments?: RoomAttachment[]; attachmentCapacity?: RoomAttachmentCapacity;
   state?: 'open' | 'closed' | 'expired' | 'interrupted';
 };
 
-export function roomProtocols(membership: Membership, doc: Y.Doc): string[] {
-  return ['caminho-room-v1', `resume.${membership.resumeToken}`, `client.${doc.clientID}`];
-}
-const rejectedReplicas = new WeakMap<WebsocketProvider, string>();
-export function rejectedRoomText(provider: WebsocketProvider): string | undefined {
-  return rejectedReplicas.get(provider);
-}
-// A rejected replica must never resend its updates. Recovery needs a NEW Doc.
-export function reconnectRoom(provider: WebsocketProvider): boolean {
-  if (rejectedReplicas.has(provider)) return false;
-  provider.connect();
-  return true;
-}
-export function connectRoom(base: string, membership: Membership, doc: Y.Doc) {
-  const provider = new WebsocketProvider(`${base}/api/rooms-sync`, membership.roomId, doc, {
-    connect: false, disableBc: true, protocols: roomProtocols(membership, doc),
-  });
-  provider.on('connection-close', event => {
-    if (event?.code === 4409 || event?.code === 1009) {
-      if (!rejectedReplicas.has(provider)) rejectedReplicas.set(provider, doc.getText('source').toString());
-      provider.disconnect();
-    } else if (event?.code === 4001) provider.disconnect();
-  });
-  return provider;
-}
 async function roomResponse(path: string, options: RequestInit): Promise<Response> {
   const response = await fetch(path, options);
   if (!response.ok) {

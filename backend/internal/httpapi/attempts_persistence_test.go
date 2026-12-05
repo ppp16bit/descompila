@@ -12,7 +12,6 @@ import (
 	"github.com/ppp16bit/descompila/backend/internal/attempts"
 	"github.com/ppp16bit/descompila/backend/internal/execution"
 	"github.com/ppp16bit/descompila/backend/internal/httpapi"
-	"github.com/ppp16bit/descompila/backend/internal/programs"
 )
 
 type controlledAttemptStore struct {
@@ -72,7 +71,7 @@ func TestAttemptHTTPPersistenceAndCancellationBoundary(t *testing.T) {
 				}
 				return result, err
 			}
-			handler := httpapi.NewHandlerWithAttempts(programs.NewSQLite(db), challengesStore, store)
+			handler := httpapi.NewHandlerWithAttempts(challengesStore, store)
 			request := httptest.NewRequest(http.MethodPost, "/api/challenges/"+challenge.ID+"/attempts", strings.NewReader(`{"source":"var valor: numero\nleia valor\nescreva valor * 2"}`)).WithContext(ctx)
 			request.Header.Set("Content-Type", "application/json")
 			response := httptest.NewRecorder()
@@ -110,7 +109,7 @@ func TestChallengeEvaluationsAreInterruptedWhenWorkerIsUnavailable(t *testing.T)
 	challenge := createEvaluationChallenge(t, challengesStore)
 	store := attempts.NewSQLite(db)
 	runner := execution.NewRemoteRunner(filepath.Join(dir, "worker.sock"))
-	handler := httpapi.NewHandlerWithRunner(programs.NewSQLite(db), challengesStore, store, nil,
+	handler := httpapi.NewHandlerWithRunner(challengesStore, store, nil,
 		httpapi.IdentityOptions{}, execution.NewBudget(1), runner)
 
 	for _, route := range []string{"evaluate", "attempts"} {

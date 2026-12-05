@@ -3,6 +3,7 @@ import { AccessForm } from '../../features/access/AccessForm';
 import { useAccount } from '../../features/access/AccountProvider';
 import { accessMessage } from '../../features/access/api';
 import { routes } from '../../app/routes';
+import { usePlatformTitle } from '../../app/titles';
 import { navigation } from '../../navigation';
 import './access.css';
 
@@ -15,6 +16,7 @@ function Arrow({ back = false }: { back?: boolean }) {
 export default function AccessPage() {
   const account = useAccount()!;
   const [error, setError] = useState('');
+  usePlatformTitle('Acesso');
   async function leave(guest: boolean) {
     setError('');
     try {
@@ -28,13 +30,13 @@ export default function AccessPage() {
   return <div className="access-page">
     <a className="access-skip" href="#access-content">Ir para o acesso</a>
     <header className="access-header">
-      <a className="access-brand" href={routes.landing} aria-label="Caminho, página inicial">~/caminho</a>
+      <a className="access-brand" href={routes.landing} aria-label="Descompila, página inicial">~/descompila</a>
       <a className="access-back" href={routes.landing}><Arrow back />Voltar ao início</a>
     </header>
     <main className="access-main" id="access-content">
       <div className="access-intro">
         <span className="access-mark" aria-hidden="true">.cam</span>
-        <h1>Entre <span>no Caminho.</span></h1>
+        <h1>Entre no <span>Descompila.</span></h1>
         <p>Seu editor, desafios e salas colaborativas em um só lugar.</p>
         <a className="access-docs" href={navigation.documentation}>Ver documentação<Arrow /></a>
       </div>

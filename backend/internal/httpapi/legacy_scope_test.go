@@ -3,45 +3,41 @@ package httpapi
 import (
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/ppp16bit/descompila/backend/internal/attempts"
 	"github.com/ppp16bit/descompila/backend/internal/identity"
-	"github.com/ppp16bit/descompila/backend/internal/progress"
 )
 
 func TestLegacyClassResourcesStayPrivate(t *testing.T) {
 	h := newAuthorshipAPI(t, filepath.Join(t.TempDir(), "legacy.db"))
-	owner, client := h.account(t, "Ana", identity.RoleTeacher)
+	_, client := h.account(t, "Ana", identity.RoleTeacher)
 	public, private := h.challenge(t), h.challenge(t)
 	completed := submitForProgress(t, h, client, private.ID, "escreva 10")
 	attemptPath := "/api/attempts/" + completed.ID
 	review := map[string]string{"comment": "Parecer privado", "verdict": "approved"}
-	h.call(t, client, "PUT", attemptPath+"/review", "", review, 201)
+	if _, err := h.db.SQL().ExecContext(t.Context(), `INSERT INTO attempt_reviews
+		(attempt_id, reviewer_name, comment, verdict, created_at, updated_at)
+		VALUES (?, 'Ana', 'Parecer privado', 'approved', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`, completed.ID); err != nil {
+		t.Fatal(err)
+	}
 	store := attempts.NewSQLite(h.db)
 	active, err := store.Create(t.Context(), private.ID, "escreva 10")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// Reproduce persisted data from before removal, without enabling class routes.
-	exec := func(query string, args ...any) {
-		t.Helper()
-		if _, err := h.db.SQL().ExecContext(t.Context(), query, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
+	// Exercise the catalog boundary on the retired records after migration.
 	const classID, roomID = "legacy-class", "legacy-room"
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	exec(`INSERT INTO classes (id,name,owner_user_id,status,access_code_hash,created_at,updated_at)
-		VALUES (?,'Privada',?,'active','hash',?,?)`, classID, owner.ID, now, now)
-	exec(`UPDATE challenges SET class_id=? WHERE id=?`, classID, private.ID)
-	exec(`INSERT INTO room_records (id,instance_id,title,owner_user_id,class_id,state,created_at)
-		VALUES (?,'legacy-instance','Sala privada',?,?,'open',?)`, roomID, owner.ID, classID, now)
-	exec(`INSERT INTO room_executions (id,room_id,participant_id,participant_name,user_id,state,snapshot_json,created_at)
-		VALUES ('legacy-run',?,'legacy-participant','Ana',?,'running','{}',?)`, roomID, owner.ID, now)
-	exec(`INSERT INTO room_messages (id,room_id,sequence,participant_id,participant_name,user_id,client_message_id,text,created_at)
-		VALUES ('legacy-message',?,1,'legacy-participant','Ana',?,'legacy-message-01','Mensagem privada',?)`, roomID, owner.ID, now)
+	if _, err := h.db.SQL().ExecContext(t.Context(), `UPDATE challenges SET catalog_visible=0 WHERE id=?`, private.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.SQL().ExecContext(t.Context(), `INSERT INTO legacy_records (source_table,payload_json) VALUES
+		('room_records',json_object('id',?,'class_id',?,'state','open')),
+		('room_executions',json_object('id','legacy-run','room_id',?,'state','running')),
+		('room_messages',json_object('id','legacy-message','room_id',?,'text','Mensagem privada'))`,
+		roomID, classID, roomID, roomID); err != nil {
+		t.Fatal(err)
+	}
 
 	h.call(t, client, "GET", "/api/classes", "", nil, 404)
 	h.call(t, client, "POST", "/api/classes/join", "", map[string]string{"accessCode": "ANTIGO"}, 404)
@@ -52,14 +48,15 @@ func TestLegacyClassResourcesStayPrivate(t *testing.T) {
 	if len(catalog.Items) != 1 || catalog.Items[0].ID != public.ID {
 		t.Fatal("private challenge in catalog", catalog)
 	}
-	page := decodeAuthorship[progress.PersonalPage](t, h.call(t, client, "GET", "/api/me/progress", "", nil, 200))
-	if len(page.Items) != 1 || page.Items[0].ID != public.ID || page.Summary.ChallengeCount != 1 || page.Summary.Counts.AttemptCount != 0 {
-		t.Fatal("private challenge or attempt in progress", page)
+	personal := decodeAuthorship[progressDTO](t, h.call(t, client, "GET", "/api/me/progress", "", nil, 200))
+	if personal.Summary.ChallengeCount != 1 || personal.Summary.SolvedChallengeCount != 0 {
+		t.Fatal("private challenge or attempt in progress", personal)
 	}
 	challengePath := "/api/challenges/" + private.ID
 	h.call(t, client, "GET", challengePath, "", nil, 404)
 	h.call(t, client, "PATCH", challengePath+"/status", "", map[string]string{"status": "archived"}, 404)
 	h.call(t, client, "GET", challengePath+"/attempts", "", nil, 404)
+	h.call(t, client, "POST", challengePath+"/attempts", "", map[string]string{"source": "escreva 10"}, 404)
 	h.call(t, client, "GET", attemptPath, "", nil, 404)
 	h.call(t, client, "GET", attemptPath+"/review", "", nil, 404)
 	h.call(t, client, "PUT", attemptPath+"/review", "", review, 404)
@@ -75,8 +72,12 @@ func TestLegacyClassResourcesStayPrivate(t *testing.T) {
 		t.Fatal("private attempt entered recovery", n, err)
 	}
 	var attemptState, roomState, executionState string
-	if err := h.db.SQL().QueryRowContext(t.Context(), `SELECT a.state,r.state,e.state
-		FROM attempts a, room_records r JOIN room_executions e ON e.room_id=r.id WHERE a.id=? AND r.id=?`, active.ID, roomID).
+	if err := h.db.SQL().QueryRowContext(t.Context(), `SELECT
+		(SELECT state FROM attempts WHERE id=?),
+		(SELECT json_extract(payload_json,'$.state') FROM legacy_records
+		 WHERE source_table='room_records' AND json_extract(payload_json,'$.id')=?),
+		(SELECT json_extract(payload_json,'$.state') FROM legacy_records
+		 WHERE source_table='room_executions' AND json_extract(payload_json,'$.id')='legacy-run')`, active.ID, roomID).
 		Scan(&attemptState, &roomState, &executionState); err != nil {
 		t.Fatal(err)
 	}

@@ -78,7 +78,7 @@ func (s *SQLiteStore) Get(ctx context.Context, id string) (Challenge, error) {
 
 // Existing private records stay outside the catalog after their feature is retired.
 func (s *SQLiteStore) List(ctx context.Context, status Status, limit, offset int) (Page, error) {
-	where := " WHERE c.class_id IS NULL"
+	where := " WHERE c.catalog_visible = 1"
 	args := make([]any, 0, 3)
 	if status != "" {
 		where += " AND c.status = ?"
@@ -131,75 +131,13 @@ func (s *SQLiteStore) List(ctx context.Context, status Status, limit, offset int
 	return page, nil
 }
 
-func (s *SQLiteStore) Update(ctx context.Context, id string, values Values) (Challenge, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Challenge{}, fmt.Errorf("iniciar atualização do desafio: %w", err)
-	}
-	defer tx.Rollback()
-	now := s.now().UTC()
-	result, err := tx.ExecContext(ctx, `UPDATE challenges
-        SET title = ?, description = ?, initial_source = ?, difficulty = COALESCE(NULLIF(?, ''), difficulty), updated_at = ? WHERE id = ? AND class_id IS NULL`,
-		values.Title, values.Description, values.InitialSource, values.Difficulty, formatTime(now), id)
-	if err != nil {
-		return Challenge{}, fmt.Errorf("atualizar desafio: %w", err)
-	}
-	changed, err := result.RowsAffected()
-	if err != nil {
-		return Challenge{}, fmt.Errorf("confirmar atualização do desafio: %w", err)
-	}
-	if changed == 0 {
-		return Challenge{}, ErrNotFound
-	}
-	if err := replaceTestCases(ctx, tx, id, values.TestCases); err != nil {
-		return Challenge{}, err
-	}
-	challenge, err := ReadSnapshot(ctx, tx, id)
-	if err != nil {
-		return Challenge{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return Challenge{}, fmt.Errorf("confirmar atualização do desafio: %w", err)
-	}
-	return challenge, nil
-}
-
-func (s *SQLiteStore) SetStatus(ctx context.Context, id string, status Status) (Challenge, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Challenge{}, fmt.Errorf("iniciar alteração de status: %w", err)
-	}
-	defer tx.Rollback()
-	var current Status
-	if err := tx.QueryRowContext(ctx, "SELECT status FROM challenges WHERE id = ? AND class_id IS NULL", id).Scan(&current); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return Challenge{}, ErrNotFound
-		}
-		return Challenge{}, fmt.Errorf("ler status do desafio: %w", err)
-	}
-	if current != status {
-		now := s.now().UTC()
-		if _, err := tx.ExecContext(ctx, "UPDATE challenges SET status = ?, updated_at = ? WHERE id = ?", status, formatTime(now), id); err != nil {
-			return Challenge{}, fmt.Errorf("alterar status do desafio: %w", err)
-		}
-	}
-	challenge, err := ReadSnapshot(ctx, tx, id)
-	if err != nil {
-		return Challenge{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return Challenge{}, fmt.Errorf("confirmar alteração de status: %w", err)
-	}
-	return challenge, nil
-}
-
 // ReadSnapshot uses the caller's transaction so admission and the test cases
 // can be read together with any write that depends on this version.
 func ReadSnapshot(ctx context.Context, tx *sql.Tx, id string) (Challenge, error) {
 	var challenge Challenge
 	var created, updated, catalogKey string
 	err := tx.QueryRowContext(ctx, `SELECT id, title, difficulty, description, initial_source, status, created_at, updated_at, COALESCE(catalog_key, '')
-        FROM challenges WHERE id = ? AND class_id IS NULL`, id).Scan(&challenge.ID, &challenge.Title, &challenge.Difficulty,
+        FROM challenges WHERE id = ? AND catalog_visible = 1`, id).Scan(&challenge.ID, &challenge.Title, &challenge.Difficulty,
 		&challenge.Description, &challenge.InitialSource, &challenge.Status, &created, &updated, &catalogKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Challenge{}, ErrNotFound

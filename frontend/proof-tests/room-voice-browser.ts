@@ -258,19 +258,18 @@ try {
     window.restoreRoomFetch = () => { window.fetch = currentFetch; };
     window.fetch = async (url, options) => {
       const response = await currentFetch(url, options);
-      if (typeof url !== 'string' || !/^\\/api\\/rooms\\/[a-f0-9]{32}$/.test(url) || !response.ok) return response;
+      if (typeof url !== 'string' || !/^\\/api\\/rooms\\/[a-f0-9]{32}\\/workspace$/.test(url) || !response.ok) return response;
       const snapshot = await response.json();
-      delete snapshot.attachments;
-      delete snapshot.attachmentCapacity;
+      delete snapshot.room.attachmentCapacity;
       return new Response(JSON.stringify(snapshot), { headers: { 'Content-Type': 'application/json' } });
     };
   })()`);
   await click(a, 'Abrir anexos da sala');
-  await until(() => evaluate(a, 'document.querySelector(".room-attachments-dialog [role=status]")?.textContent.includes("Atualize a API")'),
-    'A room on an older API shows that attachment support needs an update');
+  await until(() => evaluate(a, 'document.querySelector(".room-attachments-dialog [role=status]")?.textContent.includes("dados de anexos da sala estão indisponíveis")'),
+    'Upload controls wait for capacity from the server');
   assert.equal(await evaluate(a, 'Boolean(document.querySelector(".room-attachment-picker"))'), false);
   await evaluate(a, 'window.restoreRoomFetch()');
-  await until(() => evaluate(a, 'Boolean(document.querySelector(".room-attachment-picker"))'), 'Attachment controls return when the API supports them');
+  await until(() => evaluate(a, 'Boolean(document.querySelector(".room-attachment-picker"))'), 'Attachment controls return with server capacity');
   await click(a, 'Fechar Anexos da sala');
   await click(a, 'Links (0)');
   assert.equal(await evaluate(a, 'Boolean(document.querySelector(".local-board"))'), false, 'Attachments work before opening the whiteboard');

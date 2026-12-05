@@ -36,7 +36,6 @@ type attemptDTO struct {
 	Author      *attemptAuthorDTO `json:"author"`
 	CreatedAt   string            `json:"createdAt"`
 	CompletedAt *string           `json:"completedAt"`
-	Review      *reviewDTO        `json:"review"`
 }
 
 type caseResultDTO struct {
@@ -218,7 +217,6 @@ func mapAttempt(source attempts.Attempt, responseError *apiError) attemptDTO {
 			PassedCount: source.PassedCount, TotalCount: source.TotalCount, InterruptionReason: source.InterruptionReason, Error: responseError},
 		ID: source.ID, Author: mapAttemptAuthor(source.Author),
 		CreatedAt: formatResponseTime(source.CreatedAt), CompletedAt: formatOptionalResponseTime(source.CompletedAt),
-		Review: mapOptionalReview(source.Review),
 	}
 }
 

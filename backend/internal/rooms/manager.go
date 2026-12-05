@@ -55,13 +55,18 @@ type Participant struct {
 	IsCreator    bool
 }
 
-type Snapshot struct {
+type RoomState struct {
 	Identity
 	Record             Record
 	Participants       []Participant
 	Attachments        []Attachment
 	AttachmentCapacity AttachmentCapacity
-	Source             string
+}
+
+type WorkspaceSnapshot struct {
+	Room      RoomState
+	Inputs    Inputs
+	Execution *ExecutionStatus
 }
 type member struct {
 	id, name, color string
@@ -78,7 +83,6 @@ type room struct {
 	identity        Identity
 	record          Record
 	guestCreatorID  string
-	lastSource      string
 	doc             *Document
 	members         map[string]*member
 	emptyAt         time.Time
@@ -409,14 +413,21 @@ func (m *Manager) credentialLocked(id, token string) (*room, *member, error) {
 	return nil, nil, ErrCredential
 }
 
-func (m *Manager) Get(id, token string) (Snapshot, error) {
+func (m *Manager) GetWorkspace(id, token, userID string) (WorkspaceSnapshot, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepLocked(m.now())
-	r, actor, err := m.credentialLocked(id, token)
+	r, actor, err := m.accountMemberLocked(id, token, userID)
 	if err != nil {
-		return Snapshot{}, err
+		return WorkspaceSnapshot{}, err
 	}
+	return WorkspaceSnapshot{
+		Room: r.stateFor(actor), Inputs: Inputs{r.inputsRevision, copyInputs(r.inputs)},
+		Execution: r.currentExecution(),
+	}, nil
+}
+
+func (r *room) stateFor(actor *member) RoomState {
 	participants := make([]Participant, 0, len(r.members))
 	for _, p := range r.members {
 		connection := ""
@@ -428,15 +439,14 @@ func (m *Manager) Get(id, token string) (Snapshot, error) {
 			Connected: connected, InVoice: r.voice[p.id] != nil, ConnectionID: connection,
 			UserID: p.userID, IsCreator: isRoomCreator(r, p)})
 	}
-	state := Snapshot{
+	state := RoomState{
 		Identity: r.identity, Record: copyRecord(r.record), Participants: participants,
-		Attachments: roomAttachments(r, actor), Source: r.lastSource,
+		Attachments: roomAttachments(r, actor),
 	}
 	if r.record.State == "open" {
-		state.Source, err = r.doc.Source()
 		state.AttachmentCapacity = r.attachmentCapacity()
 	}
-	return state, err
+	return state
 }
 
 func isRoomCreator(r *room, p *member) bool {

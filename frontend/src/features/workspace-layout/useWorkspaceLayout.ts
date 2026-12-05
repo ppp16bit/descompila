@@ -77,15 +77,13 @@ export function useWorkspaceLayout(hidden: PanelId[], railMotion: RailMotion | n
     const t = target >= railMotion.footer ? Math.min(1, progress * 2) : Math.max(0, (progress - .5) * 2);
     footer = railMotion.footer + (target - railMotion.footer) * t;
   }
-  const compactFooter = footer >= 72;
   style['--dock-header'] = viewportWidth <= 700 ? '52px' : '44px';
-  style['--dock-footer'] = `${footer}px`;
   for (const panel of panels) {
     const rect = geometry.panels[panel] ?? { x: 0, y: 0, width: 0, height: 0 };
     for (const [key, value] of Object.entries(rect)) style[`--dock-${panel}-${key}`] = `${value}px`;
   }
   const finishMotion = useLayoutMotion(root, displayTree, projectedTree, narrow, hiddenPanels, size, geometry,
-    style['--dock-header'], style['--dock-footer'], motionRequested, resizing);
+    style['--dock-header'], footer, motionRequested, resizing);
 
   function choose(value: LayoutPreset) {
     motionRequested.current = true;
@@ -130,7 +128,7 @@ export function useWorkspaceLayout(hidden: PanelId[], railMotion: RailMotion | n
     setExpandedEditorRatio(expand ? .25 : null);
     customize();
   }
-  return { root, geometry, style: style as CSSProperties, compactFooter, ready: size.width > 0 && size.height > 0,
+  return { root, geometry, style: style as CSSProperties, ready: size.width > 0 && size.height > 0,
     consoleExpanded: expandedEditorRatio !== null, preset, focus, narrow, viewportWidth,
     resizing, setResizing, tree, choose, restore, customize, resize, dock, previewDock, finishMotion, expandConsole,
     visible: (panel: PanelId) => Boolean(geometry.panels[panel]) };

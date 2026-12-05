@@ -10,26 +10,21 @@ import (
 	"golang.org/x/time/rate"
 )
 
-// ServeCollaborationSocket is the shared y-websocket transport for the proof
-// and managed rooms. The caller admits/reserves the peer before upgrading.
-func ServeCollaborationSocket(w http.ResponseWriter, r *http.Request, doc *rooms.Document, peer *rooms.Peer, authenticated bool) {
-	serveCollaborationSocket(w, r, doc, peer, authenticated, nil)
-}
-
-func serveCollaborationSocket(w http.ResponseWriter, r *http.Request, doc *rooms.Document, peer *rooms.Peer, authenticated bool, checkSession func() error) {
-	upgrader := websocket.Upgrader{HandshakeTimeout: 5 * time.Second, CheckOrigin: func(r *http.Request) bool {
-		origin := r.Header.Get("Origin")
-		if origin == "" {
-			return true
-		}
-		u, err := url.Parse(origin)
-		if err != nil {
-			return false
-		}
-		return (u.Scheme == "http" || u.Scheme == "https") && (u.Host == r.Host || u.Host == "localhost:5173" || u.Host == "127.0.0.1:5173")
-	}}
-	if authenticated {
-		upgrader.Subprotocols = []string{"caminho-room-v1"}
+func serveCollaborationSocket(w http.ResponseWriter, r *http.Request, doc *rooms.Document, peer *rooms.Peer, checkAccess func() error) {
+	upgrader := websocket.Upgrader{
+		HandshakeTimeout: 5 * time.Second,
+		Subprotocols:     []string{"caminho-room-v1"},
+		CheckOrigin: func(r *http.Request) bool {
+			origin := r.Header.Get("Origin")
+			if origin == "" {
+				return true
+			}
+			u, err := url.Parse(origin)
+			if err != nil {
+				return false
+			}
+			return (u.Scheme == "http" || u.Scheme == "https") && (u.Host == r.Host || u.Host == "localhost:5173" || u.Host == "127.0.0.1:5173")
+		},
 	}
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
@@ -60,12 +55,8 @@ func serveCollaborationSocket(w http.ResponseWriter, r *http.Request, doc *rooms
 		defer close(writerDone)
 		ticker := time.NewTicker(20 * time.Second)
 		defer ticker.Stop()
-		var sessionChecks <-chan time.Time
-		if checkSession != nil {
-			sessionTicker := time.NewTicker(time.Second)
-			defer sessionTicker.Stop()
-			sessionChecks = sessionTicker.C
-		}
+		accessTicker := time.NewTicker(time.Second)
+		defer accessTicker.Stop()
 		write := func(b []byte) error {
 			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 			return conn.WriteMessage(websocket.BinaryMessage, b)
@@ -74,8 +65,8 @@ func serveCollaborationSocket(w http.ResponseWriter, r *http.Request, doc *rooms
 			select {
 			case <-peer.Done:
 				return
-			case <-sessionChecks:
-				if err := checkSession(); err != nil {
+			case <-accessTicker.C:
+				if err := checkAccess(); err != nil {
 					peer.Stop()
 					return
 				}
@@ -106,11 +97,9 @@ func serveCollaborationSocket(w http.ResponseWriter, r *http.Request, doc *rooms
 		if kind != websocket.BinaryMessage || !limiter.Allow() {
 			return
 		}
-		if checkSession != nil {
-			if err := checkSession(); err != nil {
-				peer.Stop()
-				return
-			}
+		if err := checkAccess(); err != nil {
+			peer.Stop()
+			return
 		}
 		if err := doc.Receive(peer, b); err != nil {
 			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4409, "invalid message or quota exceeded"), time.Now().Add(time.Second))

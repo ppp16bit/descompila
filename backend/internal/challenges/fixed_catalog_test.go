@@ -3,6 +3,7 @@ package challenges_test
 import (
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/ppp16bit/descompila/backend/internal/challenges"
@@ -43,6 +44,19 @@ func TestFixedCatalogPublishesThirtyChallengesInLearningOrder(t *testing.T) {
 		if public := challenge.PublicCases(); len(public) != wantExamples || len(challenge.Examples) != wantExamples || item.TestCaseCount != wantExamples ||
 			index > 0 && len(challenge.TestCases) < wantExamples+2 {
 			t.Fatalf("challenge %d has inconsistent example or test counts", index+1)
+		}
+		if index > 0 {
+			if challenge.Examples[0].Description == challenge.Examples[1].Description {
+				t.Fatalf("challenge %d repeats the same example explanation", index+1)
+			}
+			for i, example := range challenge.PublicCases() {
+				values := append(append([]string{}, example.Inputs...), strings.Split(strings.TrimSuffix(example.ExpectedOutput, "\n"), "\n")...)
+				for _, value := range values {
+					if !strings.Contains(challenge.Examples[i].Description, "«"+value+"»") {
+						t.Fatalf("challenge %d example %d omits %q", index+1, i+1, value)
+					}
+				}
+			}
 		}
 	}
 	if err := store.SyncFixedCatalog(ctx); err != nil {

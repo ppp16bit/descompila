@@ -198,7 +198,7 @@ func TestExecutionBudgetSharedByRoomAndHTTP(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	RegisterRooms(mux, manager)
-	mux.Handle("/", newHandler(nil, catalog, submissions, nil, budget, NewLocalRunner()))
+	mux.Handle("/", newHandler(catalog, submissions, nil, budget, NewLocalRunner()))
 	base := "/api/challenges/" + challenge.ID
 	for _, path := range []string{"/api/execute", base + "/evaluate", base + "/attempts"} {
 		w := roomCall(mux, "POST", path, "", `{"source":"escreva 0"}`)
@@ -279,7 +279,10 @@ func TestSharedExecutionHTTPContractAndRequestContext(t *testing.T) {
 	source := "var valor: numero\nleia valor\nescreva valor * 2"
 	roomCode(t, m, r, a, source)
 	base := "/api/rooms/" + r.RoomID
-	if w := roomCall(h, "GET", base+"/executions", a.ResumeToken, ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"execution":null`) {
+	if w := roomCall(h, "GET", base+"/executions", a.ResumeToken, ""); w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != "POST" {
+		t.Fatal(w.Code, w.Header())
+	}
+	if w := roomCall(h, "GET", base+"/workspace", a.ResumeToken, ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"execution":null`) {
 		t.Fatal(w.Body.String())
 	}
 	w := roomCall(h, "PUT", base+"/inputs", a.ResumeToken, `{"revision":0,"inputs":["5"]}`)
@@ -310,7 +313,7 @@ func TestSharedExecutionHTTPContractAndRequestContext(t *testing.T) {
 	if value.Result.Output != "10\n" || !value.Result.Succeeded || value.Result.InputsConsumed != 1 || value.Result.InputsRemaining != 0 || len(value.Result.Events) == 0 || value.Snapshot.Source != source || !reflect.DeepEqual(value.Snapshot.Inputs, []string{"5"}) {
 		t.Fatalf("result=%+v", value)
 	}
-	light := roomCall(h, "GET", base+"/executions", b.ResumeToken, "")
+	light := roomCall(h, "GET", base+"/workspace", b.ResumeToken, "")
 	for _, field := range []string{`"snapshot"`, `"source"`, `"events"`, `"result"`} {
 		if strings.Contains(light.Body.String(), field) {
 			t.Fatal("heavy data in status", light.Body.String())

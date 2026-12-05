@@ -57,57 +57,11 @@ func TestSQLiteCreateGetAndPersistence(t *testing.T) {
 	}
 }
 
-func TestSQLiteListUpdateAndStatus(t *testing.T) {
+func TestCatalogSyncRollsBackChallengeAndCases(t *testing.T) {
 	_, store, _ := openTestStore(t)
-	base := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
-	store.now = func() time.Time { return base }
-	first, err := store.Create(t.Context(), sampleValues())
-	if err != nil {
-		t.Fatal(err)
-	}
-	secondValues := sampleValues()
-	secondValues.Title = "Outro"
-	second, err := store.Create(t.Context(), secondValues)
-	if err != nil {
-		t.Fatal(err)
-	}
-	page, err := store.List(t.Context(), StatusActive, 1, 1)
-	if err != nil || page.Total != 2 || len(page.Items) != 1 || page.Items[0].TestCaseCount != 2 {
-		t.Fatalf("page=%+v err=%v", page, err)
-	}
-	updatedAt := base.Add(time.Minute)
-	store.now = func() time.Time { return updatedAt }
-	newValues := Values{Title: "Editado", Description: "Novo", InitialSource: "escreva 2", TestCases: []TestCase{{Inputs: []string{"x"}, ExpectedOutput: "novo\n"}}}
-	updated, err := store.Update(t.Context(), first.ID, newValues)
-	if err != nil || updated.ID != first.ID || updated.Status != StatusActive || !updated.CreatedAt.Equal(first.CreatedAt) || !updated.UpdatedAt.Equal(updatedAt) || !reflect.DeepEqual(updated.TestCases, newValues.TestCases) {
-		t.Fatalf("updated=%+v err=%v", updated, err)
-	}
-	archivedAt := updatedAt.Add(time.Minute)
-	store.now = func() time.Time { return archivedAt }
-	archived, err := store.SetStatus(t.Context(), first.ID, StatusArchived)
-	if err != nil || archived.Status != StatusArchived || !archived.UpdatedAt.Equal(archivedAt) {
-		t.Fatalf("archived=%+v err=%v", archived, err)
-	}
-	store.now = func() time.Time { panic("same status must not request a timestamp") }
-	repeated, err := store.SetStatus(t.Context(), first.ID, StatusArchived)
-	if err != nil || !repeated.UpdatedAt.Equal(archivedAt) {
-		t.Fatalf("repeated=%+v err=%v", repeated, err)
-	}
-	archivedPage, _ := store.List(t.Context(), StatusArchived, 20, 0)
-	allPage, _ := store.List(t.Context(), "", 20, 0)
-	if archivedPage.Total != 1 || len(archivedPage.Items) != 1 || archivedPage.Items[0].ID != first.ID || allPage.Total != 2 || len(allPage.Items) != 2 {
-		t.Fatalf("archived=%+v all=%+v second=%s", archivedPage, allPage, second.ID)
-	}
-	store.now = func() time.Time { return archivedAt.Add(time.Minute) }
-	reactivated, err := store.SetStatus(t.Context(), first.ID, StatusActive)
-	if err != nil || reactivated.Status != StatusActive {
-		t.Fatalf("reactivated=%+v err=%v", reactivated, err)
-	}
-}
-
-func TestSQLiteUpdateRollsBackChallengeAndCases(t *testing.T) {
-	_, store, _ := openTestStore(t)
-	created, err := store.Create(t.Context(), sampleValues())
+	original := sampleValues()
+	original.Title = "Somando dois números"
+	created, err := store.Create(t.Context(), original)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,11 +69,12 @@ func TestSQLiteUpdateRollsBackChallengeAndCases(t *testing.T) {
         WHEN NEW.expected_output = 'FAIL' BEGIN SELECT RAISE(ABORT, 'forced failure'); END`); err != nil {
 		t.Fatal(err)
 	}
-	values := Values{Title: "Should rollback", Description: "Changed", InitialSource: "changed", TestCases: []TestCase{
+	values := Values{Title: "Should rollback", Description: "Changed", InitialSource: "changed", Difficulty: DifficultyEasy, TestCases: []TestCase{
 		{Inputs: []string{"accepted first"}, ExpectedOutput: "ok"},
 		{Inputs: []string{"rejected second"}, ExpectedOutput: "FAIL"},
 	}}
-	if _, err := store.Update(t.Context(), created.ID, values); err == nil {
+	data := encodeTestCatalog(t, catalogEntry{Key: "sum", Status: StatusActive, Values: values})
+	if err := store.syncCatalog(t.Context(), data); err == nil {
 		t.Fatal("expected forced insertion failure")
 	}
 	got, err := store.Get(t.Context(), created.ID)
@@ -130,54 +85,47 @@ func TestSQLiteUpdateRollsBackChallengeAndCases(t *testing.T) {
 
 func TestCatalogOrderAndIllustrationsSurviveRename(t *testing.T) {
 	_, store, _ := openTestStore(t)
-	sumValues := Values{Title: "Somando dois números", Description: "Escreva a soma.",
-		TestCases: []TestCase{{Inputs: []string{"2", "3"}, ExpectedOutput: "5\n"}}}
-	sum, err := store.Create(t.Context(), sumValues)
-	if err != nil {
+	ctx := t.Context()
+	entries := []catalogEntry{
+		{Key: "hello", Status: StatusActive, Values: Values{
+			Title: "Olá, mundo", Difficulty: DifficultyEasy,
+			TestCases: []TestCase{{ExpectedOutput: "Olá, mundo\n"}},
+		}},
+		{Key: "sum", Status: StatusActive, Values: Values{
+			Title: "Somando dois números", Difficulty: DifficultyEasy, Description: "Escreva a soma.",
+			TestCases: []TestCase{{Inputs: []string{"2", "3"}, ExpectedOutput: "5\n"}},
+		}},
+		{Key: "other", Status: StatusActive, Values: versionedValues("Outro desafio")},
+	}
+	if err := store.syncCatalog(ctx, encodeTestCatalog(t, entries...)); err != nil {
 		t.Fatal(err)
 	}
-	other, err := store.Create(t.Context(), sampleValues())
-	if err != nil {
+	before, err := store.List(ctx, StatusActive, 3, 0)
+	if err != nil || before.Total != 3 || len(before.Items) != 3 || before.Items[1].Title != entries[1].Title {
+		t.Fatalf("catalog: %+v, %v", before, err)
+	}
+	sumID := before.Items[1].ID
+	entries[1].Title = "Soma de duas entradas"
+	if err := store.syncCatalog(ctx, encodeTestCatalog(t, entries...)); err != nil {
 		t.Fatal(err)
 	}
-	hello, err := store.Create(t.Context(), Values{Title: "Olá, mundo", Description: "Escreva a mensagem.",
-		TestCases: []TestCase{{ExpectedOutput: "Olá, mundo\n"}}})
-	if err != nil {
-		t.Fatal(err)
+	renamed, err := store.Get(ctx, sumID)
+	if err != nil || renamed.Title != entries[1].Title || !reflect.DeepEqual(renamed.Examples[0].Expression, []string{"2", "+", "3", "=", "5"}) {
+		t.Fatalf("renamed challenge: %+v, %v", renamed, err)
 	}
-	sumValues.Title = "Soma de duas entradas"
-	renamed, err := store.Update(t.Context(), sum.ID, sumValues)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := renamed.Examples[0].Expression; !reflect.DeepEqual(got, []string{"2", "+", "3", "=", "5"}) {
-		t.Fatalf("renamed illustration: %v", got)
-	}
-	for offset, want := range []string{hello.ID, sum.ID, other.ID} {
-		page, err := store.List(t.Context(), StatusActive, 1, offset)
-		if err != nil || page.Total != 3 || len(page.Items) != 1 || page.Items[0].ID != want {
+	for offset, want := range before.Items {
+		page, err := store.List(ctx, StatusActive, 1, offset)
+		if err != nil || page.Total != 3 || len(page.Items) != 1 || page.Items[0].ID != want.ID || page.Items[0].TestCaseCount != want.TestCaseCount {
 			t.Fatalf("offset=%d page=%+v err=%v", offset, page, err)
 		}
 	}
-	sumValues.TestCases[0].ExpectedOutput = "7\n"
-	changed, err := store.Update(t.Context(), sum.ID, sumValues)
+	entries[1].TestCases[0].ExpectedOutput = "7\n"
+	if err := store.syncCatalog(ctx, encodeTestCatalog(t, entries...)); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := store.Get(ctx, sumID)
 	if err != nil || changed.Examples[0].Expression != nil {
 		t.Fatalf("changed cases kept outdated illustration: %+v %v", changed.Examples, err)
-	}
-}
-
-func TestSQLiteMissingChallenge(t *testing.T) {
-	_, store, _ := openTestStore(t)
-	for name, operation := range map[string]func() error{
-		"get":    func() error { _, err := store.Get(t.Context(), "missing"); return err },
-		"update": func() error { _, err := store.Update(t.Context(), "missing", sampleValues()); return err },
-		"status": func() error { _, err := store.SetStatus(t.Context(), "missing", StatusArchived); return err },
-	} {
-		t.Run(name, func(t *testing.T) {
-			if err := operation(); !errors.Is(err, ErrNotFound) {
-				t.Fatalf("err=%v", err)
-			}
-		})
 	}
 }
 
@@ -221,18 +169,14 @@ func TestCatalogSyncUpdatesByStableKeyAndArchivesWithoutLosingHistory(t *testing
 	entries[1].Difficulty = DifficultyMedium
 	apply := func() {
 		t.Helper()
-		data, err := json.Marshal(entries)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := store.syncCatalog(ctx, data); err != nil {
+		if err := store.syncCatalog(ctx, encodeTestCatalog(t, entries...)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	now = now.Add(time.Minute)
 	apply()
 	updated, err := store.Get(ctx, original.ID)
-	if err != nil || updated.Title != entries[0].Title || !reflect.DeepEqual(updated.TestCases, entries[0].TestCases) {
+	if err != nil || updated.Title != entries[0].Title || !updated.CreatedAt.Equal(original.CreatedAt) || !reflect.DeepEqual(updated.TestCases, entries[0].TestCases) {
 		t.Fatalf("updated=%+v err=%v", updated, err)
 	}
 	archivedDuplicate, err := store.Get(ctx, duplicate.ID)
@@ -270,11 +214,19 @@ func TestCatalogSyncUpdatesByStableKeyAndArchivesWithoutLosingHistory(t *testing
 		Scan(&challengeID, &savedSnapshot); err != nil || challengeID != original.ID || savedSnapshot != string(snapshot) {
 		t.Fatalf("attempt no longer has its original snapshot: id=%q err=%v", challengeID, err)
 	}
+
+	now = now.Add(time.Minute)
+	entries[0].Status = StatusActive
+	apply()
+	reactivated, err := store.Get(ctx, original.ID)
+	if err != nil || reactivated.Status != StatusActive || !reactivated.UpdatedAt.Equal(now) {
+		t.Fatalf("reactivated=%+v err=%v", reactivated, err)
+	}
 }
 
-func TestSQLiteGetUsesConsistentSnapshotDuringUpdate(t *testing.T) {
+func TestSQLiteGetUsesConsistentSnapshotDuringCatalogSync(t *testing.T) {
 	_, store, _ := openTestStore(t)
-	created, err := store.Create(t.Context(), versionedValues("initial"))
+	created, err := store.Create(t.Context(), versionedValues("Somando dois números"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +235,9 @@ func TestSQLiteGetUsesConsistentSnapshotDuringUpdate(t *testing.T) {
 	for round := 0; round < 32; round++ {
 		oldMarker := "old-" + strconv.Itoa(round)
 		newMarker := "new-" + strconv.Itoa(round)
-		if _, err := store.Update(ctx, created.ID, versionedValues(oldMarker)); err != nil {
+		oldCatalog := encodeTestCatalog(t, catalogEntry{Key: "sum", Status: StatusActive, Values: versionedValues(oldMarker)})
+		newCatalog := encodeTestCatalog(t, catalogEntry{Key: "sum", Status: StatusActive, Values: versionedValues(newMarker)})
+		if err := store.syncCatalog(ctx, oldCatalog); err != nil {
 			t.Fatal(err)
 		}
 		held, err := store.db.Conn(ctx)
@@ -299,8 +253,7 @@ func TestSQLiteGetUsesConsistentSnapshotDuringUpdate(t *testing.T) {
 		waitForWaitCount(t, store.db, baseWaits+1)
 		updates := make(chan error, 1)
 		go func() {
-			_, err := store.Update(ctx, created.ID, versionedValues(newMarker))
-			updates <- err
+			updates <- store.syncCatalog(ctx, newCatalog)
 		}()
 		waitForWaitCount(t, store.db, baseWaits+2)
 		if err := held.Close(); err != nil {
@@ -351,8 +304,17 @@ type challengeResult struct {
 	err       error
 }
 
+func encodeTestCatalog(t *testing.T, entries ...catalogEntry) []byte {
+	t.Helper()
+	data, err := json.Marshal(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
 func versionedValues(marker string) Values {
-	return Values{Title: marker, Description: marker, InitialSource: marker, TestCases: []TestCase{
+	return Values{Title: marker, Description: marker, InitialSource: marker, Difficulty: DifficultyEasy, TestCases: []TestCase{
 		{Inputs: []string{marker + "-input-1"}, ExpectedOutput: marker + "-output-1"},
 		{Inputs: []string{marker + "-input-2"}, ExpectedOutput: marker + "-output-2"},
 	}}

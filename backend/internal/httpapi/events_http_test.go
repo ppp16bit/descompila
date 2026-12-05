@@ -44,22 +44,61 @@ enquanto verdadeiro:
 		"element_write":   cell,
 		"element_read":    cell,
 		"choice":          {"branch": "caso", "selector": three},
-		"function_call":   {"name": "dobro", "arguments": []any{map[string]any{"name": "n", "value": three}}},
+		"function_call":   {"name": "dobro", "arguments": []any{map[string]any{"name": "n", "canonicalName": "n", "value": three}}},
 		"function_return": {"name": "dobro", "result": map[string]any{"type": "numero", "value": float64(6)}},
 		"loop_break":      {"loop": "enquanto", "loopLine": float64(5), "iteration": float64(1)},
 	}
+	var functionScope float64
 	for _, e := range result.Events {
 		expected, ok := want[e.Category]
 		if !ok {
 			continue
 		}
-		if got := eventData(t, e.Data); !reflect.DeepEqual(got, expected) {
+		got := eventData(t, e.Data)
+		switch e.Category {
+		case "function_call":
+			functionScope, _ = got["scope"].(float64)
+			if functionScope <= 0 || len(e.ScopePath) < 2 || e.ScopePath[len(e.ScopePath)-1] == int(functionScope) {
+				t.Fatalf("function call must keep caller scope and identify the callee: %+v", e)
+			}
+			expected["scope"] = functionScope
+		case "function_return":
+			if !reflect.DeepEqual(e.ScopePath, []int{int(functionScope)}) || functionScope <= 0 {
+				t.Fatalf("return must retain the isolated callee scope: %+v", e)
+			}
+			expected["scope"] = functionScope
+		}
+		if !reflect.DeepEqual(got, expected) {
 			t.Fatalf("%s: got %v, want %v", e.Category, got, expected)
 		}
 		delete(want, e.Category)
 	}
 	if len(want) != 0 {
 		t.Fatalf("missing events: %v", want)
+	}
+}
+
+func TestCollectionInputRetainsCellAndOldValue(t *testing.T) {
+	const program = "var Nótas[1]: numero = {4}\nleia No\u0301tas[0]\nescreva Nótas[0]"
+	status, result := sourceInputs(t, program, []string{"7"}, nil)
+	if status != 200 || !result.Succeeded || result.Output != "7\n" {
+		t.Fatalf("status=%d result=%+v", status, result)
+	}
+	foundOldValue := false
+	for _, e := range result.Events {
+		switch e.Category {
+		case "read_requested", "read_completed", "element_write":
+			data := eventData(t, e.Data)
+			if !reflect.DeepEqual(data["indices"], []any{float64(0)}) || e.CanonicalName != "Nótas" || len(e.ScopePath) != 1 || e.BindingScope != e.ScopePath[0] {
+				t.Fatalf("missing readable cell/binding identity: scope=%v canonical=%q data=%v", e.ScopePath, e.CanonicalName, data)
+			}
+			if previous, ok := data["previousValue"].(map[string]any); ok {
+				foundOldValue = e.Category == "element_write" && previous["value"] == float64(4)
+			}
+		}
+	}
+	if !foundOldValue {
+		t.Fatal("the event did not preserve the previous cell value")
 	}
 }
 

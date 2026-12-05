@@ -16,6 +16,7 @@ import (
 type executeRequest struct {
 	Source *string         `json:"source"`
 	Inputs json.RawMessage `json:"inputs"`
+	Trace  *bool           `json:"trace"`
 }
 
 func (s *Server) execute(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +51,9 @@ func (s *Server) execute(w http.ResponseWriter, r *http.Request) {
 	defer release()
 	ctx, cancel := context.WithTimeout(r.Context(), execution.RunTimeout)
 	defer cancel()
+	if request.Trace != nil && !*request.Trace {
+		ctx = execution.WithoutTrace(ctx)
+	}
 	result := s.execution.Execute(ctx, *request.Source, inputs)
 	response := executionResponse(result)
 	status := http.StatusOK

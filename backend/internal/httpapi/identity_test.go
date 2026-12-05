@@ -18,7 +18,6 @@ import (
 	"github.com/ppp16bit/descompila/backend/internal/database"
 	"github.com/ppp16bit/descompila/backend/internal/execution"
 	"github.com/ppp16bit/descompila/backend/internal/identity"
-	"github.com/ppp16bit/descompila/backend/internal/programs"
 	"github.com/ppp16bit/descompila/backend/internal/rooms"
 )
 
@@ -33,7 +32,7 @@ func newIdentityHandler(t *testing.T, options IdentityOptions) (*http.ServeMux, 
 	t.Cleanup(func() { _ = db.Close() })
 	mux := http.NewServeMux()
 	service := identity.NewService(identity.NewSQLite(db))
-	mux.Handle("/", NewHandlerWithIdentity(programs.NewSQLite(db), challenges.NewSQLite(db), attempts.NewSQLite(db), service, options, execution.NewBudget(execution.MaxConcurrentRuns)))
+	mux.Handle("/", NewHandlerWithIdentity(challenges.NewSQLite(db), attempts.NewSQLite(db), service, options, execution.NewBudget(execution.MaxConcurrentRuns)))
 	RegisterIdentity(mux, service, options)
 	return mux, db, service
 }

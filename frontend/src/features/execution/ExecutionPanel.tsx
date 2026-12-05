@@ -1,43 +1,22 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, type ReactNode, type RefObject } from 'react';
+import type { EditorView } from '@codemirror/view';
 import type { ProgramInput } from '../../execution';
 import { ExecutionConsole, ExecutionFeedback } from './ExecutionConsole';
 import { DiagnosticHint } from './DiagnosticHint';
 import type { ContinueInput } from './InputsEditor';
-import { ExecutionSteps } from './ExecutionSteps';
+import { ExecutionStepsPanel } from './ExecutionStepsPanel';
 import { isWaitingForInput, stages } from './results';
 import type { ExecutionState } from './session';
+import { useRevealActiveExecutionTab } from './useRevealActiveExecutionTab';
 
 const executionTabs = ['Console', 'Diagnósticos', 'Passo a passo'] as const;
-const challengeTabs = ['Enunciado', 'Exemplos', 'Casos de teste', 'Resultado'] as const;
-export type ExecutionTab = typeof executionTabs[number] | typeof challengeTabs[number];
-
-export function useRevealActiveExecutionTab(selected: string | null) {
-  const tabList = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const list = tabList.current;
-    if (!list || selected === null) return;
-    const reveal = () => {
-      const tab = list.querySelector('[aria-selected="true"]');
-      if (!tab || !list.clientWidth) return;
-      const bounds = tab.getBoundingClientRect();
-      const viewport = list.getBoundingClientRect();
-      if (bounds.left < viewport.left) list.scrollLeft += bounds.left - viewport.left;
-      else if (bounds.right > viewport.right) list.scrollLeft += bounds.right - viewport.right;
-    };
-    reveal();
-    const observer = new ResizeObserver(reveal);
-    observer.observe(list);
-    return () => observer.disconnect();
-  }, [selected]);
-  return tabList;
-}
+export type ExecutionTab = typeof executionTabs[number];
 
 export function ExecutionPanel({ state, inputs, onInputs, nextID, tab, setTab, locate, close, cancel,
-  shared = false, positionsAvailable = true, controls, challengeContent, continuation, traceOutputLine,
-  sourceChanged, inputsChanged }: {
-  challengeContent?: ReactNode; continuation?: ContinueInput; controls?: ReactNode;
-  traceOutputLine?: number;
-  shared?: boolean; positionsAvailable?: boolean;
+  positionsAvailable = true, controls, continuation, sourceChanged, inputsChanged, visible = true, traceEditor }: {
+  continuation?: ContinueInput; controls?: ReactNode;
+  visible?: boolean; traceEditor?: RefObject<EditorView | null>;
+  positionsAvailable?: boolean;
   sourceChanged?: boolean; inputsChanged?: boolean;
   state: ExecutionState; inputs: ProgramInput[]; onInputs?: (inputs: ProgramInput[]) => void; nextID: () => number;
   tab: ExecutionTab; setTab: (tab: ExecutionTab) => void; locate: (line: number, column: number) => void;
@@ -45,8 +24,8 @@ export function ExecutionPanel({ state, inputs, onInputs, nextID, tab, setTab, l
 }) {
   const id = useId();
   const { result } = state;
-  const tabs: readonly ExecutionTab[] = challengeContent ? [...executionTabs, ...challengeTabs] : executionTabs;
-  const selected = tabs.includes(tab) ? tab : 'Console';
+  const tabs = executionTabs;
+  const selected = tab;
   const tabList = useRevealActiveExecutionTab(selected);
   const tabID = (item: ExecutionTab) => `${id}-tab-${tabs.indexOf(item)}`;
 
@@ -58,7 +37,7 @@ export function ExecutionPanel({ state, inputs, onInputs, nextID, tab, setTab, l
   return <>
     <header className="ws-execution-header">
       {state.phase === 'running' && <button type="button" className="ws-cancel-run"
-        onClick={cancel}>{shared ? 'Cancelar execução' : 'Cancelar requisição'}</button>}
+        onClick={cancel}>Cancelar execução</button>}
       <div ref={tabList} className="ws-tabs" role="tablist" aria-label="Painel de execução">
         {tabs.map((item, i) => <button type="button" key={item} role="tab" id={tabID(item)}
           aria-selected={item === selected} aria-controls={`${id}-panel`} tabIndex={item === selected ? 0 : -1}
@@ -96,8 +75,8 @@ export function ExecutionPanel({ state, inputs, onInputs, nextID, tab, setTab, l
             </li>)}</ul>
           </section>)}
       </>}
-      <ExecutionSteps state={state} active={selected === 'Passo a passo'} locate={positionsAvailable ? locate : undefined} targetOutputLine={traceOutputLine}/>
-      {challengeContent}
+      <ExecutionStepsPanel state={state} active={selected === 'Passo a passo' && visible}
+        editor={traceEditor} sourceChanged={sourceChanged} locate={positionsAvailable ? locate : undefined}/>
     </div>
   </>;
 }

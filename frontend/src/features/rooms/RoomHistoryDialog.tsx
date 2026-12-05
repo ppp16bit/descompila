@@ -5,7 +5,6 @@ import { ChallengeDialog } from '../challenges/ChallengeDialog';
 import { readMessages } from '../chat/roomMessages';
 import { resultLabel, stages } from '../execution/results';
 import { executionHistory, historicalExecution, type RoomTarget } from './history';
-import '../../styles/workspace-resources.css';
 
 const executionStates = { finished: 'Finalizada', running: 'Em andamento', cancelling: 'Cancelando', interrupted: 'Interrompida' };
 

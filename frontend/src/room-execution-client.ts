@@ -8,7 +8,7 @@ export function inputsDraft(value: SharedInputs, nextId: () => number): InputsDr
 }
 export function mergeInputs(draft: InputsDraft, remote: SharedInputs, nextId: () => number): InputsDraft {
   if (remote.revision <= draft.revision) return draft;
-  if (draft.dirty) return { ...draft, conflict: true };
+  if (draft.dirty) return draft.conflict ? draft : { ...draft, conflict: true };
   return inputsDraft(remote, nextId);
 }
 export type RoomExecutionStatus = {
@@ -26,18 +26,4 @@ export function roomExecutionDetails(value: unknown): RoomExecutionDetails {
       !Array.isArray(v.snapshot.inputs) || !v.snapshot.inputs.every(item => typeof item === 'string') ||
       (v.result !== null && !isExecutionResult(v.result))) throw new Error('Resposta de execução compartilhada inválida.');
   return v;
-}
-
-// A response for a previous ID cannot replace the selected execution.
-export class RoomResultSelection {
-  id: string | null = null;
-  details: RoomExecutionDetails | null = null;
-  select(id: string | null) {
-    if (id !== this.id) { this.id = id; this.details = null; }
-  }
-  receive(details: RoomExecutionDetails): boolean {
-    if (details.status.id !== this.id) return false;
-    this.details = details;
-    return true;
-  }
 }

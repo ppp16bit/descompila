@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -10,43 +11,60 @@ import (
 )
 
 func TestHTTPOutputLimitPreservesAcceptedOutput(t *testing.T) {
-	// Two complete writes reach exactly 64 KiB. The second write remains in
-	// output even though its callback returns the limit error.
-	text := strings.Repeat("a", execution.MaxOutputBytes/2-1)
-	program := "var s = \"" + text + "\"\nescreva s\nescreva s\nescreva s\n"
+	// The write reaching exactly 64 KiB is kept even though the host then stops.
+	chunk := strings.Repeat("a", 4095)
+	program := "var texto_saida = \"" + chunk + "\"\npara i em 1..17:\n    escreva texto_saida"
 	status, got := source(t, program, nil)
-	if status != 422 || got.Error == nil || got.Error.Code != "output_limit_exceeded" || !got.Started || got.Succeeded || got.Cancelled || len(got.Output) != execution.MaxOutputBytes {
-		t.Fatalf("status=%d output=%d result=%+v", status, len(got.Output), got)
+	if status != 422 || got.Error == nil || got.Error.Code != "output_limit_exceeded" || !got.Started || got.Succeeded || got.Cancelled {
+		t.Fatalf("status=%d output=%d error=%+v truncated=%v", status, len(got.Output), got.Error, got.TraceTruncated)
 	}
-	if got.Output != text+"\n"+text+"\n" {
+	if got.Output != strings.Repeat(chunk+"\n", execution.MaxOutputBytes/4096) {
 		t.Fatal("accepted output changed or a later write leaked")
-	}
-	outputs := 0
-	for _, event := range got.Events {
-		if event.Category == "output" {
-			outputs++
-		}
-	}
-	if outputs != 1 {
-		t.Fatalf("expected one accepted output event before the stopping write, got %d", outputs)
 	}
 }
 
-func TestHTTPInfiniteLoopStopsAtEventCount(t *testing.T) {
-	status, got := source(t, "enquanto verdadeiro:\n    var x = 1\n", nil)
-	if status != 422 || got.Error == nil || got.Error.Code != "event_limit_exceeded" || got.Cancelled || got.Succeeded || got.Output != "" || len(got.Events) != execution.MaxEvents {
-		t.Fatalf("status=%d events=%d result=%+v", status, len(got.Events), got.Error)
+func TestHTTPExecutionContinuesAfterTruncatedTrace(t *testing.T) {
+	status, got := source(t, "para i em 1..2500:\n    var x = i\nescreva 7", nil)
+	if status != 200 || got.Error != nil || !got.Succeeded || !got.TraceTruncated || got.Output != "7\n" || len(got.Events) == 0 {
+		t.Fatalf("status=%d events=%d error=%+v truncated=%v output=%q", status, len(got.Events), got.Error, got.TraceTruncated, got.Output)
 	}
 	if got.Events[0].Category != "execution_started" {
 		t.Fatalf("first accepted event=%s", got.Events[0].Category)
 	}
 }
 
-func TestHTTPLargeEventsStopAtByteLimit(t *testing.T) {
-	text := strings.Repeat("z", 16000)
-	status, got := source(t, "var s = \""+text+"\"\nenquanto verdadeiro:\n    var t = s\n", nil)
-	if status != 422 || got.Error == nil || got.Error.Code != "event_limit_exceeded" || got.Output != "" || len(got.Events) == 0 || len(got.Events) >= execution.MaxEvents {
-		t.Fatalf("status=%d events=%d error=%+v", status, len(got.Events), got.Error)
+func TestHTTPOversizedEventKeepsExecutionResult(t *testing.T) {
+	large := strings.Repeat("z", execution.MaxSingleEventBytes)
+	status, got := source(t, "var s = \""+large+"\"\nescreva 3", nil)
+	if status != 200 || got.Error != nil || !got.Succeeded || got.Output != "3\n" || !got.TraceTruncated || len(got.Events) != 1 {
+		t.Fatalf("status=%d events=%d error=%+v truncated=%v", status, len(got.Events), got.Error, got.TraceTruncated)
+	}
+}
+
+func TestHTTPTraceLimitPreservesLaterStepLimit(t *testing.T) {
+	status, got := source(t, "enquanto verdadeiro:\n    var x = 1", nil)
+	if status != 422 || got.Error == nil || got.Error.Code != "step_limit_exceeded" || !got.TraceTruncated || len(got.Events) == 0 {
+		t.Fatalf("status=%d error=%+v events=%d truncated=%v", status, got.Error, len(got.Events), got.TraceTruncated)
+	}
+}
+
+func TestHTTPTraceCanBeDisabled(t *testing.T) {
+	status, got := request(t, `{"source":"var idade: numero\nleia idade\nescreva idade","inputs":["7"],"trace":false}`, nil)
+	if status != 200 || !got.Succeeded || got.Output != "7\n" || got.InputsConsumed != 1 || got.Events == nil || len(got.Events) != 0 || got.TraceTruncated {
+		t.Fatalf("status=%d result=%+v", status, got)
+	}
+}
+
+func TestHTTPTraceModesHaveEquivalentOutputAndRuntimeDiagnostics(t *testing.T) {
+	const body = `{"source":"var idade: numero\nleia idade\nescreva idade\nescreva 1 / 0","inputs":["7"],"trace":`
+	withStatus, with := request(t, body+"true}", nil)
+	withoutStatus, without := request(t, body+"false}", nil)
+	if withStatus != withoutStatus || len(with.Events) == 0 || len(without.Events) != 0 || with.Output != "7\n" || len(with.RuntimeDiagnostics) != 1 {
+		t.Fatalf("unexpected trace mode results: with=%+v without=%+v", with, without)
+	}
+	with.Events, without.Events = nil, nil
+	if !reflect.DeepEqual(with, without) {
+		t.Fatalf("trace changed execution effects: with=%+v without=%+v", with, without)
 	}
 }
 

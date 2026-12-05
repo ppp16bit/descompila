@@ -33,6 +33,14 @@ const (
 // Event carries exactly one category-specific payload. Values are copied into
 // events so later assignments cannot change an already delivered explanation.
 type Event struct {
+	// ScopePath contains the active lexical scope IDs from outermost to
+	// innermost. IDs are positive and unique within each execution.
+	ScopePath []int
+	// BindingScope and CanonicalName identify the variable affected by
+	// the event, including bindings declared in an enclosing scope.
+	BindingScope  int
+	CanonicalName string
+
 	Category      EventCategory
 	Position      SourcePosition
 	Declaration   *DeclarationEventData
@@ -72,12 +80,14 @@ type AssignmentEventData struct {
 }
 
 type ReadRequestEventData struct {
+	Indices       []int64
 	Name          string
 	CanonicalName string
 	Type          TypeName
 }
 
 type ReadEventData struct {
+	Indices               []int64
 	Name                  string
 	CanonicalName         string
 	Type                  TypeName
@@ -200,22 +210,27 @@ type ShortCircuitEventData struct {
 }
 
 type ElementEventData struct {
-	Name    string
-	Indices []int64
-	Value   Value
+	Name          string
+	Indices       []int64
+	Value         Value
+	PreviousValue *Value
 }
 type ChoiceEventData struct {
 	Selector Value
 	Branch   string
 }
 type ArgumentEventData struct {
-	Name  string
-	Value Value
+	Name          string
+	CanonicalName string
+	Value         Value
 }
 type FunctionEventData struct {
 	Name      string
 	Arguments []ArgumentEventData
 	Result    *Value
+	// Scope identifies the function's root scope. The call event itself
+	// retains the caller's ScopePath, where the arguments were evaluated.
+	Scope int
 }
 
 type OutputEventData struct {

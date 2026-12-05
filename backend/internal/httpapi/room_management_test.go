@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"reflect"
@@ -53,11 +54,8 @@ func TestRoomHTTPHistoryLastLeaveAndRestart(t *testing.T) {
 	}
 	assertSocketSource(t, cb, source)
 	base := "/api/rooms/" + r.RoomID
-	state := decodeAuthorship[struct {
-		roomMetadataDTO
-		Source string `json:"source"`
-	}](t, h.call(t, b, "GET", base, mb.ResumeToken, nil, 200))
-	if state.OwnerUserID == nil || *state.OwnerUserID != owner.ID || state.Title != "Aula de lógica" || state.State != "open" || state.Source != source {
+	state := decodeAuthorship[roomWorkspaceDTO](t, h.call(t, b, "GET", base+"/workspace", mb.ResumeToken, nil, 200)).Room
+	if state.OwnerUserID == nil || *state.OwnerUserID != owner.ID || state.Title != "Aula de lógica" || state.State != "open" {
 		t.Fatal(state)
 	}
 	h.call(t, a, "PUT", base+"/inputs", ma.ResumeToken, map[string]any{"revision": 0, "inputs": []string{"5"}}, 200)
@@ -70,6 +68,25 @@ func TestRoomHTTPHistoryLastLeaveAndRestart(t *testing.T) {
 	if result.Result == nil || result.Result.Output != "Dobro: 10\n" || result.Status.UserID == nil || *result.Status.UserID != owner.ID || result.Snapshot.Source != source {
 		t.Fatal(result)
 	}
+	workspacePath := base + "/workspace"
+	h.call(t, guest, "GET", workspacePath, "", nil, http.StatusUnauthorized)
+	h.call(t, guest, "GET", workspacePath, mb.ResumeToken, nil, http.StatusUnauthorized)
+	h.call(t, a, "GET", workspacePath, mb.ResumeToken, nil, http.StatusUnauthorized)
+	workspace := decodeAuthorship[struct {
+		Room      json.RawMessage         `json:"room"`
+		Inputs    roomInputsDTO           `json:"inputs"`
+		Execution *roomExecutionStatusDTO `json:"execution"`
+	}](t, h.call(t, guest, "GET", workspacePath, mg.ResumeToken, nil, http.StatusOK))
+	fields := decodeAuthorship[map[string]json.RawMessage](t, workspace.Room)
+	summary := decodeAuthorship[roomStateDTO](t, workspace.Room)
+	if _, ok := fields["source"]; ok || summary.RoomID != r.RoomID || summary.State != "open" || len(summary.Participants) != 3 {
+		t.Fatalf("unexpected workspace room state: %s", workspace.Room)
+	}
+	if workspace.Inputs.Revision != 1 || !reflect.DeepEqual(workspace.Inputs.Inputs, []string{"5"}) ||
+		workspace.Execution == nil || !reflect.DeepEqual(*workspace.Execution, result.Status) {
+		t.Fatalf("workspace did not return inputs and current execution: %+v", workspace)
+	}
+
 	second := start(guest, mg.ResumeToken)
 	completedOwnedRoom(t, h, a, base+"/executions/"+second.ID, ma.ResumeToken)
 	old := decodeAuthorship[roomExecutionDTO](t, h.call(t, guest, "GET", resultPath, mg.ResumeToken, nil, 200))
@@ -124,7 +141,7 @@ func TestRoomHTTPHistoryLastLeaveAndRestart(t *testing.T) {
 	h.call(t, a, "GET", resultPath, "", nil, 200)
 	h.call(t, guest, "POST", base+"/leave", mg.ResumeToken, nil, 204)
 	h.call(t, a, "GET", resultPath, "", nil, 404)
-	h.call(t, b, "GET", base, mb.ResumeToken, nil, 404)
+	h.call(t, b, "GET", base+"/workspace", mb.ResumeToken, nil, 404)
 	h.call(t, b, "POST", "/api/rooms/join", "", map[string]string{"accessCode": r.AccessCode}, 404)
 
 	h.close(t)
@@ -149,9 +166,7 @@ func TestRoomHTTPIdentifiesCreatorByAdmission(t *testing.T) {
 	}
 	check := func(observer membershipDTO, creatorID string) {
 		t.Helper()
-		state := decodeAuthorship[struct {
-			Participants []participantDTO `json:"participants"`
-		}](t, h.call(t, guest, "GET", "/api/rooms/"+observer.RoomID, observer.ResumeToken, nil, 200))
+		state := decodeAuthorship[roomWorkspaceDTO](t, h.call(t, guest, "GET", "/api/rooms/"+observer.RoomID+"/workspace", observer.ResumeToken, nil, 200)).Room
 		if len(state.Participants) != 2 {
 			t.Fatalf("want 2 participants, got %d", len(state.Participants))
 		}

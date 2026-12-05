@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
-import { connectRoom, reconnectRoom, rejectedRoomText, roomProtocols, type Membership } from '../src/room-client';
+import { connectRoom, reconnectRoom, rejectedRoomText, roomProtocols } from '../src/features/rooms/replica';
+import type { Membership } from '../src/room-client';
 
 const member: Membership = { roomId:'room',instanceId:'instance',participantId:'participant',resumeToken:'credential',name:'Ana',color:'#0672c8',accessCode:'CODE' };
 describe('participação da sala',()=>{

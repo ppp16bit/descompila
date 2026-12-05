@@ -1,0 +1,91 @@
+.challenge-step-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.challenge-step-panel[hidden] { display: none; }
+
+.walkthrough-header,
+.walkthrough-modes,
+.walkthrough-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.walkthrough-header { justify-content: space-between; }
+.workspace-app .walkthrough-modes button[aria-pressed="true"] {
+  border-color: var(--ws-accent);
+  color: var(--ws-accent);
+}
+.workspace-app .walkthrough-progress { min-width: 0; }
+.workspace-app :is(.walkthrough-stage p, .walkthrough-note) {
+  margin: 0;
+  color: var(--ws-muted);
+  font: 12px/1.6 var(--ws-mono, monospace);
+}
+
+.walkthrough-stage { display: grid; gap: 8px; min-width: 0; }
+.workspace-app .walkthrough-stage h3 {
+  margin: 0;
+  color: var(--ws-text);
+  font-size: 14px;
+}
+.walkthrough-board.challenge-scene {
+  display: grid;
+  gap: 8px;
+  height: auto;
+  width: auto;
+  min-height: 0;
+  max-height: none;
+  min-width: 0;
+  padding: 10px;
+  margin: 0;
+}
+
+.walkthrough-operation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ws-accent);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.walkthrough-operation svg { flex: none; }
+.walkthrough-row {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--ws-muted);
+  font-size: 11px;
+}
+.walkthrough-row > span { overflow-wrap: anywhere; }
+.walkthrough-row > div { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
+.walkthrough-row[data-kind="grid"] > div {
+  display: grid;
+  grid-template-columns: repeat(var(--walkthrough-columns), minmax(0, 1fr));
+  max-width: 360px;
+  gap: 1px;
+}
+.walkthrough-row[data-kind="grid"] .walkthrough-cell { width: 100%; }
+.walkthrough-row[data-kind="decision"] > span { color: var(--ws-text); }
+.walkthrough-cell { display: block; flex: none; max-width: 100%; height: auto; }
+.walkthrough-cell[data-state="active"], .walkthrough-operation svg {
+  animation: walkthrough-emphasis 220ms ease-out;
+}
+.walkthrough-cell[data-state="active"] .scene-surface { stroke-width: 2; }
+.walkthrough-controls button[aria-disabled="true"] { opacity: .55; cursor: default; }
+
+@keyframes walkthrough-emphasis {
+  from { opacity: .35; transform: translateX(-3px); }
+}
+@container (min-width: 470px) {
+  .walkthrough-row { grid-template-columns: minmax(80px, 115px) minmax(0, 1fr); align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .walkthrough-cell[data-state="active"], .walkthrough-operation svg { animation: none; }
+}

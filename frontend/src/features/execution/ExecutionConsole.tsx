@@ -90,7 +90,7 @@ export function ExecutionConsole({ state, navigate, inputs, onInputs, nextID, co
     <ExecutionFeedback state={state} inputPromptVisible={!!continuation}/>
     <div className="execution-flow" data-tone={flowTone}>
       <div className="execution-flow-pane execution-flow-input">
-        <InputsEditor compact inputs={inputs} onChange={onInputs} nextID={nextID}
+        <InputsEditor inputs={inputs} onChange={onInputs} nextID={nextID}
           controls={controls} continuation={continuation} waiting={waiting}/>
       </div>
       <div className="execution-flow-pane execution-flow-result" ref={outputPanel}>

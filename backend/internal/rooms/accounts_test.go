@@ -49,11 +49,11 @@ func TestAccountParticipationRemainsDistinctFromGuestWithSameName(t *testing.T) 
 		t.Fatal(err)
 	}
 	m.Release(reconnected)
-	state, err := m.Get(r.RoomID, guest.ResumeToken)
-	if err != nil || len(state.Participants) != 2 {
+	state, err := m.GetWorkspace(r.RoomID, guest.ResumeToken, "")
+	if err != nil || len(state.Room.Participants) != 2 {
 		t.Fatal(state, err)
 	}
-	for _, participant := range state.Participants {
+	for _, participant := range state.Room.Participants {
 		if participant.ID == guest.ParticipantID && participant.UserID != "" {
 			t.Fatal("matching name attributed guest")
 		}

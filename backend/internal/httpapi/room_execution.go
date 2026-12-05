@@ -41,6 +41,14 @@ func roomExecutionStatus(status rooms.ExecutionStatus) roomExecutionStatusDTO {
 		FinishedAt: status.FinishedAt, CancellationReason: status.CancellationReason}
 }
 
+func currentRoomExecutionStatus(status *rooms.ExecutionStatus) *roomExecutionStatusDTO {
+	if status == nil {
+		return nil
+	}
+	value := roomExecutionStatus(*status)
+	return &value
+}
+
 func readRoomJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 	if !acceptsJSON(r) {
 		writeError(w, 415, "unsupported_media_type", "Envie application/json.")
@@ -102,53 +110,35 @@ func registerRoomExecution(mux *http.ServeMux, manager *rooms.Manager, service e
 		}
 	})
 	mux.HandleFunc("/api/rooms/{id}/executions", func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodGet:
-			if _, _, ok := accounts.roomUser(w, r, manager, bearer(r)); !ok {
-				return
-			}
-			status, err := manager.CurrentExecution(r.PathValue("id"), bearer(r))
-			if err != nil {
-				writeRoomError(w, err)
-				return
-			}
-			var current *roomExecutionStatusDTO
-			if status != nil {
-				value := roomExecutionStatus(*status)
-				current = &value
-			}
-			writeJSON(w, 200, struct {
-				Execution *roomExecutionStatusDTO `json:"execution"`
-			}{current})
-		case http.MethodPost:
-			var request struct {
-				ExpectedSource *string `json:"expectedSource"`
-				InputsRevision *uint64 `json:"inputsRevision"`
-			}
-			if !readRoomJSON(w, r, &request) {
-				return
-			}
-			if request.ExpectedSource == nil || request.InputsRevision == nil {
-				writeError(w, 400, "invalid_request", "Informe expectedSource e inputsRevision.")
-				return
-			}
-			if len(*request.ExpectedSource) > execution.MaxSourceBytes {
-				writeRoomError(w, rooms.ErrSourceLimit)
-				return
-			}
-			if _, _, ok := accounts.roomUser(w, r, manager, bearer(r)); !ok {
-				return
-			}
-			status, err := manager.StartExecution(r.PathValue("id"), bearer(r), *request.ExpectedSource, *request.InputsRevision, service.Execute)
-			if err != nil {
-				writeRoomError(w, err)
-				return
-			}
-			w.Header().Set("Location", "/api/rooms/"+r.PathValue("id")+"/executions/"+status.ID)
-			writeJSON(w, 202, roomExecutionStatus(status))
-		default:
-			methodNotAllowed(w, "GET, POST")
+		if r.Method != http.MethodPost {
+			methodNotAllowed(w, "POST")
+			return
 		}
+		var request struct {
+			ExpectedSource *string `json:"expectedSource"`
+			InputsRevision *uint64 `json:"inputsRevision"`
+		}
+		if !readRoomJSON(w, r, &request) {
+			return
+		}
+		if request.ExpectedSource == nil || request.InputsRevision == nil {
+			writeError(w, 400, "invalid_request", "Informe expectedSource e inputsRevision.")
+			return
+		}
+		if len(*request.ExpectedSource) > execution.MaxSourceBytes {
+			writeRoomError(w, rooms.ErrSourceLimit)
+			return
+		}
+		if _, _, ok := accounts.roomUser(w, r, manager, bearer(r)); !ok {
+			return
+		}
+		status, err := manager.StartExecution(r.PathValue("id"), bearer(r), *request.ExpectedSource, *request.InputsRevision, service.Execute)
+		if err != nil {
+			writeRoomError(w, err)
+			return
+		}
+		w.Header().Set("Location", "/api/rooms/"+r.PathValue("id")+"/executions/"+status.ID)
+		writeJSON(w, 202, roomExecutionStatus(status))
 	})
 	mux.HandleFunc("/api/rooms/{id}/executions/{executionId}", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

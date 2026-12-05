@@ -114,7 +114,7 @@ func TestCompletedQuotaResultSurvivesLateCancellation(t *testing.T) {
 	close(release)
 	waitExecution(t, m, r.RoomID)
 	value, _ := m.GetExecution(r.RoomID, p.ResumeToken, status.ID)
-	if execution.ClassifyError(value.Result.Language) != execution.ErrorEventLimit || len(value.Result.Events) != execution.MaxEvents || value.Status.CancellationReason != "" {
+	if execution.ClassifyError(value.Result.Language) != execution.ErrorStepLimit || !value.Result.TraceTruncated || len(value.Result.Events) != execution.MaxEvents || value.Status.CancellationReason != "" {
 		t.Fatalf("quota was reclassified: %+v", value)
 	}
 }

@@ -67,17 +67,14 @@ function PendingRead({ snapshot, submit, disabled }: ContinueInput) {
   </form>;
 }
 
-export function InputsEditor({ inputs, onChange, nextID, controls, continuation, waiting = false, compact = false }: {
+export function InputsEditor({ inputs, onChange, nextID, controls, continuation, waiting = false }: {
   inputs: ProgramInput[]; onChange?: (inputs: ProgramInput[]) => void; nextID: () => number;
-  controls?: ReactNode; continuation?: ContinueInput; waiting?: boolean; compact?: boolean;
+  controls?: ReactNode; continuation?: ContinueInput; waiting?: boolean;
 }) {
   const id = useId();
   const queued = onChange && <>
     {controls}
-    {!compact && <p className="execution-muted">Cada <code>leia</code> recebe um item da lista, na ordem.</p>}
-    {inputs.length === 0 && <p className="execution-muted">{compact
-      ? <>Se o código usar <code>leia</code>, adicione uma entrada.</>
-      : 'Nenhuma entrada preparada. Um item em branco conta como texto vazio.'}</p>}
+    {inputs.length === 0 && <p className="execution-muted">Se o código usar <code>leia</code>, adicione uma entrada.</p>}
     {inputs.length > 0 && <ol>{inputs.map((input, index) => <li key={input.id}>
       <label htmlFor={`${id}-input-${input.id}`}>Entrada {index + 1}</label>
       <textarea id={`${id}-input-${input.id}`} rows={2} spellCheck={false} value={input.value}
@@ -94,8 +91,8 @@ export function InputsEditor({ inputs, onChange, nextID, controls, continuation,
     <button type="button" className="execution-action ws-add-input" onClick={() => onChange([...inputs, { id: nextID(), value: '' }])}
       disabled={inputs.length >= MAX_INPUTS}>Adicionar entrada</button>
   </>;
-  return <section className={`execution-view ws-inputs ${compact ? 'ws-inputs-compact' : ''}`} aria-label="Entradas do programa">
-    <h2>{compact ? 'Entradas' : 'Entradas do programa'}</h2>
+  return <section className="execution-view ws-inputs" aria-label="Entradas do programa">
+    <h2>Entradas</h2>
     {waiting && !continuation && <p className="execution-message" data-tone="waiting" role="status">
       O código ou as entradas mudaram. Execute a versão atual para responder ao próximo <code>leia</code>.
     </p>}

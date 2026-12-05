@@ -20,7 +20,6 @@ import (
 	"github.com/ppp16bit/descompila/backend/internal/execution"
 	"github.com/ppp16bit/descompila/backend/internal/identity"
 	"github.com/ppp16bit/descompila/backend/internal/layouts"
-	"github.com/ppp16bit/descompila/backend/internal/programs"
 	"github.com/ppp16bit/descompila/backend/internal/progress"
 	"github.com/ppp16bit/descompila/backend/internal/rooms"
 )
@@ -43,7 +42,7 @@ func newAuthorshipAPI(t *testing.T, path string) *authorshipAPI {
 	h := &authorshipAPI{db: db, accounts: identity.NewService(identity.NewSQLite(db)), rooms: rooms.NewManagerWithExecutionBudget(budget)}
 	mux := http.NewServeMux()
 	options := IdentityOptions{OnSessionEnd: h.rooms.LeaveSession}
-	mux.Handle("/", NewHandlerWithIdentity(programs.NewSQLite(db), challenges.NewSQLite(db), attempts.NewSQLite(db), h.accounts, options, budget))
+	mux.Handle("/", NewHandlerWithIdentity(challenges.NewSQLite(db), attempts.NewSQLite(db), h.accounts, options, budget))
 	RegisterIdentity(mux, h.accounts, options)
 	RegisterRoomsWithIdentity(mux, h.rooms, h.accounts, options)
 	RegisterProfile(mux, identity.NewSQLite(db), h.accounts, options)
@@ -222,36 +221,31 @@ func TestAttemptHistoryIsPrivateToItsAuthor(t *testing.T) {
 	for _, path := range []string{target, "/api/attempts/" + ids[0], "/api/attempts/" + ids[2]} {
 		h.call(t, guest, "GET", path, "", nil, 401)
 	}
-	reviewPath := "/api/attempts/" + ids[0] + "/review"
-	created := decodeAuthorship[reviewDTO](t, h.call(t, a, "PUT", reviewPath, "", map[string]string{"reviewerName": "Bia", "comment": "Primeira versão", "verdict": "approved"}, 201))
-	if created.ReviewerName != "Ana" || created.ReviewerUserID == nil || *created.ReviewerUserID != ana.ID {
-		t.Fatal("client chose reviewer identity", created)
+
+	const historicalComment = "Parecer histórico mantido"
+	if _, err := h.db.SQL().ExecContext(t.Context(), `INSERT INTO attempt_reviews
+		(attempt_id, reviewer_name, comment, verdict, created_at, updated_at, reviewer_user_id)
+		VALUES (?, ?, ?, 'approved', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', ?)`,
+		ids[0], ana.Name, historicalComment, ana.ID); err != nil {
+		t.Fatal(err)
 	}
-	updated := decodeAuthorship[reviewDTO](t, h.call(t, a, "PUT", reviewPath, "", map[string]string{"comment": "Atualizada pela autora", "verdict": "needs_revision"}, 200))
-	if updated.CreatedAt != created.CreatedAt || updated.ReviewerUserID == nil || *updated.ReviewerUserID != ana.ID {
-		t.Fatal(updated)
-	}
-	spoofed := map[string]string{"reviewerName": "Ana", "comment": "Tentativa de sobrescrita", "verdict": "approved"}
-	h.call(t, b, "GET", reviewPath, "", nil, 404)
-	h.call(t, b, "PUT", reviewPath, "", spoofed, 404)
-	h.call(t, guest, "GET", reviewPath, "", nil, 401)
-	h.call(t, guest, "PUT", reviewPath, "", spoofed, 401)
-	guestReviewPath := "/api/attempts/" + ids[2] + "/review"
-	legacy, _, err := attempts.NewSQLite(h.db).PutReview(t.Context(), ids[2], attempts.ReviewValues{
-		ReviewerName: ana.Name, Comment: "Parecer sem conta", Verdict: attempts.VerdictApproved,
-	})
-	if err != nil || legacy.ReviewerUserID != "" {
-		t.Fatal("legacy review fixture", legacy, err)
-	}
-	h.call(t, a, "GET", guestReviewPath, "", nil, 404)
-	h.call(t, a, "PUT", guestReviewPath, "", spoofed, 404)
+	attemptPath := "/api/attempts/" + ids[0]
+	h.call(t, a, "GET", attemptPath+"/review", "", nil, 404)
+	h.call(t, a, "PUT", attemptPath+"/review", "", map[string]string{"comment": "Novo parecer", "verdict": "approved"}, 404)
 	h.close(t)
 	reopened := newAuthorshipAPI(t, path)
-	got := decodeAuthorship[attemptDTO](t, reopened.call(t, a, "GET", "/api/attempts/"+ids[0], "", nil, 200))
-	if got.Author == nil || got.Author.UserID != ana.ID || got.Review == nil || !reflect.DeepEqual(*got.Review, updated) || got.Results[0].Output != "10\n" {
+	payload := reopened.call(t, a, "GET", attemptPath, "", nil, 200)
+	got := decodeAuthorship[attemptDTO](t, payload)
+	if got.Author == nil || got.Author.UserID != ana.ID || len(got.Results) != 1 || got.Results[0].Output != "10\n" {
 		t.Fatal(got)
 	}
-	reopened.call(t, a, "GET", guestReviewPath, "", nil, 404)
+	if fields := decodeAuthorship[map[string]json.RawMessage](t, payload); fields["review"] != nil {
+		t.Fatal("the attempt still exposes a manual review")
+	}
+	var savedComment string
+	if err := reopened.db.SQL().QueryRowContext(t.Context(), "SELECT comment FROM attempt_reviews WHERE attempt_id = ?", ids[0]).Scan(&savedComment); err != nil || savedComment != historicalComment {
+		t.Fatalf("historical review was altered: %q, %v", savedComment, err)
+	}
 }
 
 func TestAuthorshipHTTPRejectsIdentitySpoofingAndInvalidSessions(t *testing.T) {
@@ -268,10 +262,7 @@ func TestAuthorshipHTTPRejectsIdentitySpoofingAndInvalidSessions(t *testing.T) {
 	if accepted.Author == nil || accepted.Author.UserID != bia.ID {
 		t.Fatal("headers established identity")
 	}
-	reviewPath := "/api/attempts/" + accepted.ID + "/review"
-	h.call(t, a, "PUT", reviewPath, "", map[string]string{"reviewerUserId": bia.ID, "comment": "Spoof", "verdict": "approved"}, 400)
 	h.call(t, a, "POST", target, "", map[string]string{"source": "escreva 10"}, 403, map[string]string{"Origin": "https://attacker.test"})
-	h.call(t, a, "PUT", reviewPath, "", map[string]string{"comment": "Cross origin", "verdict": "approved"}, 403, map[string]string{"Origin": "https://attacker.test"})
 	if _, err := h.db.SQL().Exec("UPDATE user_sessions SET created_at=1,expires_at=2 WHERE user_id=?", ana.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -282,8 +273,6 @@ func TestAuthorshipHTTPRejectsIdentitySpoofingAndInvalidSessions(t *testing.T) {
 		{"POST", target, map[string]string{"source": "escreva 10"}},
 		{"GET", target, nil},
 		{"GET", "/api/attempts/" + accepted.ID, nil},
-		{"GET", reviewPath, nil},
-		{"PUT", reviewPath, map[string]string{"comment": "Invalid session", "verdict": "approved"}},
 		{"POST", "/api/rooms/join", map[string]string{"accessCode": "none", "name": "Ana"}},
 	} {
 		h.call(t, a, op.method, op.path, "", op.body, 401)
@@ -326,21 +315,19 @@ func TestAccountBoundRoomHTTPAndGuestIndependence(t *testing.T) {
 		t.Fatal(g, ma, mb)
 	}
 	base := "/api/rooms/" + room.RoomID
-	h.call(t, guest, "GET", base, ma.ResumeToken, nil, 401)
+	h.call(t, guest, "GET", base+"/workspace", ma.ResumeToken, nil, 401)
 	for _, op := range []struct {
 		method, path string
 		body         any
 	}{
-		{"GET", base, nil}, {"GET", base + "/inputs", nil},
+		{"GET", base + "/workspace", nil}, {"GET", base + "/inputs", nil},
 		{"PUT", base + "/inputs", map[string]any{"revision": 0, "inputs": []string{"5"}}},
-		{"GET", base + "/executions", nil}, {"POST", base + "/executions", map[string]any{"expectedSource": "", "inputsRevision": 0}},
+		{"POST", base + "/executions", map[string]any{"expectedSource": "", "inputsRevision": 0}},
 		{"GET", base + "/executions/missing", nil}, {"POST", base + "/executions/missing/cancel", nil}, {"POST", base + "/leave", nil},
 	} {
 		h.call(t, b, op.method, op.path, ma.ResumeToken, op.body, 401)
 	}
-	state := decodeAuthorship[struct {
-		Participants []participantDTO `json:"participants"`
-	}](t, h.call(t, a, "GET", base, g.ResumeToken, nil, 200))
+	state := decodeAuthorship[roomWorkspaceDTO](t, h.call(t, a, "GET", base+"/workspace", g.ResumeToken, nil, 200)).Room
 	if len(state.Participants) != 3 {
 		t.Fatal(state)
 	}
@@ -368,11 +355,11 @@ func TestAccountBoundRoomHTTPAndGuestIndependence(t *testing.T) {
 		t.Fatal("leaving changed execution author")
 	}
 	h.call(t, b, "POST", "/api/auth/logout", "", nil, 204)
-	h.call(t, b, "GET", base, mb.ResumeToken, nil, 401)
+	h.call(t, b, "GET", base+"/workspace", mb.ResumeToken, nil, 401)
 	h.login(t, b, "Bia")
-	h.call(t, b, "GET", base, mb.ResumeToken, nil, 401)
+	h.call(t, b, "GET", base+"/workspace", mb.ResumeToken, nil, 401)
 	rejoined := joinChatRoom(t, h, b, room.AccessCode, "Bia")
-	h.call(t, b, "GET", base, rejoined.ResumeToken, nil, 200)
+	h.call(t, b, "GET", base+"/workspace", rejoined.ResumeToken, nil, 200)
 }
 
 func TestAuthorshipStorageFailureDoesNotDowngradeToGuest(t *testing.T) {
@@ -386,13 +373,10 @@ func TestAuthorshipStorageFailureDoesNotDowngradeToGuest(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.call(t, a, "POST", target, "", map[string]string{"source": "escreva 10"}, 500)
-	h.call(t, a, "PUT", "/api/attempts/"+existing.ID+"/review", "", map[string]string{"comment": "Cannot authenticate", "verdict": "approved"}, 500)
+	h.call(t, a, "GET", "/api/attempts/"+existing.ID, "", nil, 500)
 	h.call(t, a, "POST", "/api/rooms/join", "", map[string]string{"accessCode": "none", "name": "Ana"}, 500)
 	var count int
 	if err := h.db.SQL().QueryRow("SELECT count(*) FROM attempts").Scan(&count); err != nil || count != 1 {
 		t.Fatal("failed authentication created an anonymous attempt", count, err)
-	}
-	if err := h.db.SQL().QueryRow("SELECT count(*) FROM attempt_reviews").Scan(&count); err != nil || count != 0 {
-		t.Fatal("failed authentication created a review", count, err)
 	}
 }

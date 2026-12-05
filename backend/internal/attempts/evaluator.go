@@ -45,6 +45,11 @@ func (e *Evaluator) Evaluate(ctx context.Context, source string, cases []challen
 			break
 		}
 		caseContext, cancelCase := context.WithTimeout(totalContext, e.caseTimeout)
+		if testCase.Hidden {
+			caseContext = execution.WithoutTrace(caseContext)
+		} else {
+			caseContext = execution.WithDecisionObservations(caseContext)
+		}
 		executionResult := e.execution.Execute(caseContext, source, testCase.Inputs)
 		caseErr := caseContext.Err()
 		cancelCase()

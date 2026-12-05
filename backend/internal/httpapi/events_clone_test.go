@@ -21,8 +21,8 @@ func cloneEventFixture() []any {
 		eventDTO{Category: caminho.EventExecutionStarted, Position: positionDTO{1, 1}},
 		eventDTO{Category: caminho.EventDeclaration, Data: declarationData{Name: "valor", Value: &number, Initialized: true}},
 		eventDTO{Category: caminho.EventAssignment, Data: assignmentData{Name: "valor", PreviousValue: &previous, Value: number}},
-		eventDTO{Category: caminho.EventReadRequested, Data: readRequestData{Name: "valor", Type: "numero"}},
-		eventDTO{Category: caminho.EventReadCompleted, Data: readData{Name: "valor", Value: number}},
+		eventDTO{Category: caminho.EventReadRequested, ScopePath: []int{1, 2}, BindingScope: 1, Data: readRequestData{Name: "valor", Type: "numero", Indices: []int64{1}}},
+		eventDTO{Category: caminho.EventReadCompleted, Data: readData{Name: "valor", Value: number, Indices: []int64{1}}},
 		eventDTO{Category: caminho.EventDecisionCondition, Data: decisionConditionData{Branch: caminho.DecisionBranchIf, Result: true}},
 		eventDTO{Category: caminho.EventDecisionBranch, Data: decisionBranchData{Branch: caminho.DecisionBranchIf}},
 		eventDTO{Category: caminho.EventForRange, Data: forRangeData{Iterator: "i", Start: number, End: previous, Step: valueDTO{Type: caminho.TypeNumber, Value: float64(-1)}, Direction: caminho.ForDirectionDecreasing}},
@@ -36,7 +36,7 @@ func cloneEventFixture() []any {
 		eventDTO{Category: caminho.EventRuntimeError, Data: failureData{Message: "falha"}},
 		eventDTO{Category: "future_event", Position: positionDTO{9, 2}},
 		eventDTO{Category: caminho.EventDeclaration, Data: declarationData{Name: "grade", Dimensions: []int64{2, 3}}},
-		eventDTO{Category: caminho.EventElementRead, Data: elementData{Name: "grade", Indices: []int64{1, 2}, Value: number}},
+		eventDTO{Category: caminho.EventElementWrite, Data: elementData{Name: "grade", Indices: []int64{1, 2}, Value: number, PreviousValue: &previous}},
 		eventDTO{Category: caminho.EventFunctionCall, Data: functionData{Name: "dobro", Arguments: []argumentData{{Name: "n", Value: number}}}},
 		eventDTO{Category: caminho.EventFunctionReturn, Data: functionData{Name: "dobro", Result: &number}},
 		eventDTO{Category: caminho.EventChoice, Data: choiceData{Selector: number, Branch: "caso"}},
@@ -48,6 +48,9 @@ func mutateProjectedEvents(events []any) {
 	declaration.Value.Value = float64(999)
 	assignment := events[2].(eventDTO).Data.(assignmentData)
 	assignment.PreviousValue.Value = "changed"
+	events[3].(eventDTO).ScopePath[1] = 99
+	events[3].(eventDTO).Data.(readRequestData).Indices[0] = 99
+	events[4].(eventDTO).Data.(readData).Indices[0] = 99
 	iteration := events[9].(eventDTO).Data.(loopIterationData)
 	iteration.Iterator.Name = "changed"
 	iteration.Iterator.Value.Value = "changed"
@@ -56,6 +59,7 @@ func mutateProjectedEvents(events []any) {
 	operation.Operands[1] = valueDTO{}
 	events[17].(eventDTO).Data.(declarationData).Dimensions[0] = 99
 	events[18].(eventDTO).Data.(elementData).Indices[0] = 99
+	events[18].(eventDTO).Data.(elementData).PreviousValue.Value = "changed"
 	events[19].(eventDTO).Data.(functionData).Arguments[0].Value.Value = "changed"
 	events[20].(eventDTO).Data.(functionData).Result.Value = "changed"
 	events[0] = eventDTO{Category: "changed"}
@@ -111,11 +115,11 @@ func TestRoomOwnsProjectedResultAndConcurrentQueries(t *testing.T) {
 	}
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		current, err := m.CurrentExecution(r.RoomID, p.ResumeToken)
+		workspace, err := m.GetWorkspace(r.RoomID, p.ResumeToken, p.UserID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if current.State == "finished" {
+		if workspace.Execution != nil && workspace.Execution.State == "finished" {
 			break
 		}
 		if time.Now().After(deadline) {

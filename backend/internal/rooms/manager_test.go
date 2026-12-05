@@ -49,11 +49,11 @@ func TestMembershipAndConnectionReplacement(t *testing.T) {
 		t.Fatal("old connection not stopped")
 	}
 	m.Release(first)
-	state, err := m.Get(r.RoomID, p.ResumeToken)
+	state, err := m.GetWorkspace(r.RoomID, p.ResumeToken, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, v := range state.Participants {
+	for _, v := range state.Room.Participants {
 		if v.ID == p.ParticipantID && (!v.Connected || v.ConnectionID != second.ID) {
 			t.Fatalf("late close removed replacement: %+v", v)
 		}
@@ -65,7 +65,7 @@ func TestMembershipAndConnectionReplacement(t *testing.T) {
 		t.Fatalf("left token accepted: %v", err)
 	}
 	m.Release(second)
-	if _, err := m.Get(r.RoomID, other.ResumeToken); err != nil {
+	if _, err := m.GetWorkspace(r.RoomID, other.ResumeToken, ""); err != nil {
 		t.Fatalf("leaving closed room: %v", err)
 	}
 }
@@ -86,7 +86,7 @@ func TestExpirationAndResumeDeadline(t *testing.T) {
 	m.Release(c)
 	*now = now.Add(ResumeTTL)
 	m.sweep()
-	if _, err := m.Get(r.RoomID, p.ResumeToken); !errors.Is(err, ErrNotFound) {
+	if _, err := m.GetWorkspace(r.RoomID, p.ResumeToken, ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("last participation expired but room remained: %v", err)
 	}
 	if _, err := m.Join(r.AccessCode, "Bia"); !errors.Is(err, ErrNotFound) {
@@ -109,7 +109,7 @@ func TestJoiningResetsEmptyDeadlineAndActiveRoomDoesNotExpire(t *testing.T) {
 		t.Fatal(err)
 	}
 	*now = now.Add(2 * time.Second)
-	if _, err := m.Get(r.RoomID, p.ResumeToken); err != nil {
+	if _, err := m.GetWorkspace(r.RoomID, p.ResumeToken, ""); err != nil {
 		t.Fatalf("join did not reset empty deadline: %v", err)
 	}
 	c, err := m.Connect(r.RoomID, p.ResumeToken, 13)
@@ -118,7 +118,7 @@ func TestJoiningResetsEmptyDeadlineAndActiveRoomDoesNotExpire(t *testing.T) {
 	}
 	*now = now.Add(EmptyTTL * 2)
 	m.sweep()
-	if _, err := m.Get(r.RoomID, p.ResumeToken); err != nil {
+	if _, err := m.GetWorkspace(r.RoomID, p.ResumeToken, ""); err != nil {
 		t.Fatal(err)
 	}
 	m.Release(c)

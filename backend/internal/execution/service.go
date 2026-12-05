@@ -31,6 +31,7 @@ var (
 type Result struct {
 	Output          string
 	Events          []any
+	TraceTruncated  bool
 	Decisions       []DecisionObservation
 	Language        caminho.ExecutionResult
 	InputsConsumed  int
@@ -43,6 +44,32 @@ type DecisionObservation struct {
 	Line   int  `json:"line"`
 	Column int  `json:"column"`
 	Result bool `json:"result"`
+}
+
+type traceMode string
+
+const (
+	traceDefault   traceMode = ""
+	traceDisabled  traceMode = "disabled"
+	traceDecisions traceMode = "decisions"
+)
+
+type traceModeKey struct{}
+
+// WithoutTrace skips pedagogical event collection for this execution.
+func WithoutTrace(ctx context.Context) context.Context {
+	return context.WithValue(ctx, traceModeKey{}, traceDisabled)
+}
+
+// WithDecisionObservations keeps only the bounded decision evidence used to
+// produce challenge hints.
+func WithDecisionObservations(ctx context.Context) context.Context {
+	return context.WithValue(ctx, traceModeKey{}, traceDecisions)
+}
+
+func traceModeFromContext(ctx context.Context) traceMode {
+	mode, _ := ctx.Value(traceModeKey{}).(traceMode)
+	return mode
 }
 
 type Service struct{ mapEvent EventMapper }
@@ -81,16 +108,26 @@ func (s *Service) Execute(ctx context.Context, source string, inputs []string) (
 		}
 	}()
 	collector := newExecutionCollector(s.mapEvent)
+	var emit func(context.Context, caminho.Event) error
+	switch traceModeFromContext(ctx) {
+	case traceDefault:
+		emit = func(_ context.Context, event caminho.Event) error { return collector.emit(event) }
+	case traceDecisions:
+		emit = func(_ context.Context, event caminho.Event) error {
+			collector.observe(event)
+			return nil
+		}
+	}
 	input := newInputProvider(inputs)
 	languageResult := caminho.Run(ctx, source, caminho.Host{
 		Read:         func(ctx context.Context, _ caminho.InputRequest) (string, error) { return input.read(ctx) },
 		Write:        func(_ context.Context, chunk string) error { return collector.write(chunk) },
-		Emit:         func(_ context.Context, event caminho.Event) error { return collector.emit(event) },
+		Emit:         emit,
 		MaxSteps:     MaxSteps,
 		MaxTextBytes: MaxTextBytes,
 	})
 	return Result{
-		Output: collector.output.String(), Events: collector.events, Decisions: collector.decisions, Language: languageResult,
+		Output: collector.output.String(), Events: collector.events, TraceTruncated: collector.traceTruncated, Decisions: collector.decisions, Language: languageResult,
 		InputsConsumed: input.consumedCount(), InputsRemaining: input.remainingCount(),
 	}
 }

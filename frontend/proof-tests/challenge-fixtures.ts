@@ -20,6 +20,9 @@ export const challengeFixtures = challengeFixtureTitles.map((title, index) => ({
     : title === 'Pode participar?' ? [
       { inputs: ['20'], expectedOutput: 'Pode participar\n' }, { inputs: ['15'], expectedOutput: 'Não pode participar\n' },
     ] : [{ inputs: ['5'], expectedOutput: '10\n' }],
+  examples: title === 'Somando dois números' ? [['2', '3', '5'], ['10', '7', '17']].map(([left, right, sum]) => ({
+    title: 'Somar', description: 'Some as entradas.', expression: [left, '+', right, '=', sum],
+  })) : undefined,
   createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
 }));
 
@@ -34,6 +37,9 @@ export function challengeFixturePreload() {
     window.fetch=async(input,options)=>{
       const request=input instanceof Request?input:null,url=new URL(request?.url??String(input),location.href),method=(options?.method??request?.method??'GET').toUpperCase();
       if(url.origin===location.origin&&url.pathname==='/api/auth/session'&&method==='GET')return response({code:'invalid_session'},401);
+      if(url.origin===location.origin&&url.pathname==='/api/check'&&method==='POST'){
+        return response({lexicalDiagnostics:[],syntacticDiagnostics:[],semanticDiagnostics:[]});
+      }
       if(url.origin===location.origin&&url.pathname==='/api/execute'&&method==='POST'){
         return response({output:'15\\n',lexicalDiagnostics:[],syntacticDiagnostics:[],semanticDiagnostics:[],runtimeDiagnostics:[],
           events:[],started:true,succeeded:true,cancelled:false,inputsConsumed:0,inputsRemaining:0});

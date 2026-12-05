@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:net';
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const reportDirectory = Bun.env.CAMINHO_TEST_REPORT_DIR ?? join(frontend, '.taste-skill');
 const temporary = await mkdtemp(join(tmpdir(), 'caminho-responsive-'));
 const processes: ReturnType<typeof Bun.spawn>[] = [];
 let socket: WebSocket | undefined;
@@ -44,7 +45,7 @@ try {
   await until(() => api, 'API startup');
   const port = await availablePort(), base = `http://127.0.0.1:${port}`;
   const config = join(temporary, 'vite.config.mjs');
-  await writeFile(config, `export default ${JSON.stringify({root: frontend, server: {host: '127.0.0.1', port, strictPort: true, hmr: false, proxy: {'/api': {target: api, changeOrigin: false, ws: true}}}})};\n`);
+  await writeFile(config, `export default ${JSON.stringify({root: frontend, cacheDir: join(temporary, 'vite-cache'), server: {host: '127.0.0.1', port, strictPort: true, hmr: false, proxy: {'/api': {target: api, changeOrigin: false, ws: true}}}})};\n`);
   const vite = Bun.spawn(['bun', 'run', 'dev', '--config', config], {cwd: frontend, stdout: 'pipe', stderr: 'pipe'});
   processes.push(vite);
   void collect(vite.stdout as ReadableStream<Uint8Array>, chunk => {viteLogs += chunk;}); void collect(vite.stderr as ReadableStream<Uint8Array>, chunk => {viteLogs += chunk;});
@@ -69,7 +70,7 @@ try {
   evaluate = async expression => {const result = await send('script.evaluate', {expression, target: {context}, awaitPromise: true}); if (result.type === 'exception') throw Error(expression + '\n' + JSON.stringify(result)); return result.result.value;};
   async function click(label: string) {
     const controls = `Array.from((Array.from(document.querySelectorAll('dialog[open]')).at(-1)??document).querySelectorAll('button,a,summary'))`;
-    const element = `(${controls}.find(el=>el.getAttribute('aria-label')===${JSON.stringify(label)})??${controls}.find(el=>el.textContent.trim()===${JSON.stringify(label)}))`;
+    const element = `(${controls}.find(el=>el.getAttribute('aria-label')===${JSON.stringify(label)}||el.getAttribute('aria-label')?.startsWith(${JSON.stringify(label + ', nível ')}))??${controls}.find(el=>el.textContent.trim()===${JSON.stringify(label)}))`;
     await until(() => evaluate(`Boolean(${element})`), 'control ' + label);
     await evaluate(`(${element}).focus();(${element}).click();true`);
   }
@@ -83,11 +84,9 @@ try {
   async function screenshot(name: string) {
     await until(() => evaluate('document.querySelector(".learn-layout")?.dataset.layoutAnimating!=="true"&&document.getAnimations().every(a=>a.effect?.getTiming().iterations===Infinity||a.playState!=="running")'), 'animations settled');
     const shot = await send('browsingContext.captureScreenshot', {context, origin: 'document'});
-    await writeFile(join(frontend, '.taste-skill', `responsive-${name}.png`), Buffer.from(shot.data, 'base64'));
+    await writeFile(join(reportDirectory, `responsive-${name}.png`), Buffer.from(shot.data, 'base64'));
   }
-  await mkdir(join(frontend,'.taste-skill'),{recursive:true});
-  const created=await fetch(api+'/api/challenges',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'Somando dois números',description:'Leia dois números e escreva a soma.\nUse as entradas e compare a saída esperada.',initialSource:'',testCases:[{inputs:['2','3'],expectedOutput:'5\n'}]})});
-  assert.equal(created.status,201,await created.text());
+  await mkdir(reportDirectory,{recursive:true});
   context=(await send('browsingContext.create',{type:'tab'})).context;
   async function settled(){await until(()=>evaluate('document.querySelector(".learn-layout")?.dataset.layoutAnimating!=="true"&&document.getAnimations().every(a=>a.effect?.getTiming().iterations===Infinity||a.playState!=="running")'),'transitions');}
   async function open(width:number,path='/workspace',height=900){await send('browsingContext.setViewport',{context,viewport:{width,height},devicePixelRatio:1});await send('browsingContext.navigate',{context,url:base+path,wait:'complete'});await until(()=>evaluate('Boolean(document.querySelector(".cm-content"))'),'editor');await settled();}
@@ -105,6 +104,13 @@ try {
     await open(width);
     await click('Sala');
     await click('Criar sala');
+    await inspect('create-dialog',width);
+    await screenshot('create-'+width);
+    await escape();
+    await click('Entrar com um código');
+    await inspect('join-dialog',width);
+    await escape();
+    await click('Criar sala');
     await field('Seu nome','Participante com nome completo para verificar alinhamento');
     await click('Criar sala');
     await until(()=>evaluate('document.querySelector(".room-code")?.textContent'),'real room');
@@ -116,6 +122,24 @@ try {
     await inspect('room-menu',width);
     await screenshot('room-menu-'+width);
     await escape();
+    await click('Lousa');
+    await until(() => evaluate('Boolean(document.querySelector(".local-board"))'), 'board');
+    await evaluate('document.querySelector(".local-board").scrollIntoView({block:"center"});true');
+    await inspect('board',width);
+    await click('Mais formas');
+    await inspect('shapes',width);
+    await screenshot('shapes-'+width);
+    await escape();
+    await click('Cor do desenho');
+    await inspect('colors',width);
+    await escape();
+    await click('Abrir anexos da sala');
+    await inspect('attachments',width);
+    await screenshot('attachments-'+width);
+    await escape();
+    await click('Abrir chat');
+    await inspect('board-chat',width);
+    await screenshot('chat-'+width);
     await click('Menu da sala');
     await click('Sair da sala');
     await until(()=>evaluate('!document.querySelector(".live-room-header")'),'leave');
@@ -123,9 +147,10 @@ try {
   for(const width of (Bun.argv.includes('--snapshots-only')?[]:(Bun.argv.find(value=>value.startsWith('--widths='))?.slice(9).split(',').map(Number)??[320,390,768,820,920,1024,1280,1440]))){
     if(Bun.argv.includes('--rooms-only')){await roomAtWidth(width);continue;}
     await open(width);await inspect('free',width);const beforeRail=JSON.parse(await evaluate('JSON.stringify(document.querySelector(".learn-editor-body").getBoundingClientRect().toJSON())'));const original=await editorText();await click('Expandir navegação');await settled();if(width<=700){const afterRail=JSON.parse(await evaluate('JSON.stringify(document.querySelector(".learn-editor-body").getBoundingClientRect().toJSON())'));assert.equal(afterRail.width,beforeRail.width,'mobile navigation overlays without squeezing the editor');assert.equal(await editorText(),original,'expanding navigation preserves code');await escape();assert.equal(await evaluate('document.querySelector(".workspace-personalizable").classList.contains("rail-collapsed")'),true, 'Escape collapses mobile navigation');assert.equal(await evaluate('document.activeElement===document.querySelector("button[aria-label=\\"Expandir navegação\\"]")'),true,'Escape returns focus to navigation toggle');await click('Expandir navegação');await settled();const body=JSON.parse(await evaluate('JSON.stringify(document.querySelector(".learn-editor-body").getBoundingClientRect().toJSON())'));const x=width-15,y=Math.round(body.top+40);await send('input.performActions',{context,actions:[{type:'pointer',id:'outside-navigation',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',x,y},{type:'pointerDown',button:0},{type:'pointerUp',button:0}]}]});await settled();assert.equal(await evaluate('document.querySelector(".workspace-personalizable").classList.contains("rail-collapsed")'),true,'real pointer outside mobile navigation collapses it');assert.equal(await evaluate('document.activeElement===document.querySelector(".cm-content")'),true,'click outside navigation still focuses the editor');await click('Expandir navegação');await settled();}await inspect('expanded',width);await screenshot('expanded-'+width);
-    for(const preset of ['Testes','Sala ao vivo','Padrão']){await click('Layout');await evaluate(`Array.from(document.querySelectorAll('.layout-presets button')).find(el=>el.textContent.trim()===${JSON.stringify(preset)}).click();true`);await settled();await inspect('expanded-preset-'+preset,width);await screenshot('expanded-'+preset.replaceAll(' ','-')+'-'+width);}
+    for(const preset of ['Editor em foco','Padrão']){await click('Layout');await evaluate(`Array.from(document.querySelectorAll('.layout-presets button')).find(el=>el.textContent.trim()===${JSON.stringify(preset)}).click();true`);await settled();await inspect('expanded-preset-'+preset,width);await screenshot('expanded-'+preset.replaceAll(' ','-')+'-'+width);}
     await click('Recolher navegação');await click('Layout');await inspect('layout-menu',width);await escape();
-    await click('Desafios');await until(()=>evaluate('document.querySelectorAll(".preview-catalog-list li").length===1'),'challenge list');await inspect('catalog',width);await screenshot('catalog-'+width);await click('Abrir desafio Somando dois números');await until(()=>evaluate('document.querySelector("aside[aria-label=Enunciado]")?.getBoundingClientRect().width>50'),'statement loaded');await settled();await inspect('statement',width);
+    await click('Desafios');await until(()=>evaluate('document.querySelectorAll(".preview-catalog-list li").length>0'),'challenge list');await inspect('catalog',width);await screenshot('catalog-'+width);await evaluate('document.querySelector(".preview-catalog-list button").click();true');await until(()=>evaluate('document.querySelector("aside[aria-label=Enunciado]")?.getBoundingClientRect().width>50'),'statement loaded');await settled();await inspect('statement',width);
+    await open(width);
     await source('escreva 15');await click('Executar');await until(()=>evaluate('Boolean(document.querySelector(".console-output"))'),'real console result');await inspect('console',width);
     assert.equal(await evaluate(`Boolean(document.querySelector('.learn-editor-bar [aria-label="Mais ações"]'))`),false,'Run toolbar has no secondary menu');
     await click('Limpar saída');
@@ -133,19 +158,16 @@ try {
     await source('escreva desconhecido');await click('Executar');
     await click('Abrir diagnóstico de execução');await until(()=>evaluate('document.querySelector(".learn-diagnostics")?.hidden===false'),'diagnostics');
     await inspect('diagnostics',width);await screenshot('diagnostics-'+width);await evaluate('document.querySelector(".learn-diagnostics article button").click();true');await settled();
-    await open(width);await click('Sala ao vivo');await click('Criar sala');await inspect('create-dialog',width);await screenshot('create-'+width);await escape();await click('Entrar com um código');await inspect('join-dialog',width);await escape();
-    await click('Lousa');await settled();await evaluate('document.querySelector(".local-board").scrollIntoView({block:"center"});true');await inspect('board',width);await click('Mais formas');await inspect('shapes',width);await screenshot('shapes-'+width);await escape();await click('Cor do desenho');await inspect('colors',width);await escape();await click('Abrir anexos da sala');await inspect('attachments',width);await screenshot('attachments-'+width);await escape();
-    await click('Abrir chat');await inspect('board-chat',width);await screenshot('chat-'+width);
     await open(width);await click('Abrir console');await click('Console');await click('Adicionar entrada');await inspect('inputs',width);await screenshot('inputs-'+width);
     await roomAtWidth(width);
   }
   for(const [width,height] of ((Bun.argv.includes('--snapshots-only')||Bun.argv.includes('--rooms-only'))?[]:[[844,390],[900,360]])){await open(width,'/workspace',height);await inspect('landscape',width);await screenshot('landscape-'+width);await click('Expandir navegação');await inspect('landscape-expanded',width);await screenshot('landscape-expanded-'+width);}
   for(const width of (Bun.argv.includes('--rooms-only')?[]:[320,390,768])){
-    await open(width);await source(Array.from({length:30},(_,index)=>'# Linha '+(index+1)).join('\n'));await click('Executar');await Bun.sleep(750);await click('Código e entradas desta saída');await settled();
+    await open(width);await source(Array.from({length:30},(_,index)=>'# Linha '+(index+1)).join('\n'));await click('Executar');await click('Código e entradas desta saída');await settled();
     const snapshot=JSON.parse(await evaluate(`JSON.stringify((()=>{const pre=document.querySelector('.execution-flow-snapshot[open] pre'),panel=pre.closest('.execution-flow-result'),r=pre.getBoundingClientRect(),p=panel.getBoundingClientRect();return {left:r.left,right:r.right,panelLeft:p.left,panelRight:p.right,overflow:pre.scrollWidth>pre.clientWidth+1||r.left<p.left-1||r.right>p.right+1}})())`));
     reports.push({width,state:'snapshot',pageOverflow:snapshot.overflow,issues:snapshot.overflow?[{label:'Código executado',snapshot}]:[]});console.log(JSON.stringify(reports.at(-1)));await screenshot('snapshot-'+width);
   }
-  await writeFile(join(frontend,'.taste-skill','responsive-audit.json'),JSON.stringify(reports,null,2));const problems=reports.filter(item=>item.pageOverflow||item.issues.length);console.log('AUDIT COMPLETE '+reports.length+' states; '+problems.length+' states with findings');if(Bun.argv.includes('--assert'))assert.deepEqual(problems,[],'responsive controls must remain inside their clipping panels');await send('session.end',{});
+  await writeFile(join(reportDirectory,'responsive-audit.json'),JSON.stringify(reports,null,2));const problems=reports.filter(item=>item.pageOverflow||item.issues.length);console.log('AUDIT COMPLETE '+reports.length+' states; '+problems.length+' states with findings');if(Bun.argv.includes('--assert'))assert.deepEqual(problems,[],'responsive controls must remain inside their clipping panels');await send('session.end',{});
 } finally {
   socket?.close();
   for (const process of processes.reverse()) {

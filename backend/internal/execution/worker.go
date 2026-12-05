@@ -22,11 +22,13 @@ const (
 type job struct {
 	Source string
 	Inputs []string
+	Trace  traceMode `json:"trace,omitempty"`
 }
 
 type jobResult struct {
 	Output          string
 	Events          []json.RawMessage
+	TraceTruncated  bool `json:",omitempty"`
 	Decisions       []DecisionObservation
 	Language        caminho.ExecutionResult
 	Error           ErrorCode
@@ -95,6 +97,11 @@ func readJob(input io.Reader) (job, error) {
 	if err := json.Unmarshal(data, &request); err != nil || len(request.Source) > MaxSourceBytes || ValidateInputs(request.Inputs) != nil {
 		return job{}, errors.New("invalid worker request")
 	}
+	switch request.Trace {
+	case traceDefault, traceDisabled, traceDecisions:
+	default:
+		return job{}, errors.New("invalid worker trace mode")
+	}
 	return request, nil
 }
 
@@ -121,11 +128,11 @@ func RunJob(input io.Reader, output io.Writer, runner Runner) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), RunTimeout)
 	defer cancel()
-	result := runner.Execute(ctx, request.Source, request.Inputs)
+	result := runner.Execute(context.WithValue(ctx, traceModeKey{}, request.Trace), request.Source, request.Inputs)
 	response := jobResult{
 		Output: result.Output, Language: result.Language, Error: ClassifyError(result.Language),
 		InputsConsumed: result.InputsConsumed, InputsRemaining: result.InputsRemaining,
-		Events: make([]json.RawMessage, 0, len(result.Events)), Decisions: result.Decisions,
+		Events: make([]json.RawMessage, 0, len(result.Events)), Decisions: result.Decisions, TraceTruncated: result.TraceTruncated,
 	}
 	response.Language.Err = nil
 	for _, event := range result.Events {
@@ -189,7 +196,7 @@ func (r *RemoteRunner) Check(ctx context.Context, source string) (caminho.Source
 }
 
 func (r *RemoteRunner) Execute(ctx context.Context, source string, inputs []string) Result {
-	data, err := json.Marshal(job{Source: source, Inputs: inputs})
+	data, err := json.Marshal(job{Source: source, Inputs: inputs, Trace: traceModeFromContext(ctx)})
 	if err != nil || len(data) > maxJobBytes {
 		return failedResult(errExecution, inputs)
 	}
@@ -225,7 +232,7 @@ func (r *RemoteRunner) Execute(ctx context.Context, source string, inputs []stri
 	for _, event := range outcome.Events {
 		events = append(events, event)
 	}
-	return Result{Output: outcome.Output, Language: outcome.Language, Events: events, Decisions: outcome.Decisions,
+	return Result{Output: outcome.Output, Language: outcome.Language, Events: events, Decisions: outcome.Decisions, TraceTruncated: outcome.TraceTruncated,
 		InputsConsumed: outcome.InputsConsumed, InputsRemaining: outcome.InputsRemaining}
 }
 
