@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en" data-type="software">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#222222">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="description" content="Learn Caminho, the Descompila programming language. Write your first program and explore the V2 syntax.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Caminho documentation">
+  <meta property="og:description" content="Guides, examples, and a reference for the Caminho V2 programming language.">
+  <title>Caminho documentation | Descompila</title>
+  <link rel="alternate" hreflang="pt-BR" href="https://ppp16bit.github.io/descompila/">
+  <link rel="alternate" hreflang="en" href="https://ppp16bit.github.io/descompila/en/">
+  <link rel="stylesheet" href="../site.css?v=2">
+  <script src="../site.js?v=2" defer></script>
+</head>
+<body id="topo">
+  <a class="skip-link" href="#conteudo">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#topo" aria-label="Caminho documentation home">~/caminho</a>
+      <nav class="header-menu" aria-label="Documentation">
+        <a href="#primeiro-programa">Start</a>
+        <a href="#referencia">Reference</a>
+        <a href="#exemplos">Examples</a>
+        <a href="#terminal">Terminal</a>
+      </nav>
+      <div class="header-actions">
+        <a class="repo-link" href="https://github.com/ppp16bit/descompila">GitHub <span aria-hidden="true">↗</span></a>
+        <a class="language-link" href="../" hreflang="pt-BR" lang="pt-BR" aria-label="Ler a documentação em português do Brasil"><span>PT-BR</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="conteudo" tabindex="-1">
+    <section class="hero wrap" aria-labelledby="titulo" data-enter>
+      <div class="hero-copy">
+        <p class="eyebrow">Descompila <span aria-hidden="true">/</span> Language V2</p>
+        <h1 id="titulo">Caminho <span>documentation<span class="title-caret" aria-hidden="true"></span></span></h1>
+        <p class="hero-description">Learn programming logic by writing code in Portuguese. Start with a <code lang="pt-BR">.cam</code> file and work up to arrays, matrices, and functions.</p>
+        <a class="primary-link" href="#primeiro-programa">Write your first program <span aria-hidden="true">↓</span></a>
+      </div>
+
+      <div class="code-frame hero-frame">
+        <div class="code-header">
+          <span class="code-filename"><span aria-hidden="true">&lt;/&gt;</span> ola.cam</span>
+          <button type="button" data-copy-code="hello-code" aria-label="Copy code from ola.cam" hidden>Copy</button>
+        </div>
+        <pre tabindex="0" aria-label="Greeting example"><code lang="pt-BR" id="hello-code" data-caminho>escreva "Olá, mundo!"</code></pre>
+        <div class="hero-output">
+          <span class="output-label"><span aria-hidden="true">&gt;_</span> Output</span>
+          <output lang="pt-BR">Olá, mundo!</output>
+        </div>
+      </div>
+    </section>
+
+    <nav class="wrap contents" aria-label="Documentation contents">
+      <section aria-labelledby="indice-guias">
+        <h2 id="indice-guias">Getting started</h2>
+        <a href="#primeiro-programa"><strong>Your first program</strong><span>Display a message in the Descompila console.</span></a>
+        <a href="#terminal"><strong>Run from a terminal</strong><span>Run a <code lang="pt-BR">.cam</code> file on your computer.</span></a>
+      </section>
+      <section aria-labelledby="indice-referencia">
+        <h2 id="indice-referencia">Language reference</h2>
+        <a href="#valores"><strong>Variables and operators</strong><span>Declare variables, read input, and print results.</span></a>
+        <a href="#controle"><strong>Conditionals and loops</strong><span>Choose which instructions run and how often.</span></a>
+      </section>
+      <section aria-labelledby="indice-exemplos">
+        <h2 id="indice-exemplos">Data structures and examples</h2>
+        <a href="#colecoes"><strong>Arrays and matrices</strong><span>Look up a grade by index or a cell by row and column.</span></a>
+        <a href="#funcoes"><strong>Functions</strong><span>Group instructions you want to reuse.</span></a>
+        <a href="#exemplos"><strong>Complete programs</strong><span>Work with grades, a robot, and a piggy bank.</span></a>
+      </section>
+    </nav>
+
+    <div class="wrap reading-layout">
+      <aside class="reading-nav">
+        <nav aria-label="On this page">
+          <h2>On this page</h2>
+          <a href="#primeiro-programa">First program</a>
+          <a href="#referencia">Reference</a>
+          <a class="sub-link" href="#valores">Variables and operators</a>
+          <a class="sub-link" href="#controle">Conditionals and loops</a>
+          <a class="sub-link" href="#colecoes">Arrays and matrices</a>
+          <a class="sub-link" href="#funcoes">Functions</a>
+          <a href="#exemplos">Examples</a>
+          <a href="#terminal">Terminal</a>
+        </nav>
+      </aside>
+      <div class="reading">
+        <section class="chapter" aria-labelledby="primeiro-programa">
+          <h2 id="primeiro-programa">Your first program</h2>
+          <p>In Descompila, open <strong lang="pt-BR">Espaço livre</strong> (free workspace). Copy the <a href="#hello-code">greeting example</a>, paste it into the editor, and click <strong lang="pt-BR">Executar</strong> to run it. The console shows what the program prints. The <strong lang="pt-BR">Passo a passo</strong> tab shows how the program got there.</p>
+          <p>The <code lang="pt-BR">escreva</code> command prints the message inside the quotes. Try replacing <code lang="pt-BR">"Olá, mundo!"</code> with <code lang="pt-BR">"Olá, universo!"</code>, then run the program again.</p>
+          <p>To run the same example on your computer, save it as <code lang="pt-BR">ola.cam</code> and follow the <a href="#terminal">terminal guide</a>.</p>
+        </section>
+
+        <section class="chapter" aria-labelledby="referencia">
+          <h2 id="referencia">Language reference</h2>
+
+          <section class="topic" aria-labelledby="valores">
+            <h3 id="valores">Variables and operators</h3>
+            <p>A variable holds a value that can change. The three basic types are <code lang="pt-BR">numero</code> for numbers such as <code lang="pt-BR">17</code> or <code lang="pt-BR">12.5</code>, <code lang="pt-BR">texto</code> for strings such as <code lang="pt-BR">"Ana"</code>, and <code lang="pt-BR">logico</code> for the boolean values <code lang="pt-BR">verdadeiro</code> and <code lang="pt-BR">falso</code>.</p>
+            <p>With <code lang="pt-BR">var idade = 17</code>, Caminho infers the number type from the value. If the value comes from user input, declare <code lang="pt-BR">var idade: numero</code> and use <code lang="pt-BR">leia idade</code> to store the input.</p>
+            <div class="code-frame">
+              <div class="code-header">
+                <span class="code-filename">idade.cam</span>
+                <button type="button" data-copy-code="age-code" aria-label="Copy code from idade.cam" hidden>Copy</button>
+              </div>
+              <pre tabindex="0" aria-label="Input and output example"><code lang="pt-BR" id="age-code" data-caminho>var idade: numero
+leia idade
+escreva "Ano que vem: ${idade + 1}"</code></pre>
+            </div>
+            <p>With input <code lang="pt-BR">17</code>, this program prints <code lang="pt-BR">Ano que vem: 18</code>. Every time the program reaches <code lang="pt-BR">leia</code>, it consumes the next input. If a loop reaches that line three times, provide three values in the order they will be read. Use a dot as the decimal separator.</p>
+            <p><code lang="pt-BR">escreva</code> accepts several comma-separated values and prints them on the same line with a space between them. Inside a double-quoted string, use <code lang="pt-BR">$idade</code> to insert the value of <code lang="pt-BR">idade</code>. In the example above, <code lang="pt-BR">${idade + 1}</code> evaluates the expression and inserts the result into the message. The variable still holds 17.</p>
+            <table class="reference-table">
+              <caption>Operators</caption>
+              <thead><tr><th scope="col">Use</th><th scope="col">Operators</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Arithmetic</th><td><code lang="pt-BR">+</code> <code lang="pt-BR">-</code> <code lang="pt-BR">*</code> <code lang="pt-BR">/</code></td></tr>
+                <tr><th scope="row">Numeric comparison</th><td><code lang="pt-BR">&gt;</code> <code lang="pt-BR">&gt;=</code> <code lang="pt-BR">&lt;</code> <code lang="pt-BR">&lt;=</code></td></tr>
+                <tr><th scope="row">Equality (same type)</th><td><code lang="pt-BR">==</code> <code lang="pt-BR">!=</code></td></tr>
+                <tr><th scope="row">Logic</th><td><code lang="pt-BR">nao</code> <code lang="pt-BR">e</code> <code lang="pt-BR">ou</code></td></tr>
+              </tbody>
+            </table>
+            <p>Use <code lang="pt-BR">=</code> to assign a value and <code lang="pt-BR">==</code> to check whether two values are equal. Multiplication and division come before addition and subtraction. The expression <code lang="pt-BR">2 + 3 * 4</code> gives 14, while <code lang="pt-BR">(2 + 3) * 4</code> gives 20. To require both comparisons to hold, write <code lang="pt-BR">idade &gt;= 18 e idade &lt;= 65</code>. To negate a whole comparison, write <code lang="pt-BR">nao (idade &gt;= 18)</code>.</p>
+          </section>
+
+          <section class="topic" aria-labelledby="controle">
+            <h3 id="controle">Conditionals and loops</h3>
+            <p>A block starts after <code lang="pt-BR">:</code>. Indent its instructions and use the same indentation for lines in the same block.</p>
+            <div class="code-frame">
+              <div class="code-header">
+                <span class="code-filename">meta.cam</span>
+                <button type="button" data-copy-code="goal-code" aria-label="Copy code from meta.cam" hidden>Copy</button>
+              </div>
+              <pre tabindex="0" aria-label="Conditional with two branches"><code lang="pt-BR" id="goal-code" data-caminho>var pontos: numero
+leia pontos
+se pontos &gt;= 10:
+    escreva "Meta atingida"
+senao:
+    escreva "Faltam ${10 - pontos} pontos"
+escreva "Fim"</code></pre>
+            </div>
+            <p>With input <code lang="pt-BR">7</code>, the condition is false and the program prints <code lang="pt-BR">Faltam 3 pontos</code>. With <code lang="pt-BR">10</code>, it prints <code lang="pt-BR">Meta atingida</code>. The final line prints <code lang="pt-BR">Fim</code> in both cases because it is back at the original indentation.</p>
+            <dl class="command-list">
+              <div><dt><code lang="pt-BR">se</code>, <code lang="pt-BR">senao se</code>, <code lang="pt-BR">senao</code></dt><dd>Run the first block whose condition is true. When present, the <code lang="pt-BR">senao</code> block runs if all the conditions are false.</dd></div>
+              <div><dt><code lang="pt-BR">escolha</code>, <code lang="pt-BR">caso</code>, <code lang="pt-BR">outro</code></dt><dd>Use a single value to choose a block. Write each option right after <code lang="pt-BR">caso</code>, as in <code lang="pt-BR">caso 2:</code>. Each option must be distinct and have the same type as the value being compared. If none match, the program runs <code lang="pt-BR">outro</code> when present, then moves on.</dd></div>
+              <div><dt><code lang="pt-BR">para</code></dt><dd>Repeat the block for each integer in the range. In <code lang="pt-BR">1..3</code>, the counter takes the values 1, 2, and 3. To count down, use <code lang="pt-BR">3..1</code>.</dd></div>
+              <div><dt><code lang="pt-BR">enquanto</code>, <code lang="pt-BR">repita</code></dt><dd><code lang="pt-BR">enquanto</code> checks the condition before running the block. <code lang="pt-BR">repita</code> runs the block at least once and repeats if the condition at the end is true. End the block with <code lang="pt-BR">enquanto condição</code> and leave off the colon on that line.</dd></div>
+              <div><dt><code lang="pt-BR">pare</code></dt><dd>Exit the innermost enclosing loop, even when the command is inside a <code lang="pt-BR">caso</code>.</dd></div>
+            </dl>
+            <div class="code-frame">
+              <div class="code-header">
+                <span class="code-filename">contagem.cam</span>
+                <button type="button" data-copy-code="loop-code" aria-label="Copy code from contagem.cam" hidden>Copy</button>
+              </div>
+              <pre tabindex="0" aria-label="Loop and selection example"><code lang="pt-BR" id="loop-code" data-caminho>para passo em 1..3:
+    escolha passo:
+        caso 2:
+            escreva "Metade do caminho"
+        outro:
+            escreva "Passo $passo"</code></pre>
+            </div>
+          </section>
+
+          <section class="topic" aria-labelledby="colecoes">
+            <h3 id="colecoes">Arrays and matrices</h3>
+            <p>An array stores a sequence of values of the same type. A matrix organizes them into rows and columns. The size is fixed. In a declaration, <code lang="pt-BR">notas[3]</code> reserves three slots. Use positive integers for the dimensions. Provide all the values between braces when declaring the collection, or fill in the slots later. Read a slot only after assigning it a value.</p>
+            <p>Indices start at <code lang="pt-BR">0</code>. For a matrix, give the row index first and the column index second. Get the dimensions with <code lang="pt-BR">tamanho(vetor)</code>, <code lang="pt-BR">linhas(matriz)</code>, and <code lang="pt-BR">colunas(matriz)</code>.</p>
+            <div class="code-frame">
+              <div class="code-header">
+                <span class="code-filename">colecoes.cam</span>
+                <button type="button" data-copy-code="collections-code" aria-label="Copy code from colecoes.cam" hidden>Copy</button>
+              </div>
+              <pre tabindex="0" aria-label="Array and matrix example"><code lang="pt-BR" id="collections-code" data-caminho>var notas[3]: numero = {8, 6, 9}
+var mapa[2][2]: numero = {{0, 1}, {1, 0}}
+
+mapa[1][0] = 0
+escreva notas[0], mapa[1][0]
+escreva tamanho(notas), linhas(mapa), colunas(mapa)</code></pre>
+            </div>
+            <p>The slot <code lang="pt-BR">mapa[1][0]</code> is in the second row and first column. After the update, the first line of output is <code lang="pt-BR">8 0</code>. The second is <code lang="pt-BR">3 2 2</code> because there are three grades and the map has two rows and two columns. To read the last grade, use <code lang="pt-BR">notas[2]</code>. Index 3 is outside the array.</p>
+          </section>
+
+          <section class="topic" aria-labelledby="funcoes">
+            <h3 id="funcoes">Functions</h3>
+            <p>A function groups instructions you can run by calling it by name. Declare it at the top level, outside loops, conditionals, and other functions. The parentheses list the parameters. In <code lang="pt-BR">numero: valor</code>, <code lang="pt-BR">valor</code> is the name that holds the number passed in for that call.</p>
+            <p>Use <code lang="pt-BR">como</code> to declare the return type and give back a value with <code lang="pt-BR">retorne</code> on every path through the function. A function declared without <code lang="pt-BR">como</code> performs an action and is called on its own line. Functions accept and return numbers, strings, and booleans. In V2, a function cannot call itself directly or through other functions.</p>
+            <div class="code-frame">
+              <div class="code-header">
+                <span class="code-filename">dobro.cam</span>
+                <button type="button" data-copy-code="function-code" aria-label="Copy code from dobro.cam" hidden>Copy</button>
+              </div>
+              <pre tabindex="0" aria-label="Function declaration and call example"><code lang="pt-BR" id="function-code" data-caminho>funcao dobro(numero: valor) como numero:
+    retorne valor * 2
+
+escreva dobro(7)</code></pre>
+            </div>
+            <p>When you call <code lang="pt-BR">dobro(7)</code>, the function receives 7, computes <code lang="pt-BR">7 * 2</code>, and returns 14. The <code lang="pt-BR">escreva</code> command then prints 14 in the console. You can also store the result with <code lang="pt-BR">var total = dobro(7)</code>.</p>
+          </section>
+        </section>
+
+        <section class="chapter" aria-labelledby="exemplos">
+          <h2 id="exemplos">Complete programs</h2>
+          <ul class="examples-list">
+            <li>
+              <a href="../exemplos/notas_acima_da_media.cam" download aria-label="Download Grades above the average">Grades above the average <span aria-hidden="true">↓</span></a>
+              <p>Use an array to store four grades, calculate the average, and find the grades above it. Try entering <code lang="pt-BR">8</code>, <code lang="pt-BR">6</code>, <code lang="pt-BR">9</code>, and <code lang="pt-BR">5</code>. The program can only calculate the average after it reads the last grade. Here, 28 divided by 4 is 7. It then goes through the array again and prints the grades above 7 in the order they were read, 8 and 9.</p>
+              <figure class="program-demo" id="vetor-notas">
+                <figcaption>Grade array</figcaption>
+                <div class="program-demo-layout">
+                  <svg viewBox="0 0 248 160" role="img" aria-labelledby="grades-title grades-desc">
+                    <title id="grades-title">Four grades and their average</title>
+                    <desc id="grades-desc">The bars fill as the grades come in. After the average is calculated, a dotted line marks 7 and the bars for 8 and 9 turn green.</desc>
+                    <text x="16" y="20" class="demo-label">notas</text>
+                    <text x="232" y="20" text-anchor="end" class="demo-label" data-grades-summary>Sum = 0</text>
+                    <path d="M16 126H232" class="demo-axis"/>
+                    <g class="grade-slot" text-anchor="middle">
+                      <rect class="grade-bar" x="26" y="36" width="32" height="90" rx="3"/>
+                      <text class="grade-value" x="42" y="116">–</text>
+                      <text class="demo-label" x="42" y="147">[0]</text>
+                    </g>
+                    <g class="grade-slot" text-anchor="middle">
+                      <rect class="grade-bar" x="81" y="36" width="32" height="90" rx="3"/>
+                      <text class="grade-value" x="97" y="116">–</text>
+                      <text class="demo-label" x="97" y="147">[1]</text>
+                    </g>
+                    <g class="grade-slot" text-anchor="middle">
+                      <rect class="grade-bar" x="136" y="36" width="32" height="90" rx="3"/>
+                      <text class="grade-value" x="152" y="116">–</text>
+                      <text class="demo-label" x="152" y="147">[2]</text>
+                    </g>
+                    <g class="grade-slot" text-anchor="middle">
+                      <rect class="grade-bar" x="191" y="36" width="32" height="90" rx="3"/>
+                      <text class="grade-value" x="207" y="116">–</text>
+                      <text class="demo-label" x="207" y="147">[3]</text>
+                    </g>
+                    <path d="M16 63H232" class="grades-average" visibility="hidden"/>
+                  </svg>
+                  <div class="program-demo-source">
+                    <div class="program-demo-toolbar">
+                      <span class="program-demo-filename" id="vetor-notas-arquivo">notas_acima_da_media.cam</span>
+                      <button type="button" class="program-demo-expand" aria-controls="vetor-notas-codigo" aria-expanded="false" hidden>Full code</button>
+                    </div>
+                    <pre class="program-demo-code" id="vetor-notas-codigo" tabindex="0" aria-labelledby="vetor-notas-arquivo"><code lang="pt-BR"><span data-line="1" data-caminho># Guarde as notas para revisitá-las depois de descobrir a média.</span>
+<span data-line="2" data-caminho class="trace-active">var notas[4]: numero</span>
+<span data-line="3" data-caminho class="trace-active">var soma = 0</span>
+<span data-line="4" data-caminho>para i em 0..tamanho(notas) - 1:</span>
+<span data-line="5" data-caminho>    leia notas[i]</span>
+<span data-line="6" data-caminho>    soma = soma + notas[i]</span>
+<span data-line="7" data-caminho></span>
+<span data-line="8" data-caminho>var media = soma / tamanho(notas)</span>
+<span data-line="9" data-caminho>escreva &quot;Média: $media&quot;</span>
+<span data-line="10" data-caminho>para i em 0..tamanho(notas) - 1:</span>
+<span data-line="11" data-caminho>    se notas[i] &gt; media:</span>
+<span data-line="12" data-caminho>        escreva notas[i]</span>
+</code></pre>
+                  </div>
+                </div>
+                <p class="program-demo-status">The array starts with four empty slots. The sum is 0.</p>
+              </figure>
+            </li>
+            <li>
+              <a href="../exemplos/robo_com_obstaculos.cam" download aria-label="Download Robot with obstacles">Robot with obstacles <span aria-hidden="true">↓</span></a>
+              <p>Each cell of the grid contains <code lang="pt-BR">0</code> if it is free or <code lang="pt-BR">1</code> if it contains an obstacle. First enter the number of moves the robot should attempt. Try <code lang="pt-BR">4</code>, then enter one direction at a time in Portuguese, <code lang="pt-BR">direita</code> (right), <code lang="pt-BR">baixo</code> (down), <code lang="pt-BR">direita</code>, and <code lang="pt-BR">baixo</code>. The first attempt still counts when the path is blocked. The other three move the robot to row 2, column 1.</p>
+              <figure class="program-demo" id="percurso-robo">
+                <figcaption>Robot path</figcaption>
+                <div class="program-demo-layout">
+                  <svg viewBox="0 0 248 160" role="img" aria-labelledby="board-title board-desc">
+                    <title id="board-title">Grid with three rows and four columns</title>
+                    <desc id="board-desc">The striped squares are obstacles. The circle starts at row 0, column 0.</desc>
+                    <defs>
+                      <pattern id="wall-stripes" width="7" height="7" patternUnits="userSpaceOnUse">
+                        <path d="M-1 1L1 -1M0 7L7 0M6 8L8 6" stroke="var(--gold)" opacity=".65"/>
+                      </pattern>
+                    </defs>
+                    <g class="demo-label" text-anchor="middle">
+                      <text x="68" y="18">0</text><text x="108" y="18">1</text><text x="148" y="18">2</text><text x="188" y="18">3</text>
+                      <text x="32" y="58">0</text><text x="32" y="98">1</text><text x="32" y="138">2</text>
+                    </g>
+                    <rect x="48" y="32" width="160" height="120" fill="var(--editor)" stroke="var(--line)"/>
+                    <path d="M88 32v120m40 -120v120m40 -120v120M48 72h160M48 112h160" fill="none" stroke="var(--line)"/>
+                    <path d="M88 32h40v40H88z M168 72h40v40h-40z M48 112h40v40H48z" fill="url(#wall-stripes)"/>
+                    <rect class="blocked-target" x="90" y="34" width="36" height="36" fill="none" stroke="var(--gold)" stroke-width="2"/>
+                    <g class="robot-position">
+                      <circle cx="68" cy="52" r="12" fill="var(--accent)"/>
+                      <path d="M62 51h12" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/>
+                    </g>
+                  </svg>
+                  <div class="program-demo-source">
+                    <div class="program-demo-toolbar">
+                      <span class="program-demo-filename" id="percurso-robo-arquivo">robo_com_obstaculos.cam</span>
+                      <button type="button" class="program-demo-expand" aria-controls="percurso-robo-codigo" aria-expanded="false" hidden>Full code</button>
+                    </div>
+                    <pre class="program-demo-code" id="percurso-robo-codigo" tabindex="0" aria-labelledby="percurso-robo-arquivo"><code lang="pt-BR"><span data-line="1" data-caminho>var tabuleiro[3][4]: numero = {</span>
+<span data-line="2" data-caminho>    {0, 1, 0, 0},</span>
+<span data-line="3" data-caminho>    {0, 0, 0, 1},</span>
+<span data-line="4" data-caminho>    {1, 0, 0, 0}</span>
+<span data-line="5" data-caminho>}</span>
+<span data-line="6" data-caminho class="trace-active">var linha = 0</span>
+<span data-line="7" data-caminho class="trace-active">var coluna = 0</span>
+<span data-line="8" data-caminho>var passos: numero</span>
+<span data-line="9" data-caminho>leia passos</span>
+<span data-line="10" data-caminho>enquanto passos &gt; 0:</span>
+<span data-line="11" data-caminho>    var direcao: texto</span>
+<span data-line="12" data-caminho>    leia direcao</span>
+<span data-line="13" data-caminho>    var destino_linha = linha</span>
+<span data-line="14" data-caminho>    var destino_coluna = coluna</span>
+<span data-line="15" data-caminho>    se direcao == &quot;baixo&quot;:</span>
+<span data-line="16" data-caminho>        destino_linha = linha + 1</span>
+<span data-line="17" data-caminho>    senao se direcao == &quot;cima&quot;:</span>
+<span data-line="18" data-caminho>        destino_linha = linha - 1</span>
+<span data-line="19" data-caminho>    senao se direcao == &quot;direita&quot;:</span>
+<span data-line="20" data-caminho>        destino_coluna = coluna + 1</span>
+<span data-line="21" data-caminho>    senao se direcao == &quot;esquerda&quot;:</span>
+<span data-line="22" data-caminho>        destino_coluna = coluna - 1</span>
+<span data-line="23" data-caminho></span>
+<span data-line="24" data-caminho>    se destino_linha &gt;= 0 e destino_linha &lt; linhas(tabuleiro):</span>
+<span data-line="25" data-caminho>        se destino_coluna &gt;= 0 e destino_coluna &lt; colunas(tabuleiro):</span>
+<span data-line="26" data-caminho>            se tabuleiro[destino_linha][destino_coluna] == 0:</span>
+<span data-line="27" data-caminho>                linha = destino_linha</span>
+<span data-line="28" data-caminho>                coluna = destino_coluna</span>
+<span data-line="29" data-caminho>    passos = passos - 1</span>
+<span data-line="30" data-caminho></span>
+<span data-line="31" data-caminho>escreva &quot;Robô em ($linha, $coluna)&quot;</span>
+</code></pre>
+                  </div>
+                </div>
+                <p class="program-demo-status">Start · The robot is at row 0, column 0.</p>
+              </figure>
+            </li>
+            <li>
+              <a href="../exemplos/menu_do_cofrinho.cam" download aria-label="Download Piggy bank menu">Piggy bank menu <span aria-hidden="true">↓</span></a>
+              <p>The first number in each operation selects an action. Enter <code lang="pt-BR">1</code> followed by <code lang="pt-BR">20</code> to deposit 20. Enter <code lang="pt-BR">2</code> followed by <code lang="pt-BR">5</code> to withdraw 5. The <code lang="pt-BR">pode_sacar</code> function checks whether the amount is positive and the balance covers it. Finally, <code lang="pt-BR">3</code> displays <code lang="pt-BR">Saldo: 15</code> and <code lang="pt-BR">0</code> ends the program. Enter one number at a time.</p>
+              <figure class="program-demo" id="saldo-cofrinho">
+                <figcaption>Piggy bank balance</figcaption>
+                <div class="program-demo-layout">
+                  <svg viewBox="0 0 248 160" role="img" aria-labelledby="savings-title savings-desc">
+                    <title id="savings-title">Piggy bank balance and menu options</title>
+                    <desc id="savings-desc">Each coin is worth 5. The highlighted box shows which menu option is running.</desc>
+                    <text x="18" y="22" class="demo-label">Balance</text>
+                    <text x="230" y="25" text-anchor="end" class="savings-balance">0</text>
+                    <g text-anchor="middle">
+                      <g class="savings-coin">
+                        <circle cx="42" cy="51" r="12"/>
+                        <text x="42" y="55">5</text>
+                      </g>
+                      <g class="savings-coin">
+                        <circle cx="97" cy="51" r="12"/>
+                        <text x="97" y="55">5</text>
+                      </g>
+                      <g class="savings-coin">
+                        <circle cx="152" cy="51" r="12"/>
+                        <text x="152" y="55">5</text>
+                      </g>
+                      <g class="savings-coin">
+                        <circle cx="207" cy="51" r="12"/>
+                        <text x="207" y="55">5</text>
+                      </g>
+                    </g>
+                    <path d="M18 70H230" class="demo-axis"/>
+                    <g class="savings-option" data-option="1" transform="translate(18 80)">
+                      <rect width="102" height="29" rx="3"/>
+                      <text x="51" y="19" text-anchor="middle">1 Deposit</text>
+                    </g>
+                    <g class="savings-option" data-option="2" transform="translate(128 80)">
+                      <rect width="102" height="29" rx="3"/>
+                      <text x="51" y="19" text-anchor="middle">2 Withdraw</text>
+                    </g>
+                    <g class="savings-option" data-option="3" transform="translate(18 118)">
+                      <rect width="102" height="29" rx="3"/>
+                      <text x="51" y="19" text-anchor="middle">3 Balance</text>
+                    </g>
+                    <g class="savings-option" data-option="0" transform="translate(128 118)">
+                      <rect width="102" height="29" rx="3"/>
+                      <text x="51" y="19" text-anchor="middle">0 Exit</text>
+                    </g>
+                  </svg>
+                  <div class="program-demo-source">
+                    <div class="program-demo-toolbar">
+                      <span class="program-demo-filename" id="saldo-cofrinho-arquivo">menu_do_cofrinho.cam</span>
+                      <button type="button" class="program-demo-expand" aria-controls="saldo-cofrinho-codigo" aria-expanded="false" hidden>Full code</button>
+                    </div>
+                    <pre class="program-demo-code" id="saldo-cofrinho-codigo" tabindex="0" aria-labelledby="saldo-cofrinho-arquivo"><code lang="pt-BR"><span data-line="1" data-caminho>funcao pode_sacar(numero: saldo, numero: valor) como logico:</span>
+<span data-line="2" data-caminho>    retorne valor &gt; 0 e valor &lt;= saldo</span>
+<span data-line="3" data-caminho></span>
+<span data-line="4" data-caminho class="trace-active">var saldo = 0</span>
+<span data-line="5" data-caminho>enquanto verdadeiro:</span>
+<span data-line="6" data-caminho>    var opcao: numero</span>
+<span data-line="7" data-caminho>    leia opcao</span>
+<span data-line="8" data-caminho>    escolha opcao:</span>
+<span data-line="9" data-caminho>        caso 1:</span>
+<span data-line="10" data-caminho>            var valor: numero</span>
+<span data-line="11" data-caminho>            leia valor</span>
+<span data-line="12" data-caminho>            se valor &gt; 0:</span>
+<span data-line="13" data-caminho>                saldo = saldo + valor</span>
+<span data-line="14" data-caminho>        caso 2:</span>
+<span data-line="15" data-caminho>            var valor: numero</span>
+<span data-line="16" data-caminho>            leia valor</span>
+<span data-line="17" data-caminho>            se pode_sacar(saldo, valor):</span>
+<span data-line="18" data-caminho>                saldo = saldo - valor</span>
+<span data-line="19" data-caminho>            senao:</span>
+<span data-line="20" data-caminho>                escreva &quot;Saque recusado&quot;</span>
+<span data-line="21" data-caminho>        caso 3:</span>
+<span data-line="22" data-caminho>            escreva &quot;Saldo: $saldo&quot;</span>
+<span data-line="23" data-caminho>        caso 0:</span>
+<span data-line="24" data-caminho>            pare</span>
+<span data-line="25" data-caminho>        outro:</span>
+<span data-line="26" data-caminho>            escreva &quot;Opção inválida&quot;</span>
+</code></pre>
+                  </div>
+                </div>
+                <p class="program-demo-status">The balance starts at 0. The program waits for the first choice.</p>
+              </figure>
+            </li>
+          </ul>
+          <a class="text-link" href="https://github.com/ppp16bit/descompila/tree/master/caminho/examples/v2">See all V2 examples on GitHub <span aria-hidden="true">↗</span></a>
+        </section>
+
+        <section class="chapter" aria-labelledby="terminal">
+          <h2 id="terminal">Caminho in the terminal</h2>
+          <p><a href="https://go.dev/doc/install">Install Go</a> and clone the Descompila repository. From the repository root, enter the <code lang="pt-BR">caminho</code> module and run an example.</p>
+          <div class="code-frame">
+            <div class="code-header">
+              <span class="code-filename">Terminal</span>
+              <button type="button" data-copy-code="terminal-code" aria-label="Copy terminal commands" hidden>Copy</button>
+            </div>
+            <pre tabindex="0" aria-label="Commands to run an example"><code id="terminal-code">cd caminho
+go run ./cmd/caminho examples/v2/para_interpolacao.cam</code></pre>
+          </div>
+          <p>To run your own code, save <code lang="pt-BR">ola.cam</code> inside <code lang="pt-BR">caminho</code> and run <code lang="pt-BR">go run ./cmd/caminho ola.cam</code>. Put <code lang="pt-BR">--explicar</code> before the file name to follow the execution step by step. If the program uses <code lang="pt-BR">leia</code>, enter one value per line.</p>
+          <p>Use <code lang="pt-BR">go run ./cmd/caminho --help</code> to see the available options. Press <kbd>Ctrl</kbd> + <kbd>C</kbd> to stop a running program.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="wrap site-footer">
+    <span><strong>Caminho</strong> <span class="footer-separator" aria-hidden="true">/</span> Descompila</span>
+    <a href="#topo">Back to top <span aria-hidden="true">↑</span></a>
+  </footer>
+  <p id="copy-status" class="visually-hidden" role="status"></p>
+</body>
+</html>

@@ -72,8 +72,18 @@ h1, h2, h3, p, pre { margin: 0; }
 .header-menu { display: flex; align-items: center; justify-content: center; gap: clamp(16px, 2.8vw, 34px); }
 .header-menu a, .repo-link { font-size: 13px; }
 .header-menu a:hover, .header-menu a[aria-current="location"] { color: var(--accent); }
-.repo-link { justify-self: end; gap: 8px; }
+.header-actions { display: flex; align-items: center; justify-self: end; gap: 14px; }
+.repo-link { gap: 8px; }
 .repo-link span, .text-link span, .examples-list a span { color: var(--accent); }
+.language-link { justify-content: center; min-width: 44px; }
+.language-link span {
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--heading);
+  font-size: 12px;
+}
+.language-link:is(:hover, :focus-visible) span { border-color: var(--accent); color: var(--accent); }
 
 .hero {
   display: grid;
