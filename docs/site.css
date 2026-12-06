@@ -414,6 +414,20 @@ h1, h2, h3, p, pre { margin: 0; }
   .program-demo-layout { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .program-demo-status { min-block-size: 4.8em; }
 }
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+  .program-demo-code {
+    scrollbar-width: thin;
+    scrollbar-color: var(--olive) var(--editor);
+  }
+  .program-demo-code code {
+    inline-size: max-content;
+    min-inline-size: 100%;
+  }
+  .program-demo-code [data-line] {
+    white-space: pre;
+    overflow-wrap: normal;
+  }
+}
 @container (max-width: 490px) {
   .program-demo-layout { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .program-demo-status { min-block-size: 4.8em; }
