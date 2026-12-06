@@ -1,19 +1,21 @@
 # Descompila
 
-Descompila é uma plataforma para aprender lógica de programação em português. Você pode escrever e executar programas em Caminho, acompanhar a execução passo a passo, resolver desafios e programar em grupo em uma sala com editor compartilhado, lousa, chat e chamada de voz.
+**English** · [Português (Brasil)](README_PT-BR.md)
 
-<img src="assets/readme/descompila.gif" alt="Demonstração da plataforma Descompila" width="838">
+Descompila is a platform for learning programming logic in Portuguese. You can write and run programs in Caminho, follow their execution step by step, solve challenges, and code together in a room with a shared editor, whiteboard, chat, and voice calls.
 
-## Documentação
+<img src="assets/readme/descompila.gif" alt="Descompila platform demo" width="838">
 
-Conheça a sintaxe de Caminho e explore os exemplos na [documentação da linguagem](https://ppp16bit.github.io/descompila/).
+## Documentation
 
-## Rodar localmente
+Explore Caminho’s syntax and examples in the [language documentation](https://ppp16bit.github.io/descompila/en/).
 
-Com GNU Make, Bash 4.3 ou superior, Go, Bun e Node.js instalados, execute na raiz do repositório:
+## Run locally
+
+With GNU Make, Bash 4.3 or later, Go, Bun, and Node.js installed, run the following command from the repository root:
 
 ```sh
 make dev
 ```
 
-Abra [a plataforma local](http://127.0.0.1:5173). O comando instala as dependências do frontend, compila a API e inicia os dois serviços. Para encerrar, pressione `Ctrl+C`.
+Open [Descompila in your browser](http://127.0.0.1:5173). The command installs the frontend dependencies, builds the API, and starts both services. Press `Ctrl+C` to stop them.
