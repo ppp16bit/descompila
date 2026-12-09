@@ -10,12 +10,4 @@ Descompila is a platform for learning programming logic in Portuguese. You can w
 
 Explore Caminho’s syntax and examples in the [language documentation](https://ppp16bit.github.io/descompila/en/).
 
-## Run locally
-
-With GNU Make, Bash 4.3 or later, Go, Bun, and Node.js installed, run the following command from the repository root:
-
-```sh
-make dev
-```
-
-Open [Descompila in your browser](http://127.0.0.1:5173). The command installs the frontend dependencies, builds the API, and starts both services. Press `Ctrl+C` to stop them.
+For setup on Linux, macOS, or Windows, see the [platform setup guide](README_RUN.md).

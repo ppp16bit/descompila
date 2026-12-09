@@ -25,7 +25,6 @@
         <a href="#primeiro-programa">Começar</a>
         <a href="#referencia">Referência</a>
         <a href="#exemplos">Exemplos</a>
-        <a href="#terminal">Terminal</a>
       </nav>
       <div class="header-actions">
         <a class="repo-link" href="https://github.com/ppp16bit/descompila">GitHub <span aria-hidden="true">↗</span></a>
@@ -60,7 +59,6 @@
       <section aria-labelledby="indice-guias">
         <h2 id="indice-guias">Primeiros passos</h2>
         <a href="#primeiro-programa"><strong>Seu primeiro programa</strong><span>Mostre uma mensagem no console do Descompila.</span></a>
-        <a href="#terminal"><strong>Usar o terminal</strong><span>Execute um arquivo <code>.cam</code> no seu computador.</span></a>
       </section>
       <section aria-labelledby="indice-referencia">
         <h2 id="indice-referencia">Referência da linguagem</h2>
@@ -86,7 +84,6 @@
           <a class="sub-link" href="#colecoes">Vetores e matrizes</a>
           <a class="sub-link" href="#funcoes">Funções</a>
           <a href="#exemplos">Exemplos</a>
-          <a href="#terminal">Terminal</a>
         </nav>
       </aside>
       <div class="reading">
@@ -94,7 +91,6 @@
           <h2 id="primeiro-programa">Seu primeiro programa</h2>
           <p>Abra o <strong>Espaço livre</strong> no Descompila, copie o <a href="#hello-code">exemplo de saudação</a>, cole-o no editor e clique em <strong>Executar</strong>. O console mostra a saída do programa, ou seja, aquilo que ele escreveu. A aba <strong>Passo a passo</strong> mostra como o programa chegou ao resultado.</p>
           <p>O comando <code>escreva</code> mostra no console a mensagem entre aspas. Experimente trocar <code>"Olá, mundo!"</code> por <code>"Olá, universo!"</code> e execute de novo.</p>
-          <p>Para executar o mesmo exemplo fora da plataforma, salve o código como <code>ola.cam</code> e siga o <a href="#terminal">guia do terminal</a>.</p>
         </section>
 
         <section class="chapter" aria-labelledby="referencia">
@@ -420,20 +416,6 @@ escreva dobro(7)</code></pre>
           <a class="text-link" href="https://github.com/ppp16bit/descompila/tree/master/caminho/examples/v2">Ver todos os exemplos V2 no GitHub <span aria-hidden="true">↗</span></a>
         </section>
 
-        <section class="chapter" aria-labelledby="terminal">
-          <h2 id="terminal">Caminho no terminal</h2>
-          <p><a href="https://go.dev/doc/install">Instale o Go</a> e clone o repositório do Descompila. Na raiz do repositório, entre no módulo <code>caminho</code> e execute um exemplo.</p>
-          <div class="code-frame">
-            <div class="code-header">
-              <span class="code-filename">Terminal</span>
-              <button type="button" data-copy-code="terminal-code" aria-label="Copiar comandos do terminal" hidden>Copiar</button>
-            </div>
-            <pre tabindex="0" aria-label="Comandos para executar um exemplo"><code id="terminal-code">cd caminho
-go run ./cmd/caminho examples/v2/para_interpolacao.cam</code></pre>
-          </div>
-          <p>Para usar seu próprio código, salve <code>ola.cam</code> dentro de <code>caminho</code> e execute <code>go run ./cmd/caminho ola.cam</code>. Acrescente <code>--explicar</code> antes do arquivo para acompanhar as etapas da execução. Se o programa usar <code>leia</code>, digite uma entrada por linha.</p>
-          <p>Use <code>go run ./cmd/caminho --help</code> para consultar as opções. Pressione <kbd>Ctrl</kbd> + <kbd>C</kbd> para interromper uma execução.</p>
-        </section>
       </div>
     </div>
   </main>

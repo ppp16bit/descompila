@@ -10,12 +10,4 @@ Descompila é uma plataforma para aprender lógica de programação em portuguê
 
 Conheça a sintaxe de Caminho e explore os exemplos na [documentação da linguagem](https://ppp16bit.github.io/descompila/).
 
-## Rodar localmente
-
-Com GNU Make, Bash 4.3 ou superior, Go, Bun e Node.js instalados, execute na raiz do repositório:
-
-```sh
-make dev
-```
-
-Abra [a plataforma local](http://127.0.0.1:5173). O comando instala as dependências do frontend, compila a API e inicia os dois serviços. Para encerrar, pressione `Ctrl+C`.
+Para usar a plataforma no Linux, macOS ou Windows, consulte o [guia de execução](README_RUN_PT-BR.md).
