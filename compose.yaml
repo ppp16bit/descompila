@@ -1,0 +1,100 @@
+name: descompila-local
+
+x-container-hardening: &container-hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 64
+  logging:
+    driver: local
+
+x-max-concurrent-runs: &max-concurrent-runs "${CAMINHO_MAX_CONCURRENT_RUNS:-2}"
+services:
+  api:
+    <<: *container-hardening
+    image: pppedro/descompila-api:sha-8b89684
+    command:
+      - -addr
+      - 0.0.0.0:8080
+      - -db
+      - /data/caminho.db
+      - -worker-socket
+      - /run/caminho/worker.sock
+      - -max-concurrent-runs
+      - *max-concurrent-runs
+    depends_on:
+      executor:
+        condition: service_healthy
+    networks: [api_private]
+    volumes:
+      - sqlite:/data
+      - executor_socket:/run/caminho:ro
+    tmpfs:
+      - /tmp:size=16m,nosuid,nodev,noexec
+    cpus: "${CAMINHO_API_CPUS:-0.75}"
+    mem_limit: &api-memory "${CAMINHO_API_MEMORY:-2g}"
+    memswap_limit: *api-memory
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10s
+
+  executor:
+    <<: *container-hardening
+    image: pppedro/descompila-api:sha-8b89684
+    command:
+      - -serve-worker
+      - /run/caminho/worker.sock
+      - -max-concurrent-runs
+      - *max-concurrent-runs
+    network_mode: none
+    volumes:
+      - executor_socket:/run/caminho
+    cpus: "${CAMINHO_EXECUTOR_CPUS:-0.5}"
+    mem_limit: &executor-memory "${CAMINHO_EXECUTOR_MEMORY:-384m}"
+    memswap_limit: *executor-memory
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/caminho-api", "-check-worker", "/run/caminho/worker.sock"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  web:
+    <<: *container-hardening
+    image: pppedro/descompila-web:sha-8b89684
+    environment:
+      CAMINHO_SITE_MODE: local_site
+      CAMINHO_WS_SCHEME: ws
+      CAMINHO_TUNNEL_SUBNET: 127.0.0.1/32
+    ports:
+      - "127.0.0.1:${CAMINHO_FRONTEND_PORT:-5173}:80"
+    networks: [api_private, local_web]
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    tmpfs:
+      - /tmp:size=8m,uid=65532,gid=65532,mode=0700,nosuid,nodev,noexec
+    depends_on:
+      api:
+        condition: service_healthy
+    cpus: "${CAMINHO_WEB_CPUS:-0.25}"
+    mem_limit: &web-memory "${CAMINHO_WEB_MEMORY:-256m}"
+    memswap_limit: *web-memory
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8081/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 5s
+
+volumes:
+  sqlite:
+  executor_socket:
+
+networks:
+  api_private:
+    internal: true
+  local_web: {}
